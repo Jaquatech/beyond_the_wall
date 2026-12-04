@@ -7,6 +7,7 @@ using BeyondTheWall.Core.Input;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Core.Save;
+using BeyondTheWall.Gameplay.Enemies;
 using BeyondTheWall.Gameplay.Player;
 using BeyondTheWall.Gameplay.World;
 using BeyondTheWall.UI;
@@ -359,6 +360,12 @@ namespace BeyondTheWall.Core.Bootstrap
                     {
                         throw new InvalidOperationException($"Slot {eqSlot} produced non-positive BaseStatValue ({baseVal}).");
                     }
+                }
+
+                // 12. Verify Skull-Level (+6 lv) Combat Wall: +6 lv enemy resists >= 85% incoming damage
+                if (EnemyAgent3D.ComputeIncomingLevelAdvantageMultiplier(6) > 0.15f)
+                {
+                    throw new InvalidOperationException("Skull-level (+6 lv) glancing multiplier is too weak.");
                 }
 
                 GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");

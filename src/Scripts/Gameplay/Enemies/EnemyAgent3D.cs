@@ -353,21 +353,30 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
 
         int playerLevel = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
-        int levelAdvantage = EnemyLevel - playerLevel;
-        float glancingMultiplier = (Archetype != EnemyArchetype.TrainingDummy && levelAdvantage > 2)
-            ? 1.0f - MathF.Min(0.60f, (levelAdvantage - 2) * 0.12f)
-            : 1.0f;
+        int levelAdvantage = Archetype == EnemyArchetype.TrainingDummy ? 0 : (EnemyLevel - playerLevel);
+        float glancingMultiplier = ComputeIncomingLevelAdvantageMultiplier(levelAdvantage);
+
+        // Skull-tier (+5 lv and above) monsters shrug off critical strikes into glancing/resisted hits!
+        float incomingRaw = (levelAdvantage >= 5 && damage.IsCritical)
+            ? damage.RawDamage * 0.65f
+            : damage.RawDamage;
 
         float effectiveDamage = Mathf.Max(
             1.0f,
-            damage.RawDamage * (1.0f - Mathf.Clamp(mitigation, 0f, 0.75f)) * glancingMultiplier);
+            incomingRaw * (1.0f - Mathf.Clamp(mitigation, 0f, 0.75f)) * glancingMultiplier);
         CurrentHealth = Mathf.Max(0f, CurrentHealth - effectiveDamage);
         _idleRegenTimer = 0f;
         _isAggroed = true;
 
+        float ccScale = levelAdvantage >= 5
+            ? 0.25f
+            : levelAdvantage >= 3
+                ? 0.55f
+                : 1.0f;
+
         if (damage.SlowDurationSeconds > 0f && Archetype != EnemyArchetype.TrainingDummy)
         {
-            _slowTimer = Mathf.Max(_slowTimer, damage.SlowDurationSeconds);
+            _slowTimer = Mathf.Max(_slowTimer, damage.SlowDurationSeconds * ccScale);
         }
 
         if (damage.KnockbackForce > 0f && Archetype != EnemyArchetype.TrainingDummy)
@@ -378,7 +387,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 EnemyArchetype.RimeSwornGeneral => 0.35f,
                 EnemyArchetype.KontioBear => 0.45f,
                 _ => 1.0f
-            };
+            } * ccScale;
             Vector3 pushDir = GlobalPosition - damage.HitOrigin;
             pushDir.Y = 0f;
             if (pushDir.LengthSquared() > 0.001f)
@@ -397,7 +406,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             TargetCenterGlobal + new Vector3(0f, 0.55f, 0f),
             effectiveDamage,
             damage.Element,
-            damage.IsCritical);
+            damage.IsCritical && levelAdvantage < 5,
+            levelAdvantage);
 
         if (Archetype == EnemyArchetype.VornaGateWarden && CurrentHealth > 0f)
         {
@@ -412,23 +422,51 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         return effectiveDamage;
     }
 
+    private static float ComputeEnemyHpScale(int level)
+    {
+        int g = Math.Max(0, level - 1);
+        return 1.0f + (g * 0.28f) + (MathF.Pow(Math.Max(0, level - 3), 1.65f) * 0.14f);
+    }
+
+    private static float ComputeEnemyAttackScale(int level)
+    {
+        int g = Math.Max(0, level - 1);
+        return 1.0f + (g * 0.22f) + (MathF.Pow(Math.Max(0, level - 3), 1.45f) * 0.085f);
+    }
+
+    public static float ComputeIncomingLevelAdvantageMultiplier(int levelAdvantage)
+    {
+        return levelAdvantage switch
+        {
+            <= 1 => 1.00f,
+            2 => 0.88f,
+            3 => 0.70f,
+            4 => 0.45f,
+            5 => 0.24f,
+            _ => 0.12f // +6 lv or higher: 88% Resisted!
+        };
+    }
+
     private void ApplyArchetypeProfile()
     {
+        float hpScale = ComputeEnemyHpScale(EnemyLevel);
+        float atkScale = ComputeEnemyAttackScale(EnemyLevel);
+
         switch (Archetype)
         {
             case EnemyArchetype.RabidTimberWolf:
                 DisplayName = "Rabid Timber Wolf";
                 DropTier = EnemyDropTier.NormalMob;
-                MaxHealth = 120f + EnemyLevel * 45f;
+                MaxHealth = MathF.Round(155f * hpScale);
                 _moveSpeed = 6.8f;
                 _attackRange = 2.2f;
-                _attackDamage = 8f + EnemyLevel * 2.8f;
+                _attackDamage = MathF.Round(11f * atkScale);
                 _attackCooldown = 0.95f;
                 _aggroRadius = 16.5f;
                 _leashRadius = 32f;
                 _targetCenterHeight = 0.75f;
-                _physicalMitigation = 0.05f;
-                _coldMitigation = 0.05f;
+                _physicalMitigation = 0.06f;
+                _coldMitigation = 0.06f;
                 _hpBarWidth = 1.15f;
                 RespawnSeconds = 20.0f;
                 break;
@@ -436,16 +474,16 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.OutlawHighwayman:
                 DisplayName = "Outlaw Highwayman";
                 DropTier = EnemyDropTier.NormalMob;
-                MaxHealth = 160f + EnemyLevel * 60f;
+                MaxHealth = MathF.Round(195f * hpScale);
                 _moveSpeed = 5.2f;
                 _attackRange = 2.6f;
-                _attackDamage = 10f + EnemyLevel * 3.4f;
+                _attackDamage = MathF.Round(14f * atkScale);
                 _attackCooldown = 1.15f;
                 _aggroRadius = 17.0f;
                 _leashRadius = 34f;
                 _targetCenterHeight = 1.15f;
-                _physicalMitigation = 0.12f;
-                _coldMitigation = 0.08f;
+                _physicalMitigation = 0.14f;
+                _coldMitigation = 0.10f;
                 _hpBarWidth = 1.35f;
                 RespawnSeconds = 20.0f;
                 break;
@@ -453,16 +491,16 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.KontioBear:
                 DisplayName = "Kontio Grizzly Bear";
                 DropTier = EnemyDropTier.NormalMob;
-                MaxHealth = 260f + EnemyLevel * 80f;
+                MaxHealth = MathF.Round(285f * hpScale);
                 _moveSpeed = 4.9f;
                 _attackRange = 2.8f;
-                _attackDamage = 14f + EnemyLevel * 4.2f;
+                _attackDamage = MathF.Round(18.5f * atkScale);
                 _attackCooldown = 1.35f;
                 _aggroRadius = 16.5f;
                 _leashRadius = 34f;
                 _targetCenterHeight = 1.15f;
-                _physicalMitigation = 0.16f;
-                _coldMitigation = 0.14f;
+                _physicalMitigation = 0.20f;
+                _coldMitigation = 0.16f;
                 _hpBarWidth = 1.65f;
                 RespawnSeconds = 22.0f;
                 break;
@@ -470,16 +508,16 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.AhmaWolverine:
                 DisplayName = "Ahma Frost-Wolverine";
                 DropTier = EnemyDropTier.NormalMob;
-                MaxHealth = 145f + EnemyLevel * 54f;
-                _moveSpeed = 6.9f;
+                MaxHealth = MathF.Round(175f * hpScale);
+                _moveSpeed = 7.1f;
                 _attackRange = 2.3f;
-                _attackDamage = 11f + EnemyLevel * 3.6f;
+                _attackDamage = MathF.Round(14.5f * atkScale);
                 _attackCooldown = 0.90f;
                 _aggroRadius = 17.5f;
                 _leashRadius = 34f;
                 _targetCenterHeight = 0.72f;
-                _physicalMitigation = 0.08f;
-                _coldMitigation = 0.18f;
+                _physicalMitigation = 0.12f;
+                _coldMitigation = 0.22f;
                 _hpBarWidth = 1.25f;
                 RespawnSeconds = 20.0f;
                 break;
@@ -487,16 +525,16 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.LouhiCultist:
                 DisplayName = "Louhi Frost-Cultist";
                 DropTier = EnemyDropTier.NormalMob;
-                MaxHealth = 150f + EnemyLevel * 58f;
+                MaxHealth = MathF.Round(185f * hpScale);
                 _moveSpeed = 4.8f;
                 _attackRange = 3.2f;
-                _attackDamage = 12f + EnemyLevel * 3.8f;
+                _attackDamage = MathF.Round(15.5f * atkScale);
                 _attackCooldown = 1.25f;
                 _aggroRadius = 18.0f;
                 _leashRadius = 35f;
                 _targetCenterHeight = 1.20f;
-                _physicalMitigation = 0.10f;
-                _coldMitigation = 0.35f;
+                _physicalMitigation = 0.12f;
+                _coldMitigation = 0.38f;
                 _hpBarWidth = 1.40f;
                 RespawnSeconds = 20.0f;
                 break;
@@ -504,16 +542,16 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.RimeSwornGeneral:
                 DisplayName = "Rime-Sworn General";
                 DropTier = EnemyDropTier.EliteGeneral;
-                MaxHealth = 800f + EnemyLevel * 120f;
-                _moveSpeed = 4.6f;
+                MaxHealth = MathF.Round(420f * hpScale);
+                _moveSpeed = 4.7f;
                 _attackRange = 3.2f;
-                _attackDamage = 20f + EnemyLevel * 4.4f;
+                _attackDamage = MathF.Round(22f * atkScale);
                 _attackCooldown = 1.25f;
                 _aggroRadius = 18.5f;
                 _leashRadius = 36f;
                 _targetCenterHeight = 1.45f;
-                _physicalMitigation = 0.22f;
-                _coldMitigation = 0.40f;
+                _physicalMitigation = 0.26f;
+                _coldMitigation = 0.42f;
                 _hpBarWidth = 1.9f;
                 RespawnSeconds = 24.0f;
                 break;
@@ -521,16 +559,16 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.VornaGateWarden:
                 DisplayName = "Vorna, the Iron-Antlered Warden";
                 DropTier = EnemyDropTier.ZoneFinalBoss;
-                MaxHealth = 7500f;
-                _moveSpeed = 4.4f;
+                MaxHealth = 15500f;
+                _moveSpeed = 4.5f;
                 _attackRange = 4.2f;
-                _attackDamage = 36f + EnemyLevel * 2.2f;
-                _attackCooldown = 1.55f;
+                _attackDamage = 155f;
+                _attackCooldown = 1.50f;
                 _aggroRadius = 24f;
                 _leashRadius = 40f;
                 _targetCenterHeight = 2.15f;
-                _physicalMitigation = 0.26f;
-                _coldMitigation = 0.32f;
+                _physicalMitigation = 0.30f;
+                _coldMitigation = 0.35f;
                 _hpBarWidth = 3.0f;
                 _canRespawn = false;
                 break;
@@ -698,7 +736,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         int playerLevel = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
         int levelAdvantage = EnemyLevel - playerLevel;
-        return levelAdvantage > 2 ? Mathf.Min(1.65f, 1.0f + (levelAdvantage - 2) * 0.10f) : 1.0f;
+        return levelAdvantage switch
+        {
+            <= 1 => 1.0f,
+            2 => 1.18f,
+            3 => 1.40f,
+            4 => 1.70f,
+            5 => 2.05f,
+            _ => Mathf.Min(2.75f, 2.40f + ((levelAdvantage - 6) * 0.18f))
+        };
     }
 
     private void PerformBasicAttack(PlayerController3D player)
@@ -864,7 +910,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             if (executed == BossPhaseKind.GroundSlam)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 68f * threatMult,
+                    RawDamage: 205f * threatMult,
                     Element: DamageElement.Physical,
                     IsCritical: false,
                     HitOrigin: impactCenter,
@@ -877,7 +923,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             else if (executed == BossPhaseKind.FrostNova)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 60f * threatMult,
+                    RawDamage: 185f * threatMult,
                     Element: DamageElement.Cold,
                     IsCritical: false,
                     HitOrigin: impactCenter,
@@ -1078,6 +1124,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             float scale = MathF.Max(0.10f, 1.0f - (playerLevel - EnemyLevel - 3) * 0.25f);
             xpGain = Math.Max(5L, (long)MathF.Round(xpGain * scale));
+        }
+        else if (EnemyLevel >= playerLevel + 5 && Archetype != EnemyArchetype.VornaGateWarden)
+        {
+            // Prevent under-leveled Skull-mob kiting from bypassing zone progression!
+            long evenLevelCap = 50L + (16L * playerLevel);
+            xpGain = Math.Max(10L, evenLevelCap / 2L);
+        }
+        else if (EnemyLevel >= playerLevel + 1 && EnemyLevel <= playerLevel + 3 && Archetype != EnemyArchetype.VornaGateWarden)
+        {
+            // Small +10..+20% reward for fighting fair +1..+3 challenges
+            float fairBonus = 1.0f + ((EnemyLevel - playerLevel) * 0.07f);
+            xpGain = (long)MathF.Round(xpGain * fairBonus);
         }
 
         if (session is not null)
@@ -1644,11 +1702,13 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         }
 
         int diff = EnemyLevel - playerLevel;
-        string prefix = diff >= 4
-            ? "[DEADLY] "
-            : diff >= 2
-                ? "[DANGER] "
-                : string.Empty;
+        string prefix = diff >= 5
+            ? "☠ [SKULL] "
+            : diff >= 3
+                ? "[DEADLY] "
+                : diff >= 2
+                    ? "[DANGER] "
+                    : string.Empty;
 
         string roleSuffix = Archetype switch
         {
@@ -1659,7 +1719,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         Color threatColor = diff switch
         {
-            >= 4 => new Color(1.0f, 0.22f, 0.22f),
+            >= 5 => new Color(1.0f, 0.16f, 0.36f),
+            >= 3 => new Color(1.0f, 0.25f, 0.22f),
             >= 2 => new Color(1.0f, 0.56f, 0.18f),
             >= -1 => new Color(0.95f, 0.92f, 0.84f),
             >= -3 => new Color(0.45f, 0.86f, 0.52f),

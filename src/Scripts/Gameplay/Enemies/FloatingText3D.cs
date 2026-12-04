@@ -120,16 +120,29 @@ public partial class FloatingText3D : Label3D
     }
 
     /// <summary>
-    /// Spawns a styled combat damage number colored by damage school and critical status.
+    /// Spawns a styled combat damage number colored by damage school, critical status, or Skull-level glancing resistance.
     /// </summary>
     public static FloatingText3D SpawnDamage(
         Node parent,
         Vector3 globalPosition,
         float amount,
         DamageElement element,
-        bool isCritical)
+        bool isCritical,
+        int enemyLevelAdvantage = 0)
     {
         int rounded = Mathf.Max(1, Mathf.RoundToInt(amount));
+        if (enemyLevelAdvantage >= 5)
+        {
+            Color resistedGrey = new Color(0.64f, 0.66f, 0.72f);
+            return Spawn(parent, globalPosition, $"RESISTED {rounded}", resistedGrey, 0.88f, 0.95f);
+        }
+
+        if (enemyLevelAdvantage >= 4)
+        {
+            Color glancingAmber = new Color(0.80f, 0.74f, 0.66f);
+            return Spawn(parent, globalPosition, $"GLANCING {rounded}", glancingAmber, 0.92f, 0.92f);
+        }
+
         if (isCritical)
         {
             Color critGold = new Color(1.0f, 0.84f, 0.16f);

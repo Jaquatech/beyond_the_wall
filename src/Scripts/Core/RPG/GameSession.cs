@@ -378,14 +378,20 @@ public partial class GameSession : Node
             return 0f;
         }
 
+        int attackerLevel = Math.Max(1, damage.AttackerLevel);
+        int levelDisadvantage = Math.Max(0, attackerLevel - ActiveCharacter.Level);
+        float resistPierce = levelDisadvantage >= 3
+            ? Math.Min(0.45f, (levelDisadvantage - 2) * 0.10f)
+            : 0f;
+
         float mitigation = damage.Element switch
         {
             DamageElement.Physical => Math.Min(
                 0.75f,
-                Stats.Armor / Math.Max(1f, Stats.Armor + 100f + ActiveCharacter.Level * 10f)),
-            DamageElement.Cold => Stats.ColdResistance,
-            DamageElement.Lightning => Stats.LightningResistance,
-            _ => (Stats.ColdResistance + Stats.LightningResistance) * 0.15f
+                Stats.Armor / Math.Max(1f, Stats.Armor + 95f + (attackerLevel * 28f) + (levelDisadvantage * 38f))),
+            DamageElement.Cold => Math.Max(0f, Stats.ColdResistance - resistPierce),
+            DamageElement.Lightning => Math.Max(0f, Stats.LightningResistance - resistPierce),
+            _ => Math.Max(0f, ((Stats.ColdResistance + Stats.LightningResistance) * 0.15f) - resistPierce)
         };
 
         float clampedMitigation = Math.Clamp(mitigation, 0f, 0.85f);
@@ -406,7 +412,6 @@ public partial class GameSession : Node
         string attackerName = (damage.Attacker as IDamageable)?.DisplayName
             ?? damage.Attacker?.Name.ToString()
             ?? "Frontier Hazard";
-        int attackerLevel = Math.Max(1, damage.AttackerLevel);
         string attackName = string.IsNullOrWhiteSpace(damage.AttackName)
             ? $"{damage.Element} Strike"
             : damage.AttackName;
