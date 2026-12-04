@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+
+namespace BeyondTheWall.Core.Models;
+
+/// <summary>
+/// Represents a single stat modifier rolled or crafted onto an item.
+/// </summary>
+public class ItemAffix
+{
+    /// <summary>
+    /// Identifier of the affected stat (for example, <c>"flat_damage"</c> or <c>"frost_resist"</c>).
+    /// </summary>
+    public string StatId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Numeric magnitude of the modifier.
+    /// </summary>
+    public float Value { get; set; }
+
+    /// <summary>
+    /// Roll quality tier of this affix.
+    /// </summary>
+    public int Tier { get; set; }
+
+    /// <summary>
+    /// Indicates whether this affix was added or modified via crafting.
+    /// </summary>
+    public bool IsCrafted { get; set; }
+}
+
+/// <summary>
+/// Serializable item instance data stored in character equipment and inventory.
+/// </summary>
+public class ItemData
+{
+    /// <summary>
+    /// Unique identifier for this specific item instance.
+    /// </summary>
+    public Guid InstanceId { get; set; } = Guid.Empty;
+
+    /// <summary>
+    /// Identifier of the base item template definition.
+    /// </summary>
+    public string TemplateId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Localized or player-facing item name.
+    /// </summary>
+    public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Quality tier of the item.
+    /// </summary>
+    public ItemRarity Rarity { get; set; }
+
+    /// <summary>
+    /// Minimum character level required to equip this item.
+    /// </summary>
+    public int RequiredLevel { get; set; } = 1;
+
+    /// <summary>
+    /// Target equipment slot for this item.
+    /// </summary>
+    public EquipmentSlot Slot { get; set; }
+
+    /// <summary>
+    /// Overall item power rating used for stat scaling and comparison.
+    /// </summary>
+    public int ItemPower { get; set; }
+
+    /// <summary>
+    /// Primary intrinsic stat value (such as weapon base damage or armor rating).
+    /// </summary>
+    public float BaseStatValue { get; set; }
+
+    /// <summary>
+    /// List of rolled or crafted affixes attached to this item.
+    /// </summary>
+    public List<ItemAffix> Affixes { get; set; } = new();
+
+    /// <summary>
+    /// Optional lore inscription displayed on Mythic or Unique items.
+    /// </summary>
+    public string? MythicLoreText { get; set; }
+}
