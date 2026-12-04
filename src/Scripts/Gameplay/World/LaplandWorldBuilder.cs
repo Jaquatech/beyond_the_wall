@@ -51,6 +51,7 @@ public partial class LaplandWorldBuilder : Node3D
     private Node3D? _gateRightPivot;
     private CollisionShape3D? _gateBlockerCollider;
     private StandardMaterial3D? _gateRuneMaterial;
+    private Node3D? _waypointBeaconRoot;
     private bool _subscribedToSession;
 
     /// <summary>Singleton instance for world queries and gate triggers.</summary>
@@ -120,6 +121,7 @@ public partial class LaplandWorldBuilder : Node3D
         }
         BuildGateCrucibleArena();
         BuildRoutamuuriWallAndGate();
+        BuildWaypointBeacon3D();
         SpawnQuestNpcs();
         SpawnFrontierEnemies();
 
@@ -132,6 +134,12 @@ public partial class LaplandWorldBuilder : Node3D
                 OpenRoutamuuriGateImmediate();
             }
         }
+    }
+
+    /// <inheritdoc />
+    public override void _Process(double delta)
+    {
+        UpdateWaypointBeacon3D((float)delta);
     }
 
     /// <inheritdoc />
@@ -1136,28 +1144,35 @@ public partial class LaplandWorldBuilder : Node3D
         StandardMaterial3D postMat = NordicPbrLibrary.DarkRoofTimber;
         StandardMaterial3D boardMat = NordicPbrLibrary.TimberPlanks;
 
-        (float x, float z, string text, Color tint)[] signposts =
+        // Roadside signposts placed 4.8m–5.4m OFF the footpath centerline on the grass/snow shoulder, angled toward approaching travelers.
+        (float x, float z, float yaw, string text, Color tint)[] signposts =
         {
-            (0f, -21f, "Rovakylä Crossroad\n<- West: Inarinlampi Tarn (Lv 2–5)\n^ North: Fells & Routamuuri\nEast: Ruska Birch Grove (Lv 1–4) ->", new Color(0.98f, 0.92f, 0.68f)),
-            (88f, -76f, "Eastern Ruska Birch Grove (Lv 1–4)\nWolf Den & Autumn Birch Woods", new Color(1.0f, 0.82f, 0.42f)),
-            (-92f, -124f, "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires", new Color(0.68f, 0.92f, 1.0f)),
-            (98f, -258f, "Kainuu Fell Watchtower Ruin (Lv 5–8)\nBandit Stronghold on the East Crest", new Color(1.0f, 0.78f, 0.40f)),
-            (-108f, -268f, "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves", new Color(0.76f, 0.96f, 0.68f)),
-            (-64f, -430f, "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli", new Color(0.62f, 0.90f, 1.0f)),
-            (84f, -452f, "Ancient Seita Stone Circle (Lv 10–15)\nSacred Standing Stones & Rime-Sworn", new Color(0.72f, 0.88f, 1.0f)),
-            (0f, -648f, "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]", new Color(1.0f, 0.42f, 0.36f))
+            (-5.0f, -13.5f, 0.28f, "Rovakylä Crossroad\n<- West: Inarinlampi Tarn (Lv 2–5)\n^ North: Fells & Routamuuri\nEast: Ruska Birch Grove (Lv 1–4) ->", new Color(0.98f, 0.92f, 0.68f)),
+            (90.5f, -72.0f, -0.58f, "Eastern Ruska Birch Grove (Lv 1–4)\nWolf Den & Autumn Birch Woods", new Color(1.0f, 0.82f, 0.42f)),
+            (-78.0f, -122.0f, 0.58f, "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires", new Color(0.68f, 0.92f, 1.0f)),
+            (118.2f, -252.0f, -0.25f, "Kainuu Fell Watchtower Ruin (Lv 5–8)\nBandit Stronghold on the East Crest", new Color(1.0f, 0.78f, 0.40f)),
+            (-121.8f, -263.0f, 0.28f, "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves", new Color(0.76f, 0.96f, 0.68f)),
+            (-98.0f, -423.0f, 0.25f, "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli", new Color(0.62f, 0.90f, 1.0f)),
+            (107.2f, -445.0f, -0.25f, "Ancient Seita Stone Circle (Lv 10–15)\nSacred Standing Stones & Rime-Sworn", new Color(0.72f, 0.88f, 1.0f)),
+            (5.2f, -650.0f, -0.32f, "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]", new Color(1.0f, 0.42f, 0.36f))
         };
 
-        foreach ((float sx, float sz, string labelText, Color tint) in signposts)
+        foreach ((float sx, float sz, float yaw, string labelText, Color tint) in signposts)
         {
             float sy = SampleLaplandHeight(sx, sz);
-            Node3D signNode = new Node3D { Position = new Vector3(sx, sy, sz) };
+            Node3D signNode = new Node3D
+            {
+                Position = new Vector3(sx, sy, sz),
+                Rotation = new Vector3(0f, yaw, 0f)
+            };
             signsRoot.AddChild(signNode);
 
             AddStaticBoxOrMesh(signNode, new CylinderMesh { TopRadius = 0.11f, BottomRadius = 0.14f, Height = 2.7f }, postMat,
                 new Vector3(0f, 1.35f, 0f), withCollider: true);
             AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(2.4f, 0.95f, 0.14f) }, boardMat,
                 new Vector3(0f, 2.35f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(2.46f, 0.10f, 0.20f) }, NordicPbrLibrary.ArcticSnowCap,
+                new Vector3(0f, 2.86f, 0f), withCollider: false);
 
             Label3D signLabel = new Label3D
             {
@@ -1165,12 +1180,12 @@ public partial class LaplandWorldBuilder : Node3D
                 Text = labelText,
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
                 NoDepthTest = false,
-                FontSize = 26,
+                FontSize = 24,
                 OutlineSize = 6,
-                PixelSize = 0.0072f,
+                PixelSize = 0.0062f,
                 Modulate = tint,
                 OutlineModulate = new Color(0.03f, 0.02f, 0.02f, 0.95f),
-                Position = new Vector3(0f, 3.35f, 0f)
+                Position = new Vector3(0f, 3.38f, 0f)
             };
             signNode.AddChild(signLabel);
         }
@@ -1845,8 +1860,13 @@ void fragment() {
         for (int i = 0; i < crownOffsets.Length; i++)
         {
             Material leafMat = (i + rng.Next(2)) % 2 == 0 ? ruskaGoldMat : ruskaOrangeMat;
-            AddStaticBoxOrMesh(treeRoot, new SphereMesh { Radius = crownRadii[i] * scale }, leafMat,
-                crownOffsets[i], withCollider: false);
+            float r = crownRadii[i] * scale;
+            AddStaticBoxOrMesh(
+                treeRoot,
+                new SphereMesh { Radius = r, Height = r * 1.82f, RadialSegments = 12, Rings = 7 },
+                leafMat,
+                crownOffsets[i],
+                withCollider: false);
         }
     }
 
@@ -2191,6 +2211,94 @@ void fragment() {
 
         return false;
     }
+
+    private void BuildWaypointBeacon3D()
+    {
+        _waypointBeaconRoot = new Node3D
+        {
+            Name = "CustomWaypointBeacon3D",
+            Visible = false
+        };
+        AddChild(_waypointBeaconRoot);
+
+        var beamMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = new Color(1.0f, 0.84f, 0.30f, 0.28f)
+        };
+
+        var ringMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(1.0f, 0.86f, 0.34f, 0.72f)
+        };
+
+        _waypointBeaconRoot.AddChild(new MeshInstance3D
+        {
+            Name = "WaypointSkyBeam",
+            Mesh = new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.55f, Height = 32f, RadialSegments = 16 },
+            MaterialOverride = beamMat,
+            Position = new Vector3(0f, 16f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+
+        _waypointBeaconRoot.AddChild(new MeshInstance3D
+        {
+            Name = "WaypointGroundRing",
+            Mesh = new TorusMesh { InnerRadius = 1.35f, OuterRadius = 1.75f, Rings = 24, RingSegments = 8 },
+            MaterialOverride = ringMat,
+            Position = new Vector3(0f, 0.16f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+
+        _waypointBeaconRoot.AddChild(new OmniLight3D
+        {
+            LightColor = new Color(1.0f, 0.84f, 0.32f),
+            LightEnergy = 2.2f,
+            OmniRange = 9.0f,
+            Position = new Vector3(0f, 1.8f, 0f)
+        });
+    }
+
+    private void UpdateWaypointBeacon3D(float dt)
+    {
+        if (_waypointBeaconRoot is null || !IsInstanceValid(_waypointBeaconRoot))
+        {
+            return;
+        }
+
+        if (BeyondTheWall.UI.WorldMapService.CustomWaypointXZ is not { } wp)
+        {
+            _waypointBeaconRoot.Visible = false;
+            return;
+        }
+
+        float wy = SampleLaplandHeight(wp.X, wp.Y);
+        _waypointBeaconRoot.GlobalPosition = new Vector3(wp.X, wy, wp.Y);
+        _waypointBeaconRoot.Visible = true;
+        _waypointBeaconRoot.RotateY(dt * 1.2f);
+
+        // Auto-clear waypoint pin once the player arrives within 5.5m!
+        if (BeyondTheWall.Gameplay.Player.PlayerController3D.Instance is { } player)
+        {
+            Vector2 playerXZ = new(player.GlobalPosition.X, player.GlobalPosition.Z);
+            if (playerXZ.DistanceTo(wp) <= 5.5f)
+            {
+                BeyondTheWall.UI.WorldMapService.SetCustomWaypoint(null);
+                GameSession.Instance?.PostNotification("📍 Reached Waypoint Destination.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the shortest horizontal distance in meters from <c>(x, z)</c> to any frontier footpath centerline.
+    /// </summary>
+    public static float GetDistanceToNearestFootpath(float x, float z) => GetNearestFootpathDistance(x, z);
 
     private static float GetNearestFootpathDistance(float x, float z)
     {

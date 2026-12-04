@@ -1635,9 +1635,9 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             NoDepthTest = true,
             RenderPriority = 8,
             OutlineRenderPriority = 7,
-            FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 34 : 24,
+            FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 32 : (Archetype == EnemyArchetype.TrainingDummy ? 20 : 23),
             OutlineSize = 6,
-            PixelSize = 0.0068f,
+            PixelSize = Archetype == EnemyArchetype.TrainingDummy ? 0.0052f : 0.0064f,
             OutlineModulate = new Color(0.03f, 0.03f, 0.05f, 0.95f),
             Position = new Vector3(0f, 0.24f, 0f)
         };

@@ -278,10 +278,11 @@ public partial class MinimapWidget : PanelContainer
                 DrawCircle(p, 3.8f, new Color(0.40f, 0.92f, 1.0f));
             }
 
-            // 6. Custom Golden Waypoint Pin (clamped to radar edge if outside range!)
+            // 6. Custom Golden Waypoint Pin + Dashed Guide Line (clamped to radar edge if outside range!)
             if (WorldMapService.CustomWaypointXZ is { } wp)
             {
                 Vector2 p = ClampToRadarEdge(centerPx, (wp - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(8f, 8f));
+                DrawDashedLine(centerPx, p, new Color(1.0f, 0.84f, 0.28f, 0.80f), 1.8f, 5.0f);
                 Vector2[] pin =
                 {
                     p + new Vector2(0f, -5.5f),

@@ -84,7 +84,9 @@ public partial class HudOverlay : Control
 
     private readonly List<SkillSlotWidget> _skillSlots = new();
 
-    // Contextual Forge/NPC prompts, Quest Tracker & Toasts
+    // Contextual Forge/NPC prompts, 3D Screen Waypoint, Quest Tracker & Toasts
+    private PanelContainer _waypointHudChip = null!;
+    private Label _waypointHudLabel = null!;
     private PanelContainer _questTrackerPanel = null!;
     private Button _questCollapsedButton = null!;
     private RichTextLabel _questTrackerText = null!;
@@ -130,6 +132,7 @@ public partial class HudOverlay : Control
         UpdateFpsCounter(dt);
         UpdatePauseBanner();
         UpdateZoneAndCompass();
+        UpdateScreenWaypointChip();
         UpdateBossBar();
         UpdateSkillCooldowns();
         UpdateContextualForgePrompt();
@@ -229,6 +232,7 @@ public partial class HudOverlay : Control
         BuildMinimapRadar();
         BuildBottomActionBar();
         BuildContextualForgePrompt();
+        BuildScreenWaypointChip();
         BuildToastFeed();
     }
 
@@ -1124,6 +1128,87 @@ public partial class HudOverlay : Control
         };
     }
 
+    private void BuildScreenWaypointChip()
+    {
+        _waypointHudChip = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _waypointHudChip.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(new Color(0.05f, 0.045f, 0.02f, 0.88f), UiThemeHelper.GoldAccent, 1, 5, 10, 4));
+        AddChild(_waypointHudChip);
+
+        _waypointHudLabel = UiThemeHelper.CreateStyledLabel("📍 0m", UiThemeHelper.GoldAccent, 13);
+        _waypointHudLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _waypointHudLabel.MouseFilter = MouseFilterEnum.Ignore;
+        _waypointHudChip.AddChild(_waypointHudLabel);
+    }
+
+    private void UpdateScreenWaypointChip()
+    {
+        if (_waypointHudChip is null)
+        {
+            return;
+        }
+
+        if (WorldMapService.CustomWaypointXZ is not { } wp ||
+            PlayerController3D.Instance is not { } player ||
+            GetViewport()?.GetCamera3D() is not { } cam)
+        {
+            _waypointHudChip.Visible = false;
+            return;
+        }
+
+        float wy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(wp.X, wp.Y) ?? player.GlobalPosition.Y;
+        Vector3 worldTarget = new(wp.X, wy + 2.8f, wp.Y);
+        int distMeters = Mathf.RoundToInt(new Vector2(player.GlobalPosition.X - wp.X, player.GlobalPosition.Z - wp.Y).Length());
+
+        Vector2 vpSize = GetViewportRect().Size;
+        if (vpSize.X <= 10f || vpSize.Y <= 10f)
+        {
+            _waypointHudChip.Visible = false;
+            return;
+        }
+
+        bool isBehind = cam.IsPositionBehind(worldTarget);
+        Vector2 screenPos = cam.UnprojectPosition(worldTarget);
+        if (isBehind)
+        {
+            Vector2 center = vpSize * 0.5f;
+            Vector2 dir = (center - screenPos).Normalized();
+            if (dir.LengthSquared() < 0.001f) dir = Vector2.Down;
+            screenPos = center + dir * MathF.Max(vpSize.X, vpSize.Y);
+        }
+
+        float marginX = 110f;
+        float marginTop = 105f;
+        float marginBottom = 205f;
+        bool clamped = screenPos.X < marginX || screenPos.X > vpSize.X - marginX ||
+                       screenPos.Y < marginTop || screenPos.Y > vpSize.Y - marginBottom;
+
+        Vector2 clampedPos = new(
+            Mathf.Clamp(screenPos.X, marginX, vpSize.X - marginX),
+            Mathf.Clamp(screenPos.Y, marginTop, vpSize.Y - marginBottom));
+
+        string arrow = "";
+        if (clamped)
+        {
+            arrow = clampedPos.X <= marginX + 1f ? "◀ "
+                  : clampedPos.X >= vpSize.X - marginX - 1f ? " ▶"
+                  : clampedPos.Y <= marginTop + 1f ? "▲ "
+                  : "▼ ";
+        }
+
+        _waypointHudLabel.Text = arrow.EndsWith('▶')
+            ? $"📍 {distMeters}m{arrow}"
+            : $"{arrow}📍 {distMeters}m";
+        _waypointHudChip.Visible = true;
+        Vector2 chipSize = _waypointHudChip.Size.X > 1f ? _waypointHudChip.Size : new Vector2(88f, 28f);
+        _waypointHudChip.Position = clampedPos - (chipSize * 0.5f);
+    }
+
     private void UpdateZoneAndCompass()
     {
         if (_zoneLocationLabel is null)
@@ -1152,7 +1237,14 @@ public partial class HudOverlay : Control
             deathstoneSuffix = $"  |  ⚰ Deathstone {Mathf.RoundToInt(stoneDist)}m";
         }
 
-        _zoneLocationLabel.Text = $"{subZone}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m{deathstoneSuffix}";
+        string pinSuffix = "";
+        if (WorldMapService.CustomWaypointXZ is { } wp)
+        {
+            float pinDist = new Vector2(pos.X - wp.X, pos.Z - wp.Y).Length();
+            pinSuffix = $"  |  📍 Pin {Mathf.RoundToInt(pinDist)}m";
+        }
+
+        _zoneLocationLabel.Text = $"{subZone}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m{pinSuffix}{deathstoneSuffix}";
     }
 
     private void UpdatePauseBanner()

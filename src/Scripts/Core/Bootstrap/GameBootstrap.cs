@@ -368,6 +368,22 @@ namespace BeyondTheWall.Core.Bootstrap
                     throw new InvalidOperationException("Skull-level (+6 lv) glancing multiplier is too weak.");
                 }
 
+                // 13. Verify all Road Signposts sit on the roadside shoulder (>= 4.2m off footpath centerlines)
+                if (world.GetNodeOrNull<Node3D>("ZoneSignposts") is { } signsRoot)
+                {
+                    foreach (Node child in signsRoot.GetChildren())
+                    {
+                        if (child is Node3D sign)
+                        {
+                            float roadDist = LaplandWorldBuilder.GetDistanceToNearestFootpath(sign.Position.X, sign.Position.Z);
+                            if (roadDist < 4.2f)
+                            {
+                                throw new InvalidOperationException($"Signpost at ({sign.Position.X}, {sign.Position.Z}) is too close to road center ({roadDist:0.00}m).");
+                            }
+                        }
+                    }
+                }
+
                 GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
                 GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
                 GetTree().Quit(0);
