@@ -1,4 +1,5 @@
 using System;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Enemies;
 using Godot;
@@ -238,6 +239,7 @@ public partial class LaplandWorldBuilder : Node3D
             0.55f,
             1);
         string fromLabel = fromSignpost is not null ? $" from {fromSignpost.Title}" : "";
+        NordicAudioService.Play(NordicSfxKind.WaystoneTeleport);
         GameSession.Instance?.PostNotification($"🪧 Traveled via Roadside Signpost{fromLabel} back to Rovakylä Village!");
     }
 

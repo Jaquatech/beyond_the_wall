@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Input;
 using BeyondTheWall.Core.Models;
@@ -31,6 +32,10 @@ namespace BeyondTheWall.Core.Bootstrap
 		public override void _Ready()
 		{
 			GetTree().AutoAcceptQuit = false;
+			if (NordicAudioService.Instance is null)
+			{
+				AddChild(new NordicAudioService { Name = "NordicAudioService" });
+			}
 			PositionPlayerAtTownSpawn();
 			LogStartupDiagnostics();
 

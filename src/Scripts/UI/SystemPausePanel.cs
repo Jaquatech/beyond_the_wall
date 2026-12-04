@@ -1,4 +1,5 @@
 using System;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Player;
 using BeyondTheWall.Gameplay.World;
@@ -33,6 +34,8 @@ public partial class SystemPausePanel : Control
     private Button _forgeMenuButton = null!;
     private HSlider _sensitivitySlider = null!;
     private Label _sensitivityValueLabel = null!;
+    private HSlider _sfxVolumeSlider = null!;
+    private Label _sfxVolumeValueLabel = null!;
 
     /// <inheritdoc />
     public override void _Ready()
@@ -57,6 +60,13 @@ public partial class SystemPausePanel : Control
         float mult = Mathf.Clamp(ThirdPersonCameraRig.Instance?.MouseSensitivityMultiplier ?? 0.70f, 0.4f, 2.2f);
         _sensitivitySlider.SetValueNoSignal(mult);
         _sensitivityValueLabel.Text = $"{mult:0.00}x";
+
+        float sfxVol = Mathf.Clamp(NordicAudioService.Instance?.MasterVolume ?? 0.72f, 0f, 1f);
+        _sfxVolumeSlider?.SetValueNoSignal(sfxVol);
+        if (_sfxVolumeValueLabel is not null)
+        {
+            _sfxVolumeValueLabel.Text = $"{Mathf.RoundToInt(sfxVol * 100f)}%";
+        }
 
         int unspent = GameSession.Instance?.ActiveCharacter?.UnspentSkillPoints ?? 0;
         if (_skillsMenuButton is not null)
@@ -206,6 +216,37 @@ public partial class SystemPausePanel : Control
         };
         _sensitivitySlider.ValueChanged += OnSensitivityChanged;
         camVBox.AddChild(_sensitivitySlider);
+
+        var volHeaderRow = new HBoxContainer();
+        volHeaderRow.AddThemeConstantOverride("separation", 10);
+        camVBox.AddChild(volHeaderRow);
+
+        Label volLabel = UiThemeHelper.CreateStyledLabel("Sound Effects Volume (SFX)", UiThemeHelper.ParchmentText, 13);
+        volLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        volHeaderRow.AddChild(volLabel);
+
+        _sfxVolumeValueLabel = UiThemeHelper.CreateStyledLabel("72%", UiThemeHelper.GoldAccent, 13);
+        volHeaderRow.AddChild(_sfxVolumeValueLabel);
+
+        _sfxVolumeSlider = new HSlider
+        {
+            MinValue = 0.0,
+            MaxValue = 1.0,
+            Step = 0.05,
+            Value = 0.72,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 22f)
+        };
+        _sfxVolumeSlider.ValueChanged += val =>
+        {
+            float v = (float)val;
+            if (NordicAudioService.Instance is { } audio)
+            {
+                audio.MasterVolume = v;
+            }
+            _sfxVolumeValueLabel.Text = $"{Mathf.RoundToInt(v * 100f)}%";
+        };
+        camVBox.AddChild(_sfxVolumeSlider);
 
         // 3. Travel Hint (Town teleportation moved to Roadside Signposts [E] & Reindeer Mount [Z])
         Label travelNote = UiThemeHelper.CreateStyledLabel(

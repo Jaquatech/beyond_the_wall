@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using Godot;
@@ -876,6 +877,7 @@ public partial class ForgeCraftingPanel : Control
 
         string gainedText = parts.Count > 0 ? string.Join(", ", parts) : "no materials";
         string msg = $"Salvaged {itemName}: {gainedText}.";
+        NordicAudioService.Play(NordicSfxKind.ForgeSalvageCrunch);
         _recentActionMessage = msg;
         _recentActionColor = UiThemeHelper.GoldAccent;
         _statusMessageItemId = _selectedItemId;
@@ -907,6 +909,7 @@ public partial class ForgeCraftingPanel : Control
 
         if (success)
         {
+            NordicAudioService.Play(NordicSfxKind.ForgeAnvilClang);
             session.RecalculateStats();
             session.SaveActiveCharacter();
             session.PostNotification(message);
@@ -932,6 +935,7 @@ public partial class ForgeCraftingPanel : Control
 
         if (success)
         {
+            NordicAudioService.Play(NordicSfxKind.ForgeAnvilClang);
             session.RecalculateStats();
             session.SaveActiveCharacter();
             session.PostNotification(message);

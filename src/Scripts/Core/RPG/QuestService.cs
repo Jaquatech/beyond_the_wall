@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Models;
 using Godot;
 
@@ -213,6 +214,9 @@ public static class QuestService
 			character.TrackedQuestId = PickDefaultTrackedQuest(character);
 		}
 
+		NordicAudioService.Play(quest.QuestId == "q_joulupukki_reindeer"
+			? NordicSfxKind.ReindeerSleighBells
+			: NordicSfxKind.LevelUpHorn);
 		session.PostNotification($"★ Quest Completed: {quest.Title}! (+{quest.RewardXp:N0} XP, +{quest.RewardGold:N0} Gold)");
 		session.SaveActiveCharacter();
 		QuestsUpdated?.Invoke();

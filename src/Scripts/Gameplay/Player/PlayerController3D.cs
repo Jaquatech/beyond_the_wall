@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
@@ -181,6 +182,7 @@ namespace BeyondTheWall.Gameplay.Player
 
             IsMounted = true;
             _visualBuilder.SetMounted(true);
+            NordicAudioService.Play(NordicSfxKind.ReindeerSleighBells);
             CombatVfxFactory.SpawnAuraPulse(
                 GetVfxParent(),
                 this,
@@ -407,6 +409,7 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 if (GameSession.Instance?.TryUsePotion() == true)
                 {
+                    NordicAudioService.Play(NordicSfxKind.PotionGulp);
                     CombatVfxFactory.SpawnAuraPulse(
                         GetVfxParent(),
                         this,
@@ -548,6 +551,21 @@ namespace BeyondTheWall.Gameplay.Player
 
             if (executed)
             {
+                if (classType == CharacterClassType.Warrior)
+                {
+                    NordicAudioService.Play(actionName is "skill_core" or "skill_3" or "skill_4"
+                        ? NordicSfxKind.HeavySlam
+                        : actionName == "skill_primary"
+                            ? NordicSfxKind.MeleeSwing
+                            : NordicSfxKind.FrostWind);
+                }
+                else
+                {
+                    NordicAudioService.Play(actionName is "skill_primary" or "skill_core" or "skill_4"
+                        ? NordicSfxKind.ArcaneZap
+                        : NordicSfxKind.FrostWind);
+                }
+
                 StartCooldown(actionName, GetBaseCooldown(classType, actionName, skillRank));
             }
 

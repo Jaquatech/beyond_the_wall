@@ -1,4 +1,5 @@
 using System;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Player;
@@ -211,6 +212,7 @@ public partial class LootPickup3D : Node3D
 
         if (Kind == LootDropKind.Gold)
         {
+            NordicAudioService.Play(NordicSfxKind.GoldCoinChime, 0.75f);
             session.AddGold(GoldAmount);
             FloatingText3D.Spawn(
                 popupHost,
@@ -222,6 +224,7 @@ public partial class LootPickup3D : Node3D
         }
         else if (Kind == LootDropKind.HealthPotion)
         {
+            NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.70f);
             session.AddPotions(PotionCount);
             FloatingText3D.Spawn(
                 popupHost,
@@ -242,6 +245,8 @@ public partial class LootPickup3D : Node3D
             QueueFree();
             return;
         }
+
+        NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.95f);
 
         if (session.TryPickupItem(Item))
         {

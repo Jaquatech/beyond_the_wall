@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.Save;
@@ -290,6 +291,7 @@ public partial class GameSession : Node
                 CurrentResource = Stats.MaxResource;
             }
 
+            NordicAudioService.Play(NordicSfxKind.LevelUpHorn);
             PostNotification($"Level Up! Reached Level {ActiveCharacter.Level} (+1 Skill Point).");
             SaveActiveCharacter();
         }
