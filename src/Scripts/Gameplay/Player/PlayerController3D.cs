@@ -19,6 +19,8 @@ namespace BeyondTheWall.Gameplay.Player
         private const float Gravity = 24.0f;
         private const float BaseMoveSpeed = 6.6f;
         private const float SprintMultiplier = 1.24f;
+        private const float ReindeerMountMultiplier = 1.72f;
+        private const float ReindeerGallopMultiplier = 1.28f;
         private const float JumpVelocity = 8.8f;
         private const float DodgeDuration = 0.45f;
         private const float DodgeSpeed = 15.5f;
@@ -78,6 +80,11 @@ namespace BeyondTheWall.Gameplay.Player
 
         /// <inheritdoc />
         public Vector3 TargetCenterGlobal => GlobalPosition + new Vector3(0f, 1.05f, 0f);
+
+        /// <summary>
+        /// True while the hero is riding Valkko the Lapland Reindeer (<c>[Z]</c>).
+        /// </summary>
+        public bool IsMounted { get; private set; }
 
         /// <summary>
         /// Gets the player's current horizontal forward facing direction in world space.
@@ -144,6 +151,73 @@ namespace BeyondTheWall.Gameplay.Player
             if (IsInstanceValid(_visualBuilder))
             {
                 _visualBuilder.Rebuild(classType);
+                _visualBuilder.SetMounted(IsMounted);
+            }
+        }
+
+        /// <summary>
+        /// Summons or dismisses Valkko the Lapland Reindeer mount (<c>[Z]</c>) once unlocked via Ukko Joulupukki's quest.
+        /// </summary>
+        public bool TryToggleMount()
+        {
+            if (IsMounted)
+            {
+                DismountImmediate(playVfx: true);
+                return true;
+            }
+
+            if (!IsAlive || _isFellLeaping || _dodgeTimer > 0f)
+            {
+                return false;
+            }
+
+            CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+            if (character is null || !character.ReindeerUnlocked)
+            {
+                GameSession.Instance?.PostNotification(
+                    "🦌 Mount Locked — Speak to Ukko Joulupukki in Rovakylä Village to earn Valkko the Lapland Reindeer!");
+                return false;
+            }
+
+            IsMounted = true;
+            _visualBuilder.SetMounted(true);
+            CombatVfxFactory.SpawnAuraPulse(
+                GetVfxParent(),
+                this,
+                GlobalPosition,
+                2.4f,
+                new Color(0.85f, 0.94f, 1.0f),
+                0.45f,
+                1);
+            return true;
+        }
+
+        /// <summary>
+        /// Immediately dismounts the player from the Lapland Reindeer (for example when entering combat or falling).
+        /// </summary>
+        public void DismountImmediate(bool playVfx = false)
+        {
+            if (!IsMounted)
+            {
+                return;
+            }
+
+            IsMounted = false;
+            if (IsInstanceValid(_visualBuilder))
+            {
+                _visualBuilder.SetMounted(false);
+            }
+
+            if (playVfx && IsInsideTree())
+            {
+                CombatVfxFactory.SpawnAuraPulse(
+                    GetVfxParent(),
+                    this,
+                    GlobalPosition,
+                    1.9f,
+                    new Color(0.80f, 0.88f, 0.98f),
+                    0.35f,
+                    1);
             }
         }
 
@@ -273,13 +347,26 @@ namespace BeyondTheWall.Gameplay.Player
             }
             else
             {
+                if (IsActionJustPressedSafe("toggle_mount"))
+                {
+                    TryToggleMount();
+                }
+
                 float speedScale = GameSession.Instance?.Stats.MoveSpeedMultiplier ?? 1.0f;
                 if (_warcryBuffTimer > 0f)
                 {
                     speedScale *= 1.25f;
                 }
 
-                if (IsSprinting(moveInput))
+                if (IsMounted)
+                {
+                    speedScale *= ReindeerMountMultiplier;
+                    if (IsSprinting(moveInput))
+                    {
+                        speedScale *= ReindeerGallopMultiplier;
+                    }
+                }
+                else if (IsSprinting(moveInput))
                 {
                     speedScale *= SprintMultiplier;
                 }
@@ -299,10 +386,10 @@ namespace BeyondTheWall.Gameplay.Player
 
                 if (IsOnFloor() && IsActionJustPressedSafe("jump_interact"))
                 {
-                    velocity.Y = JumpVelocity;
+                    velocity.Y = IsMounted ? JumpVelocity * 1.12f : JumpVelocity;
                 }
 
-                if (IsActionJustPressedSafe("dodge") && GetCooldownRemaining("dodge") <= 0f)
+                if (!IsMounted && IsActionJustPressedSafe("dodge") && GetCooldownRemaining("dodge") <= 0f)
                 {
                     StartDodge(desiredMoveDir);
                     velocity.X = _dodgeDirection.X * DodgeSpeed;
@@ -314,6 +401,7 @@ namespace BeyondTheWall.Gameplay.Player
             MoveAndSlide();
             ClampToTerrainFloor();
             QuestService.CheckPlayerLocationObjectives(GlobalPosition);
+            BeyondTheWall.UI.WorldMapService.RevealAround(GlobalPosition, 58f);
 
             if (IsActionJustPressedSafe("use_potion"))
             {
@@ -339,6 +427,7 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnSessionStarted()
         {
+            DismountImmediate(playVfx: false);
             _cooldownRemaining.Clear();
             _cooldownDuration.Clear();
             _warcryBuffTimer = 0f;
@@ -356,6 +445,7 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnPlayerDied(PlayerDeathReport report)
         {
+            DismountImmediate(playVfx: false);
             _dodgeTimer = 0f;
             _isFellLeaping = false;
             Velocity = Vector3.Zero;
@@ -368,6 +458,7 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnPlayerRespawned()
         {
+            DismountImmediate(playVfx: false);
             _visualBuilder.SetFallenPose(false);
             RespawnAtCamp();
         }
@@ -415,11 +506,6 @@ namespace BeyondTheWall.Gameplay.Player
 
         private bool TryExecuteSkill(string actionName)
         {
-            if (GetCooldownRemaining(actionName) > 0f)
-            {
-                return false;
-            }
-
             CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
             CharacterClassType classType = character?.ClassType ?? CharacterClassType.Warrior;
             int skillRank = SkillTreeCatalog.GetAllocatedActionSkillRank(character, actionName);
@@ -435,6 +521,16 @@ namespace BeyondTheWall.Gameplay.Player
                     GameSession.Instance?.PostNotification(
                         $"🔒 {skillTitle} is locked — press [K] Skills to unlock (Requires Lv {reqLvl}).");
                 }
+                return false;
+            }
+
+            if (IsMounted)
+            {
+                DismountImmediate(playVfx: false);
+            }
+
+            if (GetCooldownRemaining(actionName) > 0f)
+            {
                 return false;
             }
 

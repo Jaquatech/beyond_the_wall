@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using BeyondTheWall.Core.Models;
+using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.World;
 using Godot;
 
@@ -45,6 +47,25 @@ public static class WorldMapService
 
     public const float WorldWidth = WorldMaxX - WorldMinX;   // 496m
     public const float WorldDepth = WorldMaxZ - WorldMinZ;   // 840m
+
+    /// <summary>
+    /// Maximum horizontal distance in meters within which live monsters show on the Minimap and World Map.
+    /// </summary>
+    public const float EnemyRadarRadiusMeters = 50.0f;
+
+    /// <summary>
+    /// Fog-of-War grid resolution across the 496m × 840m Act I Frontier (~19.8m × 20m cells).
+    /// </summary>
+    public const int FogCols = 25;
+    public const int FogRows = 42;
+    public const int TotalFogCells = FogCols * FogRows;
+
+    private static readonly bool[] ExploredGrid = new bool[TotalFogCells];
+    private static Guid _syncedFogCharacterId = Guid.Empty;
+    private static int _syncedExploredCount = -1;
+    private static Image? _fogImage;
+    private static ImageTexture? _fogTexture;
+    private static bool _fogTextureDirty = true;
 
     private static readonly (Vector2 A, Vector2 B)[] Footpaths =
     {
@@ -145,6 +166,179 @@ public static class WorldMapService
     {
         CustomWaypointXZ = worldXZ;
         WaypointChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Synchronizes the in-memory Fog-of-War grid with <paramref name="character"/> and guarantees
+    /// Rovakylä Village's starting area is revealed.
+    /// </summary>
+    public static void SyncCharacterFog(CharacterSaveData? character)
+    {
+        if (character is null)
+        {
+            return;
+        }
+
+        character.ExploredMapCells ??= new List<int>();
+        if (_syncedFogCharacterId == character.CharacterId && _syncedExploredCount == character.ExploredMapCells.Count)
+        {
+            return;
+        }
+
+        Array.Clear(ExploredGrid, 0, ExploredGrid.Length);
+        foreach (int idx in character.ExploredMapCells)
+        {
+            if (idx >= 0 && idx < TotalFogCells)
+            {
+                ExploredGrid[idx] = true;
+            }
+        }
+
+        _syncedFogCharacterId = character.CharacterId;
+        _fogTextureDirty = true;
+
+        // Always start with Rovakylä Timber Village & immediate crossroad revealed (~58m radius)
+        RevealAround(character, Vector2.Zero, 58f);
+        _syncedExploredCount = character.ExploredMapCells.Count;
+    }
+
+    /// <summary>
+    /// Reveals Fog-of-War cells within <paramref name="radiusMeters"/> around <paramref name="worldPos"/>.
+    /// </summary>
+    public static void RevealAround(Vector3 worldPos, float radiusMeters = 58f)
+    {
+        if (GameSession.Instance?.ActiveCharacter is { } character)
+        {
+            SyncCharacterFog(character);
+            RevealAround(character, new Vector2(worldPos.X, worldPos.Z), radiusMeters);
+        }
+    }
+
+    private static void RevealAround(CharacterSaveData character, Vector2 centerXZ, float radiusMeters)
+    {
+        float cellW = WorldWidth / FogCols;
+        float cellH = WorldDepth / FogRows;
+        float rSq = radiusMeters * radiusMeters;
+
+        int minCol = Math.Clamp((int)MathF.Floor((centerXZ.X - radiusMeters - WorldMinX) / cellW), 0, FogCols - 1);
+        int maxCol = Math.Clamp((int)MathF.Floor((centerXZ.X + radiusMeters - WorldMinX) / cellW), 0, FogCols - 1);
+        int minRow = Math.Clamp((int)MathF.Floor((centerXZ.Y - radiusMeters - WorldMinZ) / cellH), 0, FogRows - 1);
+        int maxRow = Math.Clamp((int)MathF.Floor((centerXZ.Y + radiusMeters - WorldMinZ) / cellH), 0, FogRows - 1);
+
+        bool discoveredAny = false;
+        for (int r = minRow; r <= maxRow; r++)
+        {
+            float cz = WorldMinZ + (r + 0.5f) * cellH;
+            for (int c = minCol; c <= maxCol; c++)
+            {
+                int idx = r * FogCols + c;
+                if (ExploredGrid[idx])
+                {
+                    continue;
+                }
+
+                float cx = WorldMinX + (c + 0.5f) * cellW;
+                float dx = cx - centerXZ.X;
+                float dz = cz - centerXZ.Y;
+                if ((dx * dx) + (dz * dz) <= rSq)
+                {
+                    ExploredGrid[idx] = true;
+                    character.ExploredMapCells.Add(idx);
+                    discoveredAny = true;
+                }
+            }
+        }
+
+        if (discoveredAny)
+        {
+            _syncedExploredCount = character.ExploredMapCells.Count;
+            _fogTextureDirty = true;
+        }
+    }
+
+    /// <summary>
+    /// Returns true if the specified world <c>(X, Z)</c> coordinate has been uncovered on the active character's map.
+    /// </summary>
+    public static bool IsWorldXZExplored(Vector2 worldXZ)
+    {
+        SyncCharacterFog(GameSession.Instance?.ActiveCharacter);
+        int col = Math.Clamp((int)MathF.Floor(((worldXZ.X - WorldMinX) / WorldWidth) * FogCols), 0, FogCols - 1);
+        int row = Math.Clamp((int)MathF.Floor(((worldXZ.Y - WorldMinZ) / WorldDepth) * FogRows), 0, FogRows - 1);
+        return ExploredGrid[row * FogCols + col];
+    }
+
+    /// <summary>
+    /// Returns percentage (<c>0..100</c>) of the Lapland Frontier map uncovered by the active hero.
+    /// </summary>
+    public static int GetExploredPercentage()
+    {
+        CharacterSaveData? c = GameSession.Instance?.ActiveCharacter;
+        if (c is null)
+        {
+            return 0;
+        }
+
+        SyncCharacterFog(c);
+        return Math.Clamp(Mathf.RoundToInt((c.ExploredMapCells.Count / (float)TotalFogCells) * 100f), 1, 100);
+    }
+
+    /// <summary>
+    /// Returns a GPU-cached <c>25 × 42</c> soft-edged Fog-of-War overlay texture updated only when new cells are discovered.
+    /// </summary>
+    public static ImageTexture? GetOrCreateFogTexture()
+    {
+        if (RenderingServer.GetRenderingDevice() is null)
+        {
+            return null;
+        }
+
+        SyncCharacterFog(GameSession.Instance?.ActiveCharacter);
+
+        if (_fogImage is null)
+        {
+            _fogImage = Image.CreateEmpty(FogCols, FogRows, useMipmaps: false, Image.Format.Rgba8);
+            _fogTextureDirty = true;
+        }
+
+        if (_fogTextureDirty || _fogTexture is null || !GodotObject.IsInstanceValid(_fogTexture))
+        {
+            Color clear = new(0f, 0f, 0f, 0f);
+            Color fringeFog = new(0.035f, 0.04f, 0.052f, 0.68f);
+            Color deepFog = new(0.030f, 0.034f, 0.045f, 0.96f);
+
+            for (int r = 0; r < FogRows; r++)
+            {
+                for (int c = 0; c < FogCols; c++)
+                {
+                    if (ExploredGrid[r * FogCols + c])
+                    {
+                        _fogImage.SetPixel(c, r, clear);
+                        continue;
+                    }
+
+                    bool touchesExplored =
+                        (c > 0 && ExploredGrid[r * FogCols + (c - 1)]) ||
+                        (c + 1 < FogCols && ExploredGrid[r * FogCols + (c + 1)]) ||
+                        (r > 0 && ExploredGrid[(r - 1) * FogCols + c]) ||
+                        (r + 1 < FogRows && ExploredGrid[(r + 1) * FogCols + c]);
+
+                    _fogImage.SetPixel(c, r, touchesExplored ? fringeFog : deepFog);
+                }
+            }
+
+            if (_fogTexture is null || !GodotObject.IsInstanceValid(_fogTexture))
+            {
+                _fogTexture = ImageTexture.CreateFromImage(_fogImage);
+            }
+            else
+            {
+                _fogTexture.Update(_fogImage);
+            }
+
+            _fogTextureDirty = false;
+        }
+
+        return _fogTexture;
     }
 
     /// <summary>

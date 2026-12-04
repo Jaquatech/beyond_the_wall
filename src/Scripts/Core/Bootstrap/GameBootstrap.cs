@@ -15,434 +15,539 @@ using Godot;
 
 namespace BeyondTheWall.Core.Bootstrap
 {
-    /// <summary>
-    /// Root scene bootstrapper attached to <c>Scenes/Main.tscn</c>. Positions the player at Rovakylä Camp,
-    /// logs runtime diagnostics, and executes automated Phase 0 + Phase 1 verification suites
-    /// (<c>--self-test</c> and <c>--smoke-gpu</c>).
-    /// </summary>
-    public partial class GameBootstrap : Node3D
-    {
-        private const string SelfTestFlag = "--self-test";
-        private const string SmokeGpuFlag = "--smoke-gpu";
+	/// <summary>
+	/// Root scene bootstrapper attached to <c>Scenes/Main.tscn</c>. Positions the player at Rovakylä Camp,
+	/// logs runtime diagnostics, and executes automated Phase 0 + Phase 1 verification suites
+	/// (<c>--self-test</c> and <c>--smoke-gpu</c>).
+	/// </summary>
+	public partial class GameBootstrap : Node3D
+	{
+		private const string SelfTestFlag = "--self-test";
+		private const string SmokeGpuFlag = "--smoke-gpu";
 
-        private int _smokeFramesRemaining = -1;
+		private int _smokeFramesRemaining = -1;
 
-        /// <inheritdoc />
-        public override void _Ready()
-        {
-            GetTree().AutoAcceptQuit = false;
-            PositionPlayerAtTownSpawn();
-            LogStartupDiagnostics();
+		/// <inheritdoc />
+		public override void _Ready()
+		{
+			GetTree().AutoAcceptQuit = false;
+			PositionPlayerAtTownSpawn();
+			LogStartupDiagnostics();
 
-            bool isSelfTest = HasCommandLineFlag(SelfTestFlag);
-            bool isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
-            if (!isSelfTest && !isHeadless)
-            {
-                DisplayServer.WindowMoveToForeground();
-                GetWindow()?.GrabFocus();
-            }
+			bool isSelfTest = HasCommandLineFlag(SelfTestFlag);
+			bool isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
+			if (!isSelfTest && !isHeadless)
+			{
+				DisplayServer.WindowMoveToForeground();
+				GetWindow()?.GrabFocus();
+			}
 
-            if (isSelfTest)
-            {
-                RunSelfTest();
-                return;
-            }
+			if (isSelfTest)
+			{
+				RunSelfTest();
+				return;
+			}
 
-            if (HasCommandLineFlag(SmokeGpuFlag))
-            {
-                StartGpuSmokeRun();
-            }
-        }
+			if (HasCommandLineFlag(SmokeGpuFlag))
+			{
+				StartGpuSmokeRun();
+			}
+		}
 
-        /// <inheritdoc />
-        public override void _Notification(int what)
-        {
-            if (what == NotificationWMCloseRequest)
-            {
-                GD.Print("[Bootstrap] Window close requested — saving character & exiting cleanly.");
-                if (GetTree() is { } tree)
-                {
-                    tree.Paused = false;
-                }
-                GameSession.Instance?.SaveActiveCharacter();
-                GetTree()?.Quit(0);
-            }
-        }
+		/// <inheritdoc />
+		public override void _Notification(int what)
+		{
+			if (what == NotificationWMCloseRequest)
+			{
+				GD.Print("[Bootstrap] Window close requested — saving character & exiting cleanly.");
+				if (GetTree() is { } tree)
+				{
+					tree.Paused = false;
+				}
+				GameSession.Instance?.SaveActiveCharacter();
+				GetTree()?.Quit(0);
+			}
+		}
 
-        /// <inheritdoc />
-        public override void _Process(double delta)
-        {
-            if (_smokeFramesRemaining < 0)
-            {
-                return;
-            }
+		/// <inheritdoc />
+		public override void _Process(double delta)
+		{
+			if (_smokeFramesRemaining < 0)
+			{
+				return;
+			}
 
-            _smokeFramesRemaining--;
-            if (_smokeFramesRemaining <= 0)
-            {
-                GD.Print("[SMOKE-GPU PASS] Vulkan Forward+ + Terrain3D + Player + UI rendered cleanly.");
-                GetTree().Quit(0);
-            }
-        }
+			_smokeFramesRemaining--;
+			if (_smokeFramesRemaining <= 0)
+			{
+				GD.Print("[SMOKE-GPU PASS] Vulkan Forward+ + Terrain3D + Player + UI rendered cleanly.");
+				GetTree().Quit(0);
+			}
+		}
 
-        private static void PositionPlayerAtTownSpawn()
-        {
-            if (LaplandWorldBuilder.Instance is not null && PlayerController3D.Instance is not null)
-            {
-                PlayerController3D.Instance.GlobalPosition = LaplandWorldBuilder.Instance.TownSpawnPoint + new Vector3(0f, 0.8f, 0f);
-            }
-        }
+		private static void PositionPlayerAtTownSpawn()
+		{
+			if (LaplandWorldBuilder.Instance is not null && PlayerController3D.Instance is not null)
+			{
+				PlayerController3D.Instance.GlobalPosition = LaplandWorldBuilder.Instance.TownSpawnPoint + new Vector3(0f, 0.8f, 0f);
+			}
+		}
 
-        private static void LogStartupDiagnostics()
-        {
-            Godot.Collections.Dictionary versionInfo = Engine.GetVersionInfo();
-            string engineVersion = versionInfo.TryGetValue("string", out Variant versionVariant)
-                ? versionVariant.AsString()
-                : "unknown";
+		private static void LogStartupDiagnostics()
+		{
+			Godot.Collections.Dictionary versionInfo = Engine.GetVersionInfo();
+			string engineVersion = versionInfo.TryGetValue("string", out Variant versionVariant)
+				? versionVariant.AsString()
+				: "unknown";
 
-            string renderer = ProjectSettings.GetSetting("rendering/renderer/rendering_method", "unknown").AsString();
-            string physicsEngine = ProjectSettings.GetSetting("physics/3d/physics_engine", "unknown").AsString();
-            string gpuAdapter = RenderingServer.GetVideoAdapterName();
-            string savePath = SaveManager.Instance?.GetSaveDirectoryPath() ?? "<unavailable>";
-            string inputDevice = InputDeviceManager.Instance?.CurrentDevice.ToString() ?? "<unavailable>";
+			string renderer = ProjectSettings.GetSetting("rendering/renderer/rendering_method", "unknown").AsString();
+			string physicsEngine = ProjectSettings.GetSetting("physics/3d/physics_engine", "unknown").AsString();
+			string gpuAdapter = RenderingServer.GetVideoAdapterName();
+			string savePath = SaveManager.Instance?.GetSaveDirectoryPath() ?? "<unavailable>";
+			string inputDevice = InputDeviceManager.Instance?.CurrentDevice.ToString() ?? "<unavailable>";
 
-            GD.Print($"[Bootstrap] Beyond the Wall starting | Godot {engineVersion}");
-            GD.Print($"[Bootstrap] Renderer: {renderer} | GPU: {gpuAdapter} | Physics: {physicsEngine}");
-            GD.Print($"[Bootstrap] Save Directory: {savePath}");
-            GD.Print($"[Bootstrap] Active Input Device: {inputDevice}");
-        }
+			GD.Print($"[Bootstrap] Beyond the Wall starting | Godot {engineVersion}");
+			GD.Print($"[Bootstrap] Renderer: {renderer} | GPU: {gpuAdapter} | Physics: {physicsEngine}");
+			GD.Print($"[Bootstrap] Save Directory: {savePath}");
+			GD.Print($"[Bootstrap] Active Input Device: {inputDevice}");
+		}
 
-        private static bool HasCommandLineFlag(string flag)
-        {
-            return ContainsFlag(OS.GetCmdlineArgs(), flag)
-                || ContainsFlag(OS.GetCmdlineUserArgs(), flag);
-        }
+		private static bool HasCommandLineFlag(string flag)
+		{
+			return ContainsFlag(OS.GetCmdlineArgs(), flag)
+				|| ContainsFlag(OS.GetCmdlineUserArgs(), flag);
+		}
 
-        private static bool ContainsFlag(string[] args, string flag)
-        {
-            foreach (string arg in args)
-            {
-                if (string.Equals(arg, flag, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
+		private static bool ContainsFlag(string[] args, string flag)
+		{
+			foreach (string arg in args)
+			{
+				if (string.Equals(arg, flag, StringComparison.Ordinal))
+				{
+					return true;
+				}
+			}
 
-            return false;
-        }
+			return false;
+		}
 
-        private void StartGpuSmokeRun()
-        {
-            string tempSaveDir = Path.Combine(
-                Path.GetTempPath(),
-                "BeyondTheWall_GpuSmoke_" + Guid.NewGuid().ToString("N"));
-            SaveManager.Instance?.SetCustomSaveDirectoryForTesting(tempSaveDir);
-            if (SaveManager.Instance is not null && GameSession.Instance is not null)
-            {
-                CharacterSaveData hero = SaveManager.Instance.CreateNewCharacter("Väinö", CharacterClassType.Warrior);
-                GameSession.Instance.StartWithCharacter(hero);
-            }
+		private void StartGpuSmokeRun()
+		{
+			string tempSaveDir = Path.Combine(
+				Path.GetTempPath(),
+				"BeyondTheWall_GpuSmoke_" + Guid.NewGuid().ToString("N"));
+			SaveManager.Instance?.SetCustomSaveDirectoryForTesting(tempSaveDir);
+			if (SaveManager.Instance is not null && GameSession.Instance is not null)
+			{
+				CharacterSaveData hero = SaveManager.Instance.CreateNewCharacter("Väinö", CharacterClassType.Warrior);
+				GameSession.Instance.StartWithCharacter(hero);
+			}
 
-            _smokeFramesRemaining = 20;
-        }
+			_smokeFramesRemaining = 20;
+		}
 
-        private void RunSelfTest()
-        {
-            string tempSaveDir = Path.Combine(
-                Path.GetTempPath(),
-                "BeyondTheWall_SelfTest_" + Guid.NewGuid().ToString("N"));
+		private void RunSelfTest()
+		{
+			string tempSaveDir = Path.Combine(
+				Path.GetTempPath(),
+				"BeyondTheWall_SelfTest_" + Guid.NewGuid().ToString("N"));
 
-            try
-            {
-                SaveManager saveManager = SaveManager.Instance
-                    ?? throw new InvalidOperationException("SaveManager.Instance is null.");
-                InputDeviceManager inputManager = InputDeviceManager.Instance
-                    ?? throw new InvalidOperationException("InputDeviceManager.Instance is null.");
-                GameSession session = GameSession.Instance
-                    ?? throw new InvalidOperationException("GameSession.Instance is null.");
-                LaplandWorldBuilder world = LaplandWorldBuilder.Instance
-                    ?? throw new InvalidOperationException("LaplandWorldBuilder.Instance is null.");
-                PlayerController3D player = PlayerController3D.Instance
-                    ?? throw new InvalidOperationException("PlayerController3D.Instance is null.");
-                _ = GameUiRoot.Instance
-                    ?? throw new InvalidOperationException("GameUiRoot.Instance is null.");
+			try
+			{
+				SaveManager saveManager = SaveManager.Instance
+					?? throw new InvalidOperationException("SaveManager.Instance is null.");
+				InputDeviceManager inputManager = InputDeviceManager.Instance
+					?? throw new InvalidOperationException("InputDeviceManager.Instance is null.");
+				GameSession session = GameSession.Instance
+					?? throw new InvalidOperationException("GameSession.Instance is null.");
+				LaplandWorldBuilder world = LaplandWorldBuilder.Instance
+					?? throw new InvalidOperationException("LaplandWorldBuilder.Instance is null.");
+				PlayerController3D player = PlayerController3D.Instance
+					?? throw new InvalidOperationException("PlayerController3D.Instance is null.");
+				_ = GameUiRoot.Instance
+					?? throw new InvalidOperationException("GameUiRoot.Instance is null.");
 
-                saveManager.SetCustomSaveDirectoryForTesting(tempSaveDir);
+				saveManager.SetCustomSaveDirectoryForTesting(tempSaveDir);
 
-                // 1. Save Round-Trip & Input Glyph check
-                CharacterSaveData warrior = VerifyCharacterRoundTrip(saveManager, "VäinöTest", CharacterClassType.Warrior);
-                CharacterSaveData sorcerer = VerifyCharacterRoundTrip(saveManager, "AinoTest", CharacterClassType.Sorcerer);
+				// 1. Save Round-Trip & Input Glyph check
+				CharacterSaveData warrior = VerifyCharacterRoundTrip(saveManager, "VäinöTest", CharacterClassType.Warrior);
+				CharacterSaveData sorcerer = VerifyCharacterRoundTrip(saveManager, "AinoTest", CharacterClassType.Sorcerer);
 
-                string skillCoreGlyph = inputManager.GetPromptGlyph("skill_core");
-                if (string.IsNullOrWhiteSpace(skillCoreGlyph))
-                {
-                    throw new InvalidOperationException("InputDeviceManager returned empty glyph for 'skill_core'.");
-                }
+				string skillCoreGlyph = inputManager.GetPromptGlyph("skill_core");
+				if (string.IsNullOrWhiteSpace(skillCoreGlyph))
+				{
+					throw new InvalidOperationException("InputDeviceManager returned empty glyph for 'skill_core'.");
+				}
 
-                // 2. Start Warrior Session, Equip Mythic Ukon Vasara, Allocate Skill Point, Salvage & Craft
-                session.StartWithCharacter(warrior);
-                session.GrantExperience(1500);
-                if (warrior.Level < 2 || warrior.UnspentSkillPoints < 1)
-                {
-                    throw new InvalidOperationException("XP / Level-up failed to grant skill point.");
-                }
+				// 2. Start Warrior Session, Equip Mythic Ukon Vasara, Allocate Skill Point, Salvage & Craft
+				session.StartWithCharacter(warrior);
+				session.GrantExperience(1500);
+				if (warrior.Level < 2 || warrior.UnspentSkillPoints < 1)
+				{
+					throw new InvalidOperationException("XP / Level-up failed to grant skill point.");
+				}
 
-                var warNodes = SkillTreeCatalog.GetNodesForClass(CharacterClassType.Warrior);
-                SkillNodeDefinition? allocatable = warNodes.FirstOrDefault(n => SkillTreeCatalog.CanAllocateNode(warrior, n.NodeId, out _));
-                if (allocatable is null || !session.TryAllocateSkillNode(allocatable.NodeId))
-                {
-                    throw new InvalidOperationException("Failed to allocate Warrior skill node.");
-                }
+				var warNodes = SkillTreeCatalog.GetNodesForClass(CharacterClassType.Warrior);
+				SkillNodeDefinition? allocatable = warNodes.FirstOrDefault(n => SkillTreeCatalog.CanAllocateNode(warrior, n.NodeId, out _));
+				if (allocatable is null || !session.TryAllocateSkillNode(allocatable.NodeId))
+				{
+					throw new InvalidOperationException("Failed to allocate Warrior skill node.");
+				}
 
-                ItemData junkLoot = LootGenerator.GenerateItem(5, CharacterClassType.Warrior, EnemyDropTier.NormalMob, new Random(42));
-                session.TryPickupItem(junkLoot);
-                var salvaged = CraftingService.SalvageItem(warrior, junkLoot.InstanceId);
-                if (salvaged.Count == 0)
-                {
-                    throw new InvalidOperationException("Salvaging item yielded zero materials.");
-                }
+				ItemData junkLoot = LootGenerator.GenerateItem(5, CharacterClassType.Warrior, EnemyDropTier.NormalMob, new Random(42));
+				session.TryPickupItem(junkLoot);
+				var salvaged = CraftingService.SalvageItem(warrior, junkLoot.InstanceId);
+				if (salvaged.Count == 0)
+				{
+					throw new InvalidOperationException("Salvaging item yielded zero materials.");
+				}
 
-                ItemData ukonVasara = LootGenerator.CreateMythicItem("ukon_vasara", 20);
-                warrior.Level = 20;
-                session.TryPickupItem(ukonVasara);
-                if (!session.TryEquipInventoryItem(ukonVasara.InstanceId) || !session.Stats.HasUkonVasaraMythic)
-                {
-                    throw new InvalidOperationException("Equipping Mythic Ukon Vasara did not activate HasUkonVasaraMythic.");
-                }
+				ItemData ukonVasara = LootGenerator.CreateMythicItem("ukon_vasara", 20);
+				warrior.Level = 20;
+				session.TryPickupItem(ukonVasara);
+				if (!session.TryEquipInventoryItem(ukonVasara.InstanceId) || !session.Stats.HasUkonVasaraMythic)
+				{
+					throw new InvalidOperationException("Equipping Mythic Ukon Vasara did not activate HasUkonVasaraMythic.");
+				}
 
-                warrior.Gold += 5000;
-                warrior.CraftingMaterials["iron_scraps"] = 50;
-                warrior.CraftingMaterials["rune_dust"] = 50;
-                CraftingRecipeOption recipe = CraftingService.GetAvailableRecipes(warrior.Level)[0];
-                if (!CraftingService.TryCraftMod(warrior, ukonVasara, recipe, out string craftMsg))
-                {
-                    throw new InvalidOperationException($"Crafting mod failed: {craftMsg}");
-                }
+				warrior.Gold += 5000;
+				warrior.CraftingMaterials["iron_scraps"] = 50;
+				warrior.CraftingMaterials["rune_dust"] = 50;
+				CraftingRecipeOption recipe = CraftingService.GetAvailableRecipes(warrior.Level)[0];
+				if (!CraftingService.TryCraftMod(warrior, ukonVasara, recipe, out string craftMsg))
+				{
+					throw new InvalidOperationException($"Crafting mod failed: {craftMsg}");
+				}
 
-                // 3. Verify 3D Combat against spawned Enemies (Warrior Hammer of the Ancients + Sorcerer Chain Lightning)
-                var enemies = GetTree().GetNodesInGroup("damageable_enemies").OfType<IDamageable>().Where(e => e.IsAlive).ToList();
-                if (enemies.Count < 3)
-                {
-                    throw new InvalidOperationException($"Expected spawned enemies in 'damageable_enemies', found {enemies.Count}.");
-                }
+				// 3. Verify 3D Combat against spawned Enemies (Warrior Hammer of the Ancients + Sorcerer Chain Lightning)
+				var enemies = GetTree().GetNodesInGroup("damageable_enemies").OfType<IDamageable>().Where(e => e.IsAlive).ToList();
+				if (enemies.Count < 3)
+				{
+					throw new InvalidOperationException($"Expected spawned enemies in 'damageable_enemies', found {enemies.Count}.");
+				}
 
-                IDamageable targetEnemy = enemies[0];
-                Node3D targetNode = (Node3D)targetEnemy;
-                player.GlobalPosition = targetNode.GlobalPosition + new Vector3(0f, 0.2f, 2.0f);
-                session.RestoreResource(100f);
-                if (!player.ExecuteSkillForTest("skill_primary"))
-                {
-                    throw new InvalidOperationException("Warrior starter skill_primary failed to execute.");
-                }
-                if (!session.Stats.HasUkonVasaraMythic)
-                {
-                    throw new InvalidOperationException("Ukon Vasara Mythic flag missing.");
-                }
-                // Ensure Hammer of the Ancients is unlocked before executing Core Skill
-                if (SkillTreeCatalog.GetAllocatedActionSkillRank(warrior, "skill_core") <= 0)
-                {
-                    warrior.UnspentSkillPoints += 1;
-                    session.TryAllocateSkillNode("war_hammer_ancients");
-                }
-                if (!player.ExecuteSkillForTest("skill_core"))
-                {
-                    throw new InvalidOperationException("Warrior unlocked skill_core failed to execute.");
-                }
+				IDamageable targetEnemy = enemies[0];
+				Node3D targetNode = (Node3D)targetEnemy;
+				player.GlobalPosition = targetNode.GlobalPosition + new Vector3(0f, 0.2f, 2.0f);
+				session.RestoreResource(100f);
+				if (!player.ExecuteSkillForTest("skill_primary"))
+				{
+					throw new InvalidOperationException("Warrior starter skill_primary failed to execute.");
+				}
+				if (!session.Stats.HasUkonVasaraMythic)
+				{
+					throw new InvalidOperationException("Ukon Vasara Mythic flag missing.");
+				}
+				// Ensure Hammer of the Ancients is unlocked before executing Core Skill
+				if (SkillTreeCatalog.GetAllocatedActionSkillRank(warrior, "skill_core") <= 0)
+				{
+					warrior.UnspentSkillPoints += 1;
+					session.TryAllocateSkillNode("war_hammer_ancients");
+				}
+				if (!player.ExecuteSkillForTest("skill_core"))
+				{
+					throw new InvalidOperationException("Warrior unlocked skill_core failed to execute.");
+				}
 
-                // 4. Switch to Sorcerer: Verify Lv 1 starts with Basic Skill only (Core locked), then unlocks at Lv 2!
-                session.StartWithCharacter(sorcerer);
-                session.RestoreResource(100f);
-                IDamageable sorcTarget = enemies.First(e => e.IsAlive);
-                player.GlobalPosition = ((Node3D)sorcTarget).GlobalPosition + new Vector3(0f, 0.2f, 3.0f);
-                if (!player.ExecuteSkillForTest("skill_primary"))
-                {
-                    throw new InvalidOperationException("Sorcerer Lv 1 starter Spark Bolt failed to execute.");
-                }
-                if (player.ExecuteSkillForTest("skill_core"))
-                {
-                    throw new InvalidOperationException("Sorcerer Lv 1 should NOT be able to cast Chain Lightning before unlocking it.");
-                }
-                session.GrantExperience(1500); // Level 1 -> Level 2 (+1 Skill Point)
-                if (!session.TryAllocateSkillNode("sorc_chain_lightning") || !player.ExecuteSkillForTest("skill_core"))
-                {
-                    throw new InvalidOperationException("Sorcerer Lv 2 failed to unlock and cast Chain Lightning.");
-                }
+				// 4. Switch to Sorcerer: Verify Lv 1 starts with Basic Skill only (Core locked), then unlocks at Lv 2!
+				session.StartWithCharacter(sorcerer);
+				session.RestoreResource(100f);
+				IDamageable sorcTarget = enemies.First(e => e.IsAlive);
+				player.GlobalPosition = ((Node3D)sorcTarget).GlobalPosition + new Vector3(0f, 0.2f, 3.0f);
+				if (!player.ExecuteSkillForTest("skill_primary"))
+				{
+					throw new InvalidOperationException("Sorcerer Lv 1 starter Spark Bolt failed to execute.");
+				}
+				if (player.ExecuteSkillForTest("skill_core"))
+				{
+					throw new InvalidOperationException("Sorcerer Lv 1 should NOT be able to cast Chain Lightning before unlocking it.");
+				}
+				session.GrantExperience(1500); // Level 1 -> Level 2 (+1 Skill Point)
+				if (!session.TryAllocateSkillNode("sorc_chain_lightning") || !player.ExecuteSkillForTest("skill_core"))
+				{
+					throw new InvalidOperationException("Sorcerer Lv 2 failed to unlock and cast Chain Lightning.");
+				}
 
-                // 5. Verify Forge proximity & Routamuuri Gate opening
-                if (!world.IsPlayerNearForge(world.ForgeWorldPosition + new Vector3(1f, 0f, 1f)))
-                {
-                    throw new InvalidOperationException("Forge proximity check failed.");
-                }
+				// 5. Verify Forge proximity & Routamuuri Gate opening
+				if (!world.IsPlayerNearForge(world.ForgeWorldPosition + new Vector3(1f, 0f, 1f)))
+				{
+					throw new InvalidOperationException("Forge proximity check failed.");
+				}
 
-                world.OpenRoutamuuriGate();
-                if (!world.IsGateOpen)
-                {
-                    throw new InvalidOperationException("OpenRoutamuuriGate did not open the gate.");
-                }
+				world.OpenRoutamuuriGate();
+				if (!world.IsGateOpen)
+				{
+					throw new InvalidOperationException("OpenRoutamuuriGate did not open the gate.");
+				}
 
-                // 6. Verify Universal Ring Equipping (two Ring1 items automatically fill Ring1 then Ring2)
-                var ringA = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "First Birch Ring", Rarity = ItemRarity.Magic, RequiredLevel = 1, Slot = EquipmentSlot.Ring1, ItemPower = 50, BaseStatValue = 8f };
-                var ringB = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "Second Birch Ring", Rarity = ItemRarity.Magic, RequiredLevel = 1, Slot = EquipmentSlot.Ring1, ItemPower = 70, BaseStatValue = 12f };
-                session.TryPickupItem(ringA);
-                session.TryPickupItem(ringB);
-                if (!session.TryEquipInventoryItem(ringA.InstanceId, out EquipmentSlot slotA) || slotA != EquipmentSlot.Ring1)
-                {
-                    throw new InvalidOperationException("First ring did not equip to Ring1.");
-                }
-                if (!session.TryEquipInventoryItem(ringB.InstanceId, out EquipmentSlot slotB) || slotB != EquipmentSlot.Ring2)
-                {
-                    throw new InvalidOperationException("Second Ring1 item did not auto-equip to empty Ring2 slot.");
-                }
+				// 6. Verify Universal Ring Equipping (two Ring1 items automatically fill Ring1 then Ring2)
+				var ringA = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "First Birch Ring", Rarity = ItemRarity.Magic, RequiredLevel = 1, Slot = EquipmentSlot.Ring1, ItemPower = 50, BaseStatValue = 8f };
+				var ringB = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "Second Birch Ring", Rarity = ItemRarity.Magic, RequiredLevel = 1, Slot = EquipmentSlot.Ring1, ItemPower = 70, BaseStatValue = 12f };
+				session.TryPickupItem(ringA);
+				session.TryPickupItem(ringB);
+				if (!session.TryEquipInventoryItem(ringA.InstanceId, out EquipmentSlot slotA) || slotA != EquipmentSlot.Ring1)
+				{
+					throw new InvalidOperationException("First ring did not equip to Ring1.");
+				}
+				if (!session.TryEquipInventoryItem(ringB.InstanceId, out EquipmentSlot slotB) || slotB != EquipmentSlot.Ring2)
+				{
+					throw new InvalidOperationException("Second Ring1 item did not auto-equip to empty Ring2 slot.");
+				}
 
-                // 7. Verify Sisu Anti-One-Shot Gate, PlayerDeathReport, 3D Deathstone & Town Respawn
-                session.Heal(session.Stats.MaxHealth);
-                player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rime-General Cleave", 18));
-                if (session.IsPlayerDead || session.CurrentHealth <= 0f)
-                {
-                    throw new InvalidOperationException("Sisu Last Stand failed to prevent one-shot from full HP.");
-                }
+				// 7. Verify Sisu Anti-One-Shot Gate, PlayerDeathReport, 3D Deathstone & Town Respawn
+				session.Heal(session.Stats.MaxHealth);
+				player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rime-General Cleave", 18));
+				if (session.IsPlayerDead || session.CurrentHealth <= 0f)
+				{
+					throw new InvalidOperationException("Sisu Last Stand failed to prevent one-shot from full HP.");
+				}
 
-                // Second lethal blow while Sisu is on cooldown triggers Death Recap + Deathstone
-                player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rime-General Cleave", 18));
-                if (!session.IsPlayerDead || session.LastDeathReport is null || PlayerDeathstone3D.ActiveDeathstone is null)
-                {
-                    throw new InvalidOperationException("Lethal hit did not produce PlayerDeathReport and ActiveDeathstone.");
-                }
+				// Second lethal blow while Sisu is on cooldown triggers Death Recap + Deathstone
+				player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rime-General Cleave", 18));
+				if (!session.IsPlayerDead || session.LastDeathReport is null || PlayerDeathstone3D.ActiveDeathstone is null)
+				{
+					throw new InvalidOperationException("Lethal hit did not produce PlayerDeathReport and ActiveDeathstone.");
+				}
 
-                session.RespawnPlayerInTown();
-                if (session.IsPlayerDead || session.CurrentHealth < session.Stats.MaxHealth * 0.99f)
-                {
-                    throw new InvalidOperationException("RespawnPlayerInTown failed to revive hero.");
-                }
+				session.RespawnPlayerInTown();
+				if (session.IsPlayerDead || session.CurrentHealth < session.Stats.MaxHealth * 0.99f)
+				{
+					throw new InvalidOperationException("RespawnPlayerInTown failed to revive hero.");
+				}
 
-                // 8. Verify 3rd-person camera boom distance (must stay >= 5m behind/above player, never inside head!)
-                if (ThirdPersonCameraRig.Instance is not { } camRig ||
-                    (camRig.Camera.GlobalPosition - player.GlobalPosition).Length() < 5.0f)
-                {
-                    throw new InvalidOperationException("ThirdPersonCameraRig failed 3rd-person boom distance check.");
-                }
+				// 8. Verify 3rd-person camera boom distance (must stay >= 5m behind/above player, never inside head!)
+				if (ThirdPersonCameraRig.Instance is not { } camRig ||
+					(camRig.Camera.GlobalPosition - player.GlobalPosition).Length() < 5.0f)
+				{
+					throw new InvalidOperationException("ThirdPersonCameraRig failed 3rd-person boom distance check.");
+				}
 
-                // 9. Verify WorldMapService UV round-trip & custom Waypoint pinning
-                Vector2 testPoi = new(115f, -95f);
-                Vector2 uv = WorldMapService.WorldXZToMapUv(testPoi);
-                Vector2 roundTripXZ = WorldMapService.MapUvToWorldXZ(uv);
-                if (roundTripXZ.DistanceTo(testPoi) > 0.25f || WorldMapService.PointsOfInterest.Count < 8)
-                {
-                    throw new InvalidOperationException("WorldMapService coordinate projection check failed.");
-                }
-                WorldMapService.SetCustomWaypoint(testPoi);
-                if (WorldMapService.CustomWaypointXZ != testPoi)
-                {
-                    throw new InvalidOperationException("WorldMapService custom waypoint check failed.");
-                }
-                WorldMapService.SetCustomWaypoint(null);
+				// 9. Verify WorldMapService UV round-trip & custom Waypoint pinning
+				Vector2 testPoi = new(115f, -95f);
+				Vector2 uv = WorldMapService.WorldXZToMapUv(testPoi);
+				Vector2 roundTripXZ = WorldMapService.MapUvToWorldXZ(uv);
+				if (roundTripXZ.DistanceTo(testPoi) > 0.25f || WorldMapService.PointsOfInterest.Count < 8)
+				{
+					throw new InvalidOperationException("WorldMapService coordinate projection check failed.");
+				}
+				WorldMapService.SetCustomWaypoint(testPoi);
+				if (WorldMapService.CustomWaypointXZ != testPoi)
+				{
+					throw new InvalidOperationException("WorldMapService custom waypoint check failed.");
+				}
+				WorldMapService.SetCustomWaypoint(null);
 
-                // 10. Verify End-to-End Quest Flow (Accept -> Scout Den -> Kill 6 Wolves -> Turn In & Claim Bespoke Weapon!)
-                if (!QuestService.AcceptQuest("q_wolves_of_ruska"))
-                {
-                    throw new InvalidOperationException("Failed to accept quest 'q_wolves_of_ruska'.");
-                }
-                QuestService.CheckPlayerLocationObjectives(new Vector3(115f, 4f, -95f));
-                for (int w = 0; w < 6; w++)
-                {
-                    QuestService.NotifyEnemyKilled("RabidTimberWolf");
-                }
-                if (!QuestService.TryTurnInQuest("q_wolves_of_ruska", out ItemData? questReward) || questReward is null)
-                {
-                    throw new InvalidOperationException("Failed to turn in completed quest 'q_wolves_of_ruska'.");
-                }
+				// 10. Verify End-to-End Quest Flow (Accept -> Scout Den -> Kill 6 Wolves -> Turn In & Claim Bespoke Weapon!)
+				if (!QuestService.AcceptQuest("q_wolves_of_ruska"))
+				{
+					throw new InvalidOperationException("Failed to accept quest 'q_wolves_of_ruska'.");
+				}
+				QuestService.CheckPlayerLocationObjectives(new Vector3(115f, 4f, -95f));
+				for (int w = 0; w < 6; w++)
+				{
+					QuestService.NotifyEnemyKilled("RabidTimberWolf");
+				}
+				if (!QuestService.TryTurnInQuest("q_wolves_of_ruska", out ItemData? questReward) || questReward is null)
+				{
+					throw new InvalidOperationException("Failed to turn in completed quest 'q_wolves_of_ruska'.");
+				}
 
-                // 11. Verify no slot ever rolls +0 BaseStatValue (including Common Rings, Amulets, and Relics)
-                foreach (EquipmentSlot eqSlot in Enum.GetValues<EquipmentSlot>())
-                {
-                    float baseVal = LootGenerator.ComputeBaseStatValue(eqSlot, 1, ItemRarity.Common);
-                    if (baseVal <= 0f)
-                    {
-                        throw new InvalidOperationException($"Slot {eqSlot} produced non-positive BaseStatValue ({baseVal}).");
-                    }
-                }
+				// 11. Verify no slot ever rolls +0 BaseStatValue (including Common Rings, Amulets, and Relics)
+				foreach (EquipmentSlot eqSlot in Enum.GetValues<EquipmentSlot>())
+				{
+					float baseVal = LootGenerator.ComputeBaseStatValue(eqSlot, 1, ItemRarity.Common);
+					if (baseVal <= 0f)
+					{
+						throw new InvalidOperationException($"Slot {eqSlot} produced non-positive BaseStatValue ({baseVal}).");
+					}
+				}
 
-                // 12. Verify Skull-Level (+6 lv) Combat Wall: +6 lv enemy resists >= 85% incoming damage
-                if (EnemyAgent3D.ComputeIncomingLevelAdvantageMultiplier(6) > 0.15f)
-                {
-                    throw new InvalidOperationException("Skull-level (+6 lv) glancing multiplier is too weak.");
-                }
+				// 12. Verify Skull-Level (+6 lv) Combat Wall: +6 lv enemy resists >= 85% incoming damage
+				if (EnemyAgent3D.ComputeIncomingLevelAdvantageMultiplier(6) > 0.15f)
+				{
+					throw new InvalidOperationException("Skull-level (+6 lv) glancing multiplier is too weak.");
+				}
 
-                // 13. Verify all Road Signposts sit on the roadside shoulder (>= 4.2m off footpath centerlines)
-                if (world.GetNodeOrNull<Node3D>("ZoneSignposts") is { } signsRoot)
-                {
-                    foreach (Node child in signsRoot.GetChildren())
-                    {
-                        if (child is Node3D sign)
-                        {
-                            float roadDist = LaplandWorldBuilder.GetDistanceToNearestFootpath(sign.Position.X, sign.Position.Z);
-                            if (roadDist < 4.2f)
-                            {
-                                throw new InvalidOperationException($"Signpost at ({sign.Position.X}, {sign.Position.Z}) is too close to road center ({roadDist:0.00}m).");
-                            }
-                        }
-                    }
-                }
+				// 13. Verify all Road Signposts sit on the roadside shoulder (>= 4.2m off footpath centerlines)
+				if (world.GetNodeOrNull<Node3D>("ZoneSignposts") is { } signsRoot)
+				{
+					foreach (Node child in signsRoot.GetChildren())
+					{
+						if (child is Node3D sign)
+						{
+							float roadDist = LaplandWorldBuilder.GetDistanceToNearestFootpath(sign.Position.X, sign.Position.Z);
+							if (roadDist < 4.2f)
+							{
+								throw new InvalidOperationException($"Signpost at ({sign.Position.X}, {sign.Position.Z}) is too close to road center ({roadDist:0.00}m).");
+							}
+						}
+					}
+				}
 
-                // 14. Verify Health/Mana Regen & all 16 StatBreakdownReports populate cleanly
-                if (session.Stats.HealthRegenPerSec <= 0f || session.Stats.ResourceRegenPerSec <= 0f)
-                {
-                    throw new InvalidOperationException("Sorcerer HealthRegenPerSec or ResourceRegenPerSec failed to compute.");
-                }
-                foreach (StatInspectKind kind in Enum.GetValues<StatInspectKind>())
-                {
-                    StatBreakdownReport rep = StatCalculator.BuildStatBreakdown(sorcerer, session.Stats, kind);
-                    if (string.IsNullOrWhiteSpace(rep.Title) || rep.SourceLines.Count == 0)
-                    {
-                        throw new InvalidOperationException($"StatBreakdownReport for {kind} returned empty sources.");
-                    }
-                }
+				// 14. Verify Health/Mana Regen & all 16 StatBreakdownReports populate cleanly
+				if (session.Stats.HealthRegenPerSec <= 0f || session.Stats.ResourceRegenPerSec <= 0f)
+				{
+					throw new InvalidOperationException("Sorcerer HealthRegenPerSec or ResourceRegenPerSec failed to compute.");
+				}
+				foreach (StatInspectKind kind in Enum.GetValues<StatInspectKind>())
+				{
+					StatBreakdownReport rep = StatCalculator.BuildStatBreakdown(sorcerer, session.Stats, kind);
+					if (string.IsNullOrWhiteSpace(rep.Title) || rep.SourceLines.Count == 0)
+					{
+						throw new InvalidOperationException($"StatBreakdownReport for {kind} returned empty sources.");
+					}
+				}
 
-                GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
-                GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
-                GetTree().Quit(0);
-            }
-            catch (Exception ex)
-            {
-                GD.PrintErr($"[SELF-TEST FAIL] {ex}");
-                GetTree().Quit(1);
-            }
-            finally
-            {
-                TryDeleteDirectory(tempSaveDir);
-            }
-        }
+				// 15. Verify Town-Only Forge Restriction & Roadside Signpost Teleportation
+				if (!world.IsPlayerInRovakylaTown(world.TownSpawnPoint) ||
+					world.IsPlayerInRovakylaTown(new Vector3(115f, 4f, -95f)))
+				{
+					throw new InvalidOperationException("IsPlayerInRovakylaTown check failed.");
+				}
+				player.GlobalPosition = new Vector3(90.5f, world.SampleLaplandHeight(90.5f, -72f), -72f);
+				if (world.FindNearestTeleportSignpost(player.GlobalPosition) is not { } ruskaSign)
+				{
+					throw new InvalidOperationException("Failed to detect wilderness Roadside Signpost at (90.5, -72.0).");
+				}
+				world.TeleportPlayerToRovakylaTown(player, ruskaSign);
+				if (!world.IsPlayerInRovakylaTown(player.GlobalPosition))
+				{
+					throw new InvalidOperationException("TeleportPlayerToRovakylaTown did not return player to Rovakylä.");
+				}
 
-        private static CharacterSaveData VerifyCharacterRoundTrip(
-            SaveManager saveManager,
-            string characterName,
-            CharacterClassType classType)
-        {
-            CharacterSaveData created = saveManager.CreateNewCharacter(characterName, classType);
-            saveManager.SaveCharacter(created);
+				// 16. Verify Ukko Joulupukki Reindeer Quest & 3D Reindeer Mount ([Z] / auto-dismount on skill)
+				if (player.TryToggleMount())
+				{
+					throw new InvalidOperationException("Player should not be able to mount before completing Joulupukki quest.");
+				}
+				if (!QuestService.AcceptQuest("q_joulupukki_reindeer"))
+				{
+					throw new InvalidOperationException("Failed to accept 'q_joulupukki_reindeer'.");
+				}
+				QuestService.CheckPlayerLocationObjectives(new Vector3(-44f, 3f, -92f));
+				for (int s = 0; s < 4; s++)
+				{
+					QuestService.NotifyEnemyKilled("RabidTimberWolf");
+				}
+				if (!QuestService.TryTurnInQuest("q_joulupukki_reindeer", out ItemData? sleighCharm) ||
+					sleighCharm is null ||
+					!sorcerer.ReindeerUnlocked)
+				{
+					throw new InvalidOperationException("Completing 'q_joulupukki_reindeer' did not unlock Reindeer mount.");
+				}
+				if (!player.TryToggleMount() || !player.IsMounted)
+				{
+					throw new InvalidOperationException("Failed to summon Valkko the Reindeer after unlocking.");
+				}
+				sorcerer.Level = Math.Max(sorcerer.Level, 3);
+				sorcerer.UnspentSkillPoints += 1;
+				session.TryAllocateSkillNode("sorc_frost_mist_teleport");
+				session.RestoreResource(100f);
+				if (!player.ExecuteSkillForTest("skill_1") || player.IsMounted)
+				{
+					throw new InvalidOperationException("Executing a combat skill while mounted did not auto-dismount.");
+				}
 
-            CharacterSaveData? loaded = saveManager.LoadCharacter(created.CharacterId);
-            if (loaded is null)
-            {
-                throw new InvalidOperationException($"Failed to reload saved character '{characterName}'.");
-            }
+				// 17. Verify Map Fog-of-War Discovery
+				WorldMapService.SyncCharacterFog(sorcerer);
+				if (!WorldMapService.IsWorldXZExplored(Vector2.Zero) ||
+					WorldMapService.IsWorldXZExplored(new Vector2(-180f, -520f)))
+				{
+					throw new InvalidOperationException("Initial Fog-of-War state check failed.");
+				}
+				WorldMapService.RevealAround(new Vector3(-180f, 0f, -520f), 45f);
+				if (!WorldMapService.IsWorldXZExplored(new Vector2(-180f, -520f)))
+				{
+					throw new InvalidOperationException("WorldMapService.RevealAround failed to uncover target coordinates.");
+				}
 
-            return loaded;
-        }
+				// 18. Verify 1-Temper Limit, Tempered Tooltip Display, & 20-Rank (+1%..+20%) Tiered Item Upgrades
+				if (CraftingService.CanCraftMod(warrior, ukonVasara, recipe, out _))
+				{
+					throw new InvalidOperationException("Second temper should be blocked once an item already has 1 temper.");
+				}
+				string temperedBbcode = UiThemeHelper.BuildItemRichBbcode(ukonVasara, 20, isEquipped: true);
+				if (!temperedBbcode.Contains("Tempered:", StringComparison.Ordinal) || temperedBbcode.Contains("[Crafted", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("BuildItemRichBbcode did not render clean Tempered line.");
+				}
+				warrior.Gold += 25000;
+				warrior.CraftingMaterials[CraftingService.MaterialIronScraps] = 200;
+				warrior.CraftingMaterials[CraftingService.MaterialRuneDust] = 200;
+				warrior.CraftingMaterials[CraftingService.MaterialThunderFlint] = 100;
+				warrior.CraftingMaterials[CraftingService.MaterialHeartOfPohjola] = 5;
+				float baseBefore = ukonVasara.EffectiveBaseStatValue;
+				for (int r = 1; r <= 20; r++)
+				{
+					ItemUpgradeStepCost? stepCost = CraftingService.GetNextUpgradeCost(ukonVasara);
+					if (stepCost is null)
+					{
+						throw new InvalidOperationException($"Expected upgrade cost at step {r}.");
+					}
+					bool usesRareFlint = stepCost.Materials.Any(m => m.MaterialId == CraftingService.MaterialThunderFlint);
+					if (r <= 10 && usesRareFlint)
+					{
+						throw new InvalidOperationException($"Upgrade rank {r} should only use lesser materials.");
+					}
+					if (r >= 11 && !usesRareFlint)
+					{
+						throw new InvalidOperationException($"Upgrade rank {r} should require rarer Ukonkivi (Thunder Flint).");
+					}
+					if (!CraftingService.TryUpgradeItem(warrior, ukonVasara, out string upgMsg))
+					{
+						throw new InvalidOperationException($"Upgrade step {r} failed: {upgMsg}");
+					}
+				}
+				if (ukonVasara.UpgradeRank != 20 || MathF.Abs(ukonVasara.EffectiveBaseStatValue - baseBefore * 1.20f) > 0.05f)
+				{
+					throw new InvalidOperationException("Rank 20 item did not reach +20% EffectiveBaseStatValue.");
+				}
 
-        private static void TryDeleteDirectory(string directoryPath)
-        {
-            try
-            {
-                if (Directory.Exists(directoryPath))
-                {
-                    Directory.Delete(directoryPath, recursive: true);
-                }
-            }
-            catch
-            {
-                // Best-effort cleanup of temporary self-test artifacts.
-            }
-        }
-    }
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
+				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
+				GetTree().Quit(0);
+			}
+			catch (Exception ex)
+			{
+				GD.PrintErr($"[SELF-TEST FAIL] {ex}");
+				GetTree().Quit(1);
+			}
+			finally
+			{
+				TryDeleteDirectory(tempSaveDir);
+			}
+		}
+
+		private static CharacterSaveData VerifyCharacterRoundTrip(
+			SaveManager saveManager,
+			string characterName,
+			CharacterClassType classType)
+		{
+			CharacterSaveData created = saveManager.CreateNewCharacter(characterName, classType);
+			saveManager.SaveCharacter(created);
+
+			CharacterSaveData? loaded = saveManager.LoadCharacter(created.CharacterId);
+			if (loaded is null)
+			{
+				throw new InvalidOperationException($"Failed to reload saved character '{characterName}'.");
+			}
+
+			return loaded;
+		}
+
+		private static void TryDeleteDirectory(string directoryPath)
+		{
+			try
+			{
+				if (Directory.Exists(directoryPath))
+				{
+					Directory.Delete(directoryPath, recursive: true);
+				}
+			}
+			catch
+			{
+				// Best-effort cleanup of temporary self-test artifacts.
+			}
+		}
+	}
 }

@@ -8,8 +8,9 @@ using Godot;
 namespace BeyondTheWall.UI;
 
 /// <summary>
-/// Rovakylä Blacksmith Forge overlay supporting item salvaging (<em>Hajota</em>) into Finnish crafting materials
-/// and deterministic level-gated mod tempering (<em>Taonta</em>) via <see cref="CraftingService"/>.
+/// Rovakylä Blacksmith Forge overlay supporting item salvaging (<em>Hajota</em>),
+/// possible-stat inspection, 20-rank all-stat honing (<c>+1%..+20%</c> across lesser &amp; rarer crafting materials),
+/// and single-slot deterministic mod tempering (<em>Taonta</em> — max 1 temper per item).
 /// </summary>
 public partial class ForgeCraftingPanel : Control
 {
@@ -27,7 +28,7 @@ public partial class ForgeCraftingPanel : Control
     public event Action? CloseRequested;
 
     /// <summary>
-    /// Raised whenever an item is salvaged or tempered so sibling panels can refresh immediately.
+    /// Raised whenever an item is salvaged, upgraded, or tempered so sibling panels refresh immediately.
     /// </summary>
     public event Action? GearModified;
 
@@ -38,10 +39,24 @@ public partial class ForgeCraftingPanel : Control
 
     private PanelContainer _targetItemPanel = null!;
     private RichTextLabel _targetItemText = null!;
-    private VBoxContainer _recipesList = null!;
+    private RichTextLabel _possibleStatsText = null!;
     private Label _statusBannerLabel = null!;
 
+    // 20-Rank Upgrade (+1%..+20% All Stats) controls
+    private Label _upgradeRankTitleLabel = null!;
+    private Label _upgradeCostLabel = null!;
+    private Label _upgradeReasonLabel = null!;
+    private Button _upgradeButton = null!;
+
+    // Single-slot Temper Mod selector controls
+    private Label _temperSectionTitleLabel = null!;
+    private VBoxContainer _recipesList = null!;
+
     private Guid? _selectedItemId;
+    private Guid? _statusMessageItemId;
+    private string? _recentActionMessage;
+    private Color _recentActionColor = UiThemeHelper.PaleGoldText;
+    private int _selectedRecipeIndex;
 
     /// <inheritdoc />
     public override void _Ready()
@@ -61,16 +76,21 @@ public partial class ForgeCraftingPanel : Control
     }
 
     /// <summary>
-    /// Preselects a specific equipped or inventory item ID as the Forge tempering target and refreshes the panel.
+    /// Preselects a specific equipped or inventory item ID as the Forge target, clearing any stale status banner from another item.
     /// </summary>
     public void SelectItem(Guid? itemId)
     {
-        _selectedItemId = itemId;
+        if (_selectedItemId != itemId)
+        {
+            _selectedItemId = itemId;
+            _recentActionMessage = null;
+            _statusMessageItemId = null;
+        }
         Refresh();
     }
 
     /// <summary>
-    /// Refreshes crafting material counts, salvageable inventory rows, target item preview, and recipe availability.
+    /// Refreshes crafting material counts, salvageable inventory rows, target item preview, upgrade card, and 1-slot temper options.
     /// </summary>
     public void Refresh()
     {
@@ -89,8 +109,18 @@ public partial class ForgeCraftingPanel : Control
 
         RefreshMaterialsHeader(character);
         ItemData? target = ResolveSelectedTarget(character, out bool isEquipped);
+
+        // If the selected item changed from the one that produced the last banner message, clear the stale message!
+        if (_statusMessageItemId.HasValue && target?.InstanceId != _statusMessageItemId.Value)
+        {
+            _recentActionMessage = null;
+            _statusMessageItemId = null;
+        }
+
         RefreshGearLists(character, target?.InstanceId);
         RefreshTargetCard(character, target, isEquipped);
+        RefreshStatusBanner(target);
+        RefreshUpgradeCard(character, target);
         RefreshRecipes(character, target);
     }
 
@@ -106,10 +136,10 @@ public partial class ForgeCraftingPanel : Control
 
         var outerMargin = new MarginContainer();
         outerMargin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        outerMargin.AddThemeConstantOverride("margin_left", 96);
-        outerMargin.AddThemeConstantOverride("margin_right", 96);
-        outerMargin.AddThemeConstantOverride("margin_top", 56);
-        outerMargin.AddThemeConstantOverride("margin_bottom", 56);
+        outerMargin.AddThemeConstantOverride("margin_left", 76);
+        outerMargin.AddThemeConstantOverride("margin_right", 76);
+        outerMargin.AddThemeConstantOverride("margin_top", 40);
+        outerMargin.AddThemeConstantOverride("margin_bottom", 40);
         AddChild(outerMargin);
 
         var masterPanel = new PanelContainer
@@ -119,11 +149,11 @@ public partial class ForgeCraftingPanel : Control
         };
         masterPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 20, 18));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 20, 16));
         outerMargin.AddChild(masterPanel);
 
         var rootVBox = new VBoxContainer();
-        rootVBox.AddThemeConstantOverride("separation", 12);
+        rootVBox.AddThemeConstantOverride("separation", 10);
         masterPanel.AddChild(rootVBox);
 
         // Header row
@@ -131,7 +161,7 @@ public partial class ForgeCraftingPanel : Control
         headerRow.AddThemeConstantOverride("separation", 14);
         rootVBox.AddChild(headerRow);
 
-        Label titleLabel = UiThemeHelper.CreateSectionHeader("ROVAKYLÄ BLACKSMITH FORGE — TAONTA & HAJOTUS", 21);
+        Label titleLabel = UiThemeHelper.CreateSectionHeader("ROVAKYLÄ BLACKSMITH FORGE — TEMPERING (1 MOD) & +1%–20% UPGRADES", 20);
         titleLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         headerRow.AddChild(titleLabel);
 
@@ -144,10 +174,10 @@ public partial class ForgeCraftingPanel : Control
         var matStrip = new PanelContainer();
         matStrip.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 8));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 7));
         rootVBox.AddChild(matStrip);
 
-        _materialsHeaderLabel = UiThemeHelper.CreateStyledLabel("Gold: 0", UiThemeHelper.PaleGoldText, 14, wrap: true);
+        _materialsHeaderLabel = UiThemeHelper.CreateStyledLabel("Gold: 0", UiThemeHelper.PaleGoldText, 13, wrap: true);
         matStrip.AddChild(_materialsHeaderLabel);
 
         rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
@@ -157,7 +187,7 @@ public partial class ForgeCraftingPanel : Control
         {
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        split.AddThemeConstantOverride("separation", 20);
+        split.AddThemeConstantOverride("separation", 18);
         rootVBox.AddChild(split);
 
         split.AddChild(BuildLeftGearAndSalvageColumn());
@@ -170,19 +200,19 @@ public partial class ForgeCraftingPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.96f
+            SizeFlagsStretchRatio = 0.88f
         };
         panel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 14));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 10);
+        vbox.AddThemeConstantOverride("separation", 8);
         panel.AddChild(vbox);
 
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("SELECT ITEM OR SALVAGE (HAJOTA)", 16));
+        vbox.AddChild(UiThemeHelper.CreateSectionHeader("SELECT ITEM OR SALVAGE (HAJOTA)", 15));
         vbox.AddChild(UiThemeHelper.CreateStyledLabel(
-            "Click any Equipped or Bag item to temper it on the anvil, or Salvage unwanted bag loot into materials.",
+            "Click any Equipped or Bag item to inspect possible stats, upgrade (+1%–20%), or etch 1 Temper Mod.",
             UiThemeHelper.MutedText,
             12,
             wrap: true));
@@ -199,7 +229,7 @@ public partial class ForgeCraftingPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
-        scrollVBox.AddThemeConstantOverride("separation", 10);
+        scrollVBox.AddThemeConstantOverride("separation", 8);
         scroll.AddChild(scrollVBox);
 
         scrollVBox.AddChild(UiThemeHelper.CreateStyledLabel("EQUIPPED GEAR", UiThemeHelper.GoldAccent, 13));
@@ -230,26 +260,36 @@ public partial class ForgeCraftingPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.04f
+            SizeFlagsStretchRatio = 1.16f
         };
         panel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 14));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 10);
+        vbox.AddThemeConstantOverride("separation", 8);
         panel.AddChild(vbox);
 
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("ANVIL TARGET ITEM", 16));
+        vbox.AddChild(UiThemeHelper.CreateSectionHeader("ANVIL TARGET ITEM & POSSIBLE SLOT STATS", 15));
+
+        // Side-by-side Target Item Card + Possible Stats Reference Box so everything fits without hiding tempered lines!
+        var topSplit = new HBoxContainer
+        {
+            CustomMinimumSize = new Vector2(0f, 188f)
+        };
+        topSplit.AddThemeConstantOverride("separation", 10);
+        vbox.AddChild(topSplit);
 
         _targetItemPanel = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(0f, 175f)
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 1.12f
         };
         _targetItemPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 2, 4, 14, 10));
-        vbox.AddChild(_targetItemPanel);
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 2, 4, 12, 8));
+        topSplit.AddChild(_targetItemPanel);
 
         var targetScroll = new ScrollContainer
         {
@@ -268,17 +308,95 @@ public partial class ForgeCraftingPanel : Control
         };
         _targetItemText.AddThemeFontSizeOverride("normal_font_size", 13);
         _targetItemText.AddThemeFontSizeOverride("bold_font_size", 14);
-        _targetItemText.AddThemeFontSizeOverride("italics_font_size", 13);
+        _targetItemText.AddThemeFontSizeOverride("italics_font_size", 12);
         targetScroll.AddChild(_targetItemText);
 
+        var possiblePanel = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 0.88f
+        };
+        possiblePanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 10, 8));
+        topSplit.AddChild(possiblePanel);
+
+        var possibleScroll = new ScrollContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        possiblePanel.AddChild(possibleScroll);
+
+        _possibleStatsText = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ScrollActive = false
+        };
+        _possibleStatsText.AddThemeFontSizeOverride("normal_font_size", 12);
+        _possibleStatsText.AddThemeFontSizeOverride("bold_font_size", 12);
+        possibleScroll.AddChild(_possibleStatsText);
+
         _statusBannerLabel = UiThemeHelper.CreateStyledLabel(
-            "Select an item and choose a tempering recipe below.",
+            "Select an item on the left to inspect its temper & upgrade options.",
             UiThemeHelper.PaleGoldText,
             13,
             wrap: true);
         vbox.AddChild(_statusBannerLabel);
 
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("TEMPERING RECIPES (TAONTA)", 16));
+        // 1. UPGRADE ALL STATS (+1% -> +20%) CARD
+        var upgradeCard = new PanelContainer();
+        upgradeCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GoldAccent, 1, 4, 12, 9));
+        vbox.AddChild(upgradeCard);
+
+        var upgRow = new HBoxContainer();
+        upgRow.AddThemeConstantOverride("separation", 12);
+        upgradeCard.AddChild(upgRow);
+
+        var upgInfo = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        upgInfo.AddThemeConstantOverride("separation", 3);
+        upgRow.AddChild(upgInfo);
+
+        _upgradeRankTitleLabel = UiThemeHelper.CreateStyledLabel(
+            "FORGE QUALITY UPGRADE: +0 / 20 (+0% All Stats)",
+            UiThemeHelper.GoldAccent,
+            14,
+            wrap: true);
+        upgInfo.AddChild(_upgradeRankTitleLabel);
+
+        _upgradeCostLabel = UiThemeHelper.CreateStyledLabel(
+            "Ranks 1–10 use Iron Scraps & Rune Dust  •  Ranks 11–20 use rare Ukonkivi & Heart of Pohjola",
+            UiThemeHelper.ParchmentText,
+            12,
+            wrap: true);
+        upgInfo.AddChild(_upgradeCostLabel);
+
+        _upgradeReasonLabel = UiThemeHelper.CreateStyledLabel(
+            "Select an item to upgrade.",
+            UiThemeHelper.MutedText,
+            12,
+            wrap: true);
+        upgInfo.AddChild(_upgradeReasonLabel);
+
+        _upgradeButton = new Button
+        {
+            Text = "⬆ Upgrade +1%\nAll Stats",
+            CustomMinimumSize = new Vector2(148f, 54f),
+            Disabled = true
+        };
+        UiThemeHelper.ApplyButtonTheme(_upgradeButton, isPrimary: true, fontSize: 13);
+        _upgradeButton.Pressed += OnUpgradeItemPressed;
+        upgRow.AddChild(_upgradeButton);
+
+        // 2. SINGLE TEMPER MOD SELECTOR (1 PER ITEM)
+        _temperSectionTitleLabel = UiThemeHelper.CreateSectionHeader("CHOOSE 1 TEMPER MOD TO ADD (0 / 1 USED)", 15);
+        vbox.AddChild(_temperSectionTitleLabel);
 
         var recipeScroll = new ScrollContainer
         {
@@ -289,7 +407,7 @@ public partial class ForgeCraftingPanel : Control
         vbox.AddChild(recipeScroll);
 
         _recipesList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _recipesList.AddThemeConstantOverride("separation", 8);
+        _recipesList.AddThemeConstantOverride("separation", 6);
         recipeScroll.AddChild(_recipesList);
 
         return panel;
@@ -344,20 +462,16 @@ public partial class ForgeCraftingPanel : Control
         var selectBtn = new Button
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 52f)
+            CustomMinimumSize = new Vector2(0f, 54f)
         };
         UiThemeHelper.ApplyCardButtonTheme(
             selectBtn,
             UiThemeHelper.GetRarityBorderColor(item.Rarity),
             isSelected: isSelected,
             paddingH: 10,
-            paddingV: 6);
+            paddingV: 5);
         Guid itemId = item.InstanceId;
-        selectBtn.Pressed += () =>
-        {
-            _selectedItemId = itemId;
-            Refresh();
-        };
+        selectBtn.Pressed += () => SelectItem(itemId);
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -371,8 +485,12 @@ public partial class ForgeCraftingPanel : Control
         inner.AddThemeConstantOverride("separation", 2);
         margin.AddChild(inner);
 
+        string upgBadge = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}%]" : "";
+        ItemAffix? tempered = item.GetTemperedAffix();
+        string temperBadge = tempered is not null ? "  •  ⚒ Tempered" : "  •  Untempered";
+
         Label nameLbl = UiThemeHelper.CreateStyledLabel(
-            item.DisplayName,
+            $"{item.DisplayName}{upgBadge}",
             UiThemeHelper.GetRarityColor(item.Rarity),
             13,
             wrap: true);
@@ -380,9 +498,10 @@ public partial class ForgeCraftingPanel : Control
         inner.AddChild(nameLbl);
 
         string tag = isEquipped ? "[Equipped]" : "[Bag]";
+        Color metaColor = tempered is not null ? UiThemeHelper.CraftedCyan : UiThemeHelper.MutedText;
         Label metaLbl = UiThemeHelper.CreateStyledLabel(
-            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower} • {item.Affixes.Count} affixes",
-            UiThemeHelper.MutedText,
+            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower + item.UpgradeRank * 2}{temperBadge}",
+            metaColor,
             11);
         metaLbl.MouseFilter = MouseFilterEnum.Ignore;
         inner.AddChild(metaLbl);
@@ -394,7 +513,7 @@ public partial class ForgeCraftingPanel : Control
             var salvageBtn = new Button
             {
                 Text = "Salvage\n(Hajota)",
-                CustomMinimumSize = new Vector2(104f, 52f)
+                CustomMinimumSize = new Vector2(98f, 54f)
             };
             UiThemeHelper.ApplyButtonTheme(salvageBtn, isDanger: true, fontSize: 12);
             salvageBtn.Pressed += () => OnSalvageItemPressed(itemId, item.DisplayName);
@@ -410,15 +529,96 @@ public partial class ForgeCraftingPanel : Control
         {
             _targetItemPanel.AddThemeStyleboxOverride(
                 "panel",
-                UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 14, 10));
-            _targetItemText.Text = "[color=#96948c]Select an equipped or inventory item on the left to temper a mod.[/color]";
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 12, 8));
+            _targetItemText.Text = "[color=#96948c]Select an equipped or inventory item on the left to inspect stats, upgrade (+1%–20%), or temper.[/color]";
+            _possibleStatsText.Text = "[color=#96948c]Possible slot stats will appear here when an item is selected.[/color]";
             return;
         }
 
         _targetItemPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(target.Rarity), 2, 4, 14, 10));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(target.Rarity), 2, 4, 12, 8));
         _targetItemText.Text = UiThemeHelper.BuildItemRichBbcode(target, character.Level, isEquipped);
+        _possibleStatsText.Text = CraftingService.BuildPossibleStatsSummaryBbcode(target.Slot);
+    }
+
+    private void RefreshStatusBanner(ItemData? target)
+    {
+        if (!string.IsNullOrWhiteSpace(_recentActionMessage))
+        {
+            _statusBannerLabel.Text = _recentActionMessage!;
+            _statusBannerLabel.AddThemeColorOverride("font_color", _recentActionColor);
+            return;
+        }
+
+        if (target is null)
+        {
+            _statusBannerLabel.Text = "Select an item on the left to inspect its temper & upgrade options.";
+            _statusBannerLabel.AddThemeColorOverride("font_color", UiThemeHelper.MutedText);
+            return;
+        }
+
+        ItemAffix? tempered = target.GetTemperedAffix();
+        if (tempered is not null)
+        {
+            string statStr = LootGenerator.FormatStatLabel(tempered.StatId, target.GetEffectiveAffixValue(tempered));
+            _statusBannerLabel.Text = $"⚒ {target.DisplayName}: Tempered ({statStr})  •  Upgrade Rank +{target.UpgradeRank}/20 (+{target.UpgradeRank}% All Stats).";
+            _statusBannerLabel.AddThemeColorOverride("font_color", UiThemeHelper.CraftedCyan);
+        }
+        else
+        {
+            _statusBannerLabel.Text = $"{target.DisplayName}: Untempered (0/1) — select 1 mod below to add, or upgrade all stats (+{target.UpgradeRank}/20).";
+            _statusBannerLabel.AddThemeColorOverride("font_color", UiThemeHelper.PaleGoldText);
+        }
+    }
+
+    private void RefreshUpgradeCard(CharacterSaveData character, ItemData? target)
+    {
+        if (target is null)
+        {
+            _upgradeRankTitleLabel.Text = "FORGE QUALITY UPGRADE: Select an item";
+            _upgradeCostLabel.Text = "Upgrades boost Base Stat, Rolled Affixes, and Tempered Mod by +1% per rank (up to +20%).";
+            _upgradeReasonLabel.Text = "Select an item on the left.";
+            _upgradeReasonLabel.AddThemeColorOverride("font_color", UiThemeHelper.MutedText);
+            _upgradeButton.Disabled = true;
+            _upgradeButton.Text = "⬆ Upgrade +1%\nAll Stats";
+            return;
+        }
+
+        int curRank = Math.Clamp(target.UpgradeRank, 0, CraftingService.MaxUpgradeRank);
+        if (curRank >= CraftingService.MaxUpgradeRank)
+        {
+            _upgradeRankTitleLabel.Text = $"FORGE QUALITY UPGRADE: +{curRank} / 20  (+{curRank}% All Stats — MASTERWORKED!)";
+            _upgradeCostLabel.Text = "All stats on this item are permanently boosted by +20%.";
+            _upgradeReasonLabel.Text = "Maximum rank (+20/20) achieved!";
+            _upgradeReasonLabel.AddThemeColorOverride("font_color", UiThemeHelper.SuccessGreen);
+            _upgradeButton.Disabled = true;
+            _upgradeButton.Text = "✓ Max +20%";
+            return;
+        }
+
+        int nextRank = curRank + 1;
+        string tierHint = nextRank <= 10 ? "Lesser Tier (Ranks 1–10)" : "Rare Tier (Ranks 11–20)";
+        _upgradeRankTitleLabel.Text = $"UPGRADE ALL ITEM STATS: +{curRank}% → +{nextRank}%  (Rank {nextRank} / 20 • {tierHint})";
+
+        bool canUpgrade = CraftingService.CanUpgradeItem(character, target, out ItemUpgradeStepCost? cost, out string reason);
+        if (cost is not null)
+        {
+            var costParts = new List<string>();
+            foreach ((string matId, int amt) in cost.Materials)
+            {
+                int owned = character.CraftingMaterials.GetValueOrDefault(matId, 0);
+                costParts.Add($"{amt}x {CraftingService.GetMaterialDisplayName(matId)} (Owned: {owned})");
+            }
+            costParts.Add($"{cost.GoldCost} Gold");
+            _upgradeCostLabel.Text = "Cost: " + string.Join("  •  ", costParts);
+        }
+
+        _upgradeReasonLabel.Text = reason;
+        _upgradeReasonLabel.AddThemeColorOverride("font_color", canUpgrade ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed);
+        _upgradeButton.Disabled = !canUpgrade;
+        _upgradeButton.Text = $"⬆ Upgrade +{nextRank}%\n(+1% All Stats)";
+        UiThemeHelper.ApplyButtonTheme(_upgradeButton, isPrimary: canUpgrade, fontSize: 13);
     }
 
     private void RefreshRecipes(CharacterSaveData character, ItemData? target)
@@ -428,100 +628,163 @@ public partial class ForgeCraftingPanel : Control
             child.QueueFree();
         }
 
-        IReadOnlyList<CraftingRecipeOption> recipes = CraftingService.GetAvailableRecipes(character.Level);
-        if (recipes.Count == 0)
+        if (target is null)
         {
-            _recipesList.AddChild(UiThemeHelper.CreateStyledLabel(
-                "No tempering recipes unlocked at your current level.",
-                UiThemeHelper.MutedText,
-                14,
-                wrap: true));
+            _temperSectionTitleLabel.Text = "CHOOSE 1 TEMPER MOD TO ADD (SELECT AN ITEM)";
             return;
         }
 
-        foreach (CraftingRecipeOption recipe in recipes)
+        ItemAffix? existingTemper = target.GetTemperedAffix();
+        if (existingTemper is not null)
         {
-            _recipesList.AddChild(CreateRecipeRow(character, target, recipe));
-        }
-    }
+            string statStr = LootGenerator.FormatStatLabel(existingTemper.StatId, target.GetEffectiveAffixValue(existingTemper));
+            _temperSectionTitleLabel.Text = "TEMPERING COMPLETE (1 / 1 PERMANENT MOD LOCKED)";
 
-    private Control CreateRecipeRow(
-        CharacterSaveData character,
-        ItemData? target,
-        CraftingRecipeOption recipe)
-    {
-        var card = new PanelContainer
+            var lockedCard = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            lockedCard.AddThemeStyleboxOverride(
+                "panel",
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.CraftedCyan, 2, 4, 14, 12));
+
+            var v = new VBoxContainer();
+            v.AddThemeConstantOverride("separation", 4);
+            lockedCard.AddChild(v);
+
+            v.AddChild(UiThemeHelper.CreateStyledLabel(
+                $"⚒ Active Tempered Mod: {statStr}  [Tier {existingTemper.Tier}]",
+                UiThemeHelper.CraftedCyan,
+                15,
+                wrap: true));
+            v.AddChild(UiThemeHelper.CreateStyledLabel(
+                "Each item can only be tempered once (1/1 used). Use 'Upgrade +1% All Stats' above to scale this tempered stat up to +20%!",
+                UiThemeHelper.ParchmentText,
+                12,
+                wrap: true));
+
+            _recipesList.AddChild(lockedCard);
+            return;
+        }
+
+        _temperSectionTitleLabel.Text = "SELECT WHICH MOD TO TEMPER ONTO THIS ITEM (0 / 1 USED — PERMANENT CHOICE)";
+
+        IReadOnlyList<CraftingRecipeOption> recipes = CraftingService.GetAllRecipes();
+        if (_selectedRecipeIndex < 0 || _selectedRecipeIndex >= recipes.Count)
         {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        card.AddThemeStyleboxOverride(
+            _selectedRecipeIndex = 0;
+        }
+
+        // Interactive Selected-Mod Action Bar at top + clickable list of all possible mods & roll ranges below!
+        CraftingRecipeOption chosen = recipes[_selectedRecipeIndex];
+        bool canCraftChosen = CraftingService.CanCraftMod(character, target, chosen, out string chosenReason);
+
+        var applyCard = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        applyCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
+            UiThemeHelper.CreatePanelStyle(new Color(0.10f, 0.13f, 0.16f, 0.98f), UiThemeHelper.CraftedCyan, 2, 4, 12, 9));
+        var applyRow = new HBoxContainer();
+        applyRow.AddThemeConstantOverride("separation", 12);
+        applyCard.AddChild(applyRow);
 
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 12);
-        card.AddChild(row);
+        var applyInfo = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        applyInfo.AddThemeConstantOverride("separation", 2);
+        applyRow.AddChild(applyInfo);
 
-        var infoCol = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        infoCol.AddThemeConstantOverride("separation", 3);
-        row.AddChild(infoCol);
-
-        string titleText = FormatRecipeTitle(recipe);
-        Label titleLbl = UiThemeHelper.CreateStyledLabel(
-            titleText,
-            UiThemeHelper.PaleGoldText,
+        applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
+            $"Selected Mod: {FormatRecipeTitle(chosen)}",
+            UiThemeHelper.CraftedCyan,
             14,
-            wrap: true);
-        infoCol.AddChild(titleLbl);
+            wrap: true));
 
-        string matName = CraftingService.GetMaterialDisplayName(recipe.MaterialId);
-        int ownedMat = character.CraftingMaterials.TryGetValue(recipe.MaterialId, out int qty) ? qty : 0;
-
-        string reason;
-        bool canCraft;
-        if (target is null)
-        {
-            canCraft = false;
-            reason = "Select an item first.";
-        }
-        else
-        {
-            canCraft = CraftingService.CanCraftMod(character, target, recipe, out reason);
-            if (canCraft)
-            {
-                reason = "Ready to forge.";
-            }
-        }
-
-        Label costLbl = UiThemeHelper.CreateStyledLabel(
-            $"Req Lv {recipe.RequiredCharacterLevel}  •  {recipe.MaterialCost}x {matName} (Owned: {ownedMat})  •  {recipe.GoldCost} Gold",
-            UiThemeHelper.MutedText,
+        int ownedChosenMat = character.CraftingMaterials.GetValueOrDefault(chosen.MaterialId, 0);
+        applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
+            $"Req Lv {chosen.RequiredCharacterLevel}  •  {chosen.MaterialCost}x {CraftingService.GetMaterialDisplayName(chosen.MaterialId)} (Owned: {ownedChosenMat})  •  {chosen.GoldCost} Gold",
+            UiThemeHelper.ParchmentText,
             12,
-            wrap: true);
-        infoCol.AddChild(costLbl);
-
-        Label reasonLbl = UiThemeHelper.CreateStyledLabel(
-            reason,
-            canCraft ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed,
+            wrap: true));
+        applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
+            canCraftChosen ? "Ready — click 'Add Selected Mod' to permanently temper (1/1)." : chosenReason,
+            canCraftChosen ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed,
             12,
-            wrap: true);
-        infoCol.AddChild(reasonLbl);
+            wrap: true));
 
-        var forgeBtn = new Button
+        var forgeChosenBtn = new Button
         {
-            Text = "Forge Mod\n(Taonta)",
-            CustomMinimumSize = new Vector2(124f, 54f),
-            Disabled = !canCraft
+            Text = "⚒ Add Selected\nMod (1/1)",
+            CustomMinimumSize = new Vector2(148f, 52f),
+            Disabled = !canCraftChosen
         };
-        UiThemeHelper.ApplyButtonTheme(forgeBtn, isPrimary: canCraft, fontSize: 13);
-        forgeBtn.Pressed += () => OnCraftRecipePressed(target, recipe);
-        row.AddChild(forgeBtn);
+        UiThemeHelper.ApplyButtonTheme(forgeChosenBtn, isPrimary: canCraftChosen, fontSize: 13);
+        forgeChosenBtn.Pressed += () => OnCraftRecipePressed(target, chosen);
+        applyRow.AddChild(forgeChosenBtn);
+        _recipesList.AddChild(applyCard);
 
-        return card;
+        for (int i = 0; i < recipes.Count; i++)
+        {
+            int capturedIdx = i;
+            CraftingRecipeOption recipe = recipes[i];
+            bool isSelectedMod = i == _selectedRecipeIndex;
+            bool canCraft = CraftingService.CanCraftMod(character, target, recipe, out string reason);
+
+            var modBtn = new Button
+            {
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(0f, 44f),
+                Alignment = HorizontalAlignment.Left
+            };
+            UiThemeHelper.ApplyCardButtonTheme(
+                modBtn,
+                isSelectedMod ? UiThemeHelper.CraftedCyan : UiThemeHelper.IronBorder,
+                isSelected: isSelectedMod,
+                paddingH: 10,
+                paddingV: 6);
+            modBtn.Pressed += () =>
+            {
+                _selectedRecipeIndex = capturedIdx;
+                Refresh();
+            };
+
+            var rowMargin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+            rowMargin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            rowMargin.AddThemeConstantOverride("margin_left", 10);
+            rowMargin.AddThemeConstantOverride("margin_right", 10);
+            rowMargin.AddThemeConstantOverride("margin_top", 4);
+            rowMargin.AddThemeConstantOverride("margin_bottom", 4);
+            modBtn.AddChild(rowMargin);
+
+            var h = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            h.AddThemeConstantOverride("separation", 10);
+            rowMargin.AddChild(h);
+
+            string radio = isSelectedMod ? "◉" : "○";
+            Label nameL = UiThemeHelper.CreateStyledLabel(
+                $"{radio}  {FormatRecipeTitle(recipe)}",
+                isSelectedMod ? UiThemeHelper.CraftedCyan : UiThemeHelper.PaleGoldText,
+                13);
+            nameL.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            nameL.MouseFilter = MouseFilterEnum.Ignore;
+            h.AddChild(nameL);
+
+            string statusRight = canCraft
+                ? $"{recipe.MaterialCost}x {ShortMatName(recipe.MaterialId)} • {recipe.GoldCost}g"
+                : reason;
+            Label rightL = UiThemeHelper.CreateStyledLabel(
+                statusRight,
+                canCraft ? UiThemeHelper.SuccessGreen : UiThemeHelper.MutedText,
+                11);
+            rightL.MouseFilter = MouseFilterEnum.Ignore;
+            h.AddChild(rightL);
+
+            _recipesList.AddChild(modBtn);
+        }
     }
+
+    private static string ShortMatName(string matId) => matId switch
+    {
+        CraftingService.MaterialIronScraps => "Iron Scraps",
+        CraftingService.MaterialRuneDust => "Rune Dust",
+        CraftingService.MaterialThunderFlint => "Ukonkivi",
+        CraftingService.MaterialHeartOfPohjola => "Heart of Pohjola",
+        _ => matId
+    };
 
     private static string FormatRecipeTitle(CraftingRecipeOption recipe)
     {
@@ -613,11 +876,43 @@ public partial class ForgeCraftingPanel : Control
 
         string gainedText = parts.Count > 0 ? string.Join(", ", parts) : "no materials";
         string msg = $"Salvaged {itemName}: {gainedText}.";
-        _statusBannerLabel.Text = msg;
-        _statusBannerLabel.AddThemeColorOverride("font_color", UiThemeHelper.GoldAccent);
+        _recentActionMessage = msg;
+        _recentActionColor = UiThemeHelper.GoldAccent;
+        _statusMessageItemId = _selectedItemId;
         session.PostNotification(msg);
 
         GearModified?.Invoke();
+        Refresh();
+    }
+
+    private void OnUpgradeItemPressed()
+    {
+        GameSession? session = GameSession.Instance;
+        CharacterSaveData? character = session?.ActiveCharacter;
+        if (session is null || character is null)
+        {
+            return;
+        }
+
+        ItemData? target = ResolveSelectedTarget(character, out _);
+        if (target is null)
+        {
+            return;
+        }
+
+        bool success = CraftingService.TryUpgradeItem(character, target, out string message);
+        _recentActionMessage = message;
+        _recentActionColor = success ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed;
+        _statusMessageItemId = target.InstanceId;
+
+        if (success)
+        {
+            session.RecalculateStats();
+            session.SaveActiveCharacter();
+            session.PostNotification(message);
+            GearModified?.Invoke();
+        }
+
         Refresh();
     }
 
@@ -631,11 +926,13 @@ public partial class ForgeCraftingPanel : Control
         }
 
         bool success = CraftingService.TryCraftMod(character, target, recipe, out string message);
-        _statusBannerLabel.Text = message;
-        _statusBannerLabel.AddThemeColorOverride("font_color", success ? UiThemeHelper.CraftedCyan : UiThemeHelper.DangerRed);
+        _recentActionMessage = message;
+        _recentActionColor = success ? UiThemeHelper.CraftedCyan : UiThemeHelper.DangerRed;
+        _statusMessageItemId = target.InstanceId;
 
         if (success)
         {
+            session.RecalculateStats();
             session.SaveActiveCharacter();
             session.PostNotification(message);
             GearModified?.Invoke();

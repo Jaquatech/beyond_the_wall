@@ -34,6 +34,15 @@ namespace BeyondTheWall.Gameplay.Player
         private MeshInstance3D? _auraShell;
         private StandardMaterial3D? _auraMaterial;
 
+        // Articulated 3D Lapland Reindeer ("Valkko") mount nodes
+        private Node3D? _reindeerRoot;
+        private Node3D? _reindeerNeckPivot;
+        private Node3D? _reindeerFLPivot;
+        private Node3D? _reindeerFRPivot;
+        private Node3D? _reindeerBLPivot;
+        private Node3D? _reindeerBRPivot;
+        private bool _isMounted;
+
         private CharacterClassType _currentClass = CharacterClassType.Warrior;
         private AnimAction _activeAnim = AnimAction.None;
         private float _animElapsed;
@@ -76,10 +85,65 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             BuildAuraShell(_rigRoot);
+            BuildReindeerMount(_rigRoot);
             _activeAnim = AnimAction.None;
             _animElapsed = 0f;
             _rigRoot.Position = Vector3.Zero;
             _rigRoot.Rotation = Vector3.Zero;
+            ApplyRiderMountOffsets();
+        }
+
+        /// <summary>
+        /// Shows or hides the 3D Lapland Reindeer mount and transitions the hero into a seated astride riding posture.
+        /// </summary>
+        public void SetMounted(bool mounted)
+        {
+            _isMounted = mounted;
+            if (mounted)
+            {
+                _activeAnim = AnimAction.None;
+                _animElapsed = 0f;
+            }
+            ApplyRiderMountOffsets();
+        }
+
+        private void ApplyRiderMountOffsets()
+        {
+            if (_reindeerRoot != null && IsInstanceValid(_reindeerRoot))
+            {
+                _reindeerRoot.Visible = _isMounted;
+            }
+
+            if (_torsoPivot == null || _leftLegPivot == null || _rightLegPivot == null)
+            {
+                return;
+            }
+
+            bool isWarrior = _currentClass == CharacterClassType.Warrior;
+            if (_isMounted)
+            {
+                _torsoPivot.Position = new Vector3(0f, 1.32f, 0.06f);
+                _leftLegPivot.Position = new Vector3(-0.26f, 1.24f, 0.05f);
+                _rightLegPivot.Position = new Vector3(0.26f, 1.24f, 0.05f);
+                _leftLegPivot.Rotation = new Vector3(0.58f, 0.18f, -0.26f);
+                _rightLegPivot.Rotation = new Vector3(0.58f, -0.18f, 0.26f);
+                if (_auraShell != null)
+                {
+                    _auraShell.Position = new Vector3(0f, 1.48f, 0.04f);
+                }
+            }
+            else
+            {
+                _torsoPivot.Position = new Vector3(0f, isWarrior ? 0.86f : 0.84f, 0f);
+                _leftLegPivot.Position = new Vector3(isWarrior ? -0.17f : -0.14f, isWarrior ? 0.82f : 0.80f, 0f);
+                _rightLegPivot.Position = new Vector3(isWarrior ? 0.17f : 0.14f, isWarrior ? 0.82f : 0.80f, 0f);
+                _leftLegPivot.Rotation = Vector3.Zero;
+                _rightLegPivot.Rotation = Vector3.Zero;
+                if (_auraShell != null)
+                {
+                    _auraShell.Position = new Vector3(0f, 1.02f, 0f);
+                }
+            }
         }
 
         /// <summary>
@@ -187,14 +251,46 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             float legSwing = isGrounded ? Mathf.Sin(_walkPhase) * 0.55f * Mathf.Min(1f, moveBlend) : 0.35f;
-            if (_leftLegPivot != null)
+            if (_isMounted)
             {
-                _leftLegPivot.Rotation = new Vector3(legSwing, 0f, 0f);
-            }
+                // Seated astride riding pose + 4-legged Reindeer trot/gallop animation!
+                float rideBounce = isGrounded ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.05f * Mathf.Min(1.2f, moveBlend) : 0.03f;
+                if (_leftLegPivot != null)
+                {
+                    _leftLegPivot.Rotation = new Vector3(0.58f + rideBounce * 0.4f, 0.18f, -0.26f);
+                }
+                if (_rightLegPivot != null)
+                {
+                    _rightLegPivot.Rotation = new Vector3(0.58f + rideBounce * 0.4f, -0.18f, 0.26f);
+                }
 
-            if (_rightLegPivot != null)
+                float strideAmp = isGrounded ? 0.62f * Mathf.Min(1.25f, moveBlend) : 0.38f;
+                float frontLeft = Mathf.Sin(_walkPhase) * strideAmp;
+                float frontRight = Mathf.Sin(_walkPhase + (moveBlend > 1.05f ? 0.55f : Mathf.Pi)) * strideAmp;
+                float backLeft = Mathf.Sin(_walkPhase + Mathf.Pi) * strideAmp;
+                float backRight = Mathf.Sin(_walkPhase + (moveBlend > 1.05f ? Mathf.Pi + 0.55f : 0f)) * strideAmp;
+
+                if (_reindeerFLPivot != null) _reindeerFLPivot.Rotation = new Vector3(frontLeft, 0f, 0f);
+                if (_reindeerFRPivot != null) _reindeerFRPivot.Rotation = new Vector3(frontRight, 0f, 0f);
+                if (_reindeerBLPivot != null) _reindeerBLPivot.Rotation = new Vector3(backLeft, 0f, 0f);
+                if (_reindeerBRPivot != null) _reindeerBRPivot.Rotation = new Vector3(backRight, 0f, 0f);
+                if (_reindeerNeckPivot != null)
+                {
+                    float headBob = Mathf.Sin(_walkPhase * 2f) * 0.08f * Mathf.Min(1.2f, moveBlend) + Mathf.Sin(_idleBreathPhase) * 0.025f;
+                    _reindeerNeckPivot.Rotation = new Vector3(-0.36f + headBob, 0f, 0f);
+                }
+            }
+            else
             {
-                _rightLegPivot.Rotation = new Vector3(-legSwing, 0f, 0f);
+                if (_leftLegPivot != null)
+                {
+                    _leftLegPivot.Rotation = new Vector3(legSwing, 0f, 0f);
+                }
+
+                if (_rightLegPivot != null)
+                {
+                    _rightLegPivot.Rotation = new Vector3(-legSwing, 0f, 0f);
+                }
             }
 
             if (_cloakPivot != null)
@@ -464,6 +560,116 @@ namespace BeyondTheWall.Gameplay.Player
                 Visible = false
             };
             root.AddChild(_auraShell);
+        }
+
+        private void BuildReindeerMount(Node3D root)
+        {
+            _reindeerRoot = new Node3D
+            {
+                Name = "ValkkoReindeerMount",
+                Visible = _isMounted
+            };
+            root.AddChild(_reindeerRoot);
+
+            StandardMaterial3D winterCoatMat = CreatePbrMaterial(new Color(0.91f, 0.90f, 0.87f), 0.02f, 0.82f);
+            StandardMaterial3D chestRuffMat = CreatePbrMaterial(new Color(0.97f, 0.97f, 0.96f), 0.01f, 0.86f);
+            StandardMaterial3D darkMuzzleMat = CreatePbrMaterial(new Color(0.24f, 0.21f, 0.20f), 0.04f, 0.68f);
+            StandardMaterial3D hoofMat = CreatePbrMaterial(new Color(0.16f, 0.14f, 0.13f), 0.10f, 0.58f);
+            StandardMaterial3D antlerMat = CreatePbrMaterial(new Color(0.85f, 0.79f, 0.67f), 0.05f, 0.66f);
+            StandardMaterial3D saddleRedMat = CreatePbrMaterial(new Color(0.68f, 0.14f, 0.15f), 0.06f, 0.58f);
+            StandardMaterial3D brassBellMat = CreateEmissiveMaterial(new Color(0.98f, 0.80f, 0.25f), 1.6f);
+
+            // Reindeer barrel torso oriented along -Z (forward) -> +Z (hindquarters)
+            AddCapsule(_reindeerRoot, "ReindeerBody", new Vector3(0f, 0.92f, 0.02f), 0.29f, 1.32f,
+                new Vector3(0.96f, 1.02f, 1.0f), winterCoatMat, new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
+            // Thick white winter chest mane & fluffy tail
+            AddSphere(_reindeerRoot, "ChestMane", new Vector3(0f, 0.88f, -0.50f), 0.25f, new Vector3(0.92f, 1.12f, 0.95f), chestRuffMat);
+            AddSphere(_reindeerRoot, "SnowTail", new Vector3(0f, 1.04f, 0.68f), 0.11f, new Vector3(0.85f, 1.15f, 1.15f), chestRuffMat);
+
+            // Crimson Korvatunturi Leather Saddle & Brass Trim
+            AddBox(_reindeerRoot, "SaddleBlanket", new Vector3(0f, 1.16f, 0.05f), new Vector3(0.56f, 0.12f, 0.62f), saddleRedMat);
+            AddBox(_reindeerRoot, "SaddleCantle", new Vector3(0f, 1.25f, 0.30f), new Vector3(0.42f, 0.14f, 0.10f), saddleRedMat);
+
+            // Articulated Neck, Head, Brass Collar-Bell & Branching Lapland Antlers (facing -Z)
+            _reindeerNeckPivot = new Node3D
+            {
+                Name = "ReindeerNeckPivot",
+                Position = new Vector3(0f, 1.06f, -0.48f),
+                Rotation = new Vector3(-0.36f, 0f, 0f)
+            };
+            _reindeerRoot.AddChild(_reindeerNeckPivot);
+
+            AddCapsule(_reindeerNeckPivot, "Neck", new Vector3(0f, 0.24f, -0.06f), 0.145f, 0.56f, Vector3.One, winterCoatMat);
+            AddBox(_reindeerNeckPivot, "CollarStrap", new Vector3(0f, 0.15f, -0.04f), new Vector3(0.31f, 0.07f, 0.31f), saddleRedMat);
+            AddSphere(_reindeerNeckPivot, "CollarBell", new Vector3(0f, 0.08f, -0.20f), 0.065f, Vector3.One, brassBellMat);
+
+            Node3D headNode = new() { Name = "ReindeerHead", Position = new Vector3(0f, 0.48f, -0.14f), Rotation = new Vector3(0.36f, 0f, 0f) };
+            _reindeerNeckPivot.AddChild(headNode);
+
+            AddCapsule(headNode, "Skull", new Vector3(0f, 0.04f, -0.10f), 0.125f, 0.44f, new Vector3(0.92f, 0.92f, 1.0f),
+                winterCoatMat, new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
+            AddSphere(headNode, "Muzzle", new Vector3(0f, 0.02f, -0.30f), 0.078f, new Vector3(0.90f, 0.85f, 1.10f), darkMuzzleMat);
+            AddSphere(headNode, "LeftEye", new Vector3(-0.105f, 0.08f, -0.12f), 0.026f, Vector3.One, hoofMat);
+            AddSphere(headNode, "RightEye", new Vector3(0.105f, 0.08f, -0.12f), 0.026f, Vector3.One, hoofMat);
+            AddBox(headNode, "LeftEar", new Vector3(-0.15f, 0.13f, 0.02f), new Vector3(0.12f, 0.05f, 0.06f), winterCoatMat);
+            AddBox(headNode, "RightEar", new Vector3(0.15f, 0.13f, 0.02f), new Vector3(0.12f, 0.05f, 0.06f), winterCoatMat);
+
+            // Sweeping Pale Lapland Antler Crown (main beams + brow & upper tines)
+            BuildReindeerAntler(headNode, sideSign: -1f, antlerMat);
+            BuildReindeerAntler(headNode, sideSign: 1f, antlerMat);
+
+            // 4 Articulated Reindeer Legs + Dark Cloven Hooves
+            _reindeerFLPivot = CreateReindeerLeg(_reindeerRoot, "FrontLeftLeg", new Vector3(-0.18f, 0.78f, -0.42f), winterCoatMat, hoofMat);
+            _reindeerFRPivot = CreateReindeerLeg(_reindeerRoot, "FrontRightLeg", new Vector3(0.18f, 0.78f, -0.42f), winterCoatMat, hoofMat);
+            _reindeerBLPivot = CreateReindeerLeg(_reindeerRoot, "BackLeftLeg", new Vector3(-0.19f, 0.78f, 0.44f), winterCoatMat, hoofMat);
+            _reindeerBRPivot = CreateReindeerLeg(_reindeerRoot, "BackRightLeg", new Vector3(0.19f, 0.78f, 0.44f), winterCoatMat, hoofMat);
+        }
+
+        private static void BuildReindeerAntler(Node parent, float sideSign, StandardMaterial3D antlerMat)
+        {
+            Node3D root = new()
+            {
+                Position = new Vector3(sideSign * 0.08f, 0.15f, -0.02f),
+                Rotation = new Vector3(-0.34f, 0f, -sideSign * 0.42f)
+            };
+            parent.AddChild(root);
+
+            AddCylinder(root, "MainBeam", new Vector3(0f, 0.28f, 0f), 0.022f, 0.56f, antlerMat);
+            MeshInstance3D browTine = new()
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.010f, BottomRadius = 0.018f, Height = 0.26f, RadialSegments = 8 },
+                Position = new Vector3(0f, 0.16f, -0.10f),
+                Rotation = new Vector3(0.85f, 0f, 0f),
+                MaterialOverride = antlerMat
+            };
+            root.AddChild(browTine);
+
+            MeshInstance3D crownTine1 = new()
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.010f, BottomRadius = 0.018f, Height = 0.28f, RadialSegments = 8 },
+                Position = new Vector3(sideSign * 0.06f, 0.46f, -0.06f),
+                Rotation = new Vector3(0.48f, 0f, -sideSign * 0.35f),
+                MaterialOverride = antlerMat
+            };
+            root.AddChild(crownTine1);
+
+            MeshInstance3D crownTine2 = new()
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.009f, BottomRadius = 0.016f, Height = 0.24f, RadialSegments = 8 },
+                Position = new Vector3(-sideSign * 0.04f, 0.52f, 0.06f),
+                Rotation = new Vector3(-0.38f, 0f, sideSign * 0.28f),
+                MaterialOverride = antlerMat
+            };
+            root.AddChild(crownTine2);
+        }
+
+        private static Node3D CreateReindeerLeg(Node parent, string name, Vector3 pivotPos, StandardMaterial3D coatMat, StandardMaterial3D hoofMat)
+        {
+            Node3D pivot = new() { Name = name, Position = pivotPos };
+            parent.AddChild(pivot);
+            AddCapsule(pivot, name + "Limb", new Vector3(0f, -0.36f, 0f), 0.062f, 0.72f, Vector3.One, coatMat);
+            AddBox(pivot, name + "Hoof", new Vector3(0f, -0.73f, -0.02f), new Vector3(0.11f, 0.09f, 0.14f), hoofMat);
+            return pivot;
         }
 
         private static Node3D CreateCapsuleLimb(Node parent, string name, Vector3 pivotPos, float radius, float height, StandardMaterial3D mat)

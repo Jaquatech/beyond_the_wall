@@ -69,6 +69,11 @@ public class CharacterSaveData
     public bool GateTrialCompleted { get; set; }
 
     /// <summary>
+    /// Indicates whether the character has earned Ukko Joulupukki's Lapland Reindeer mount (<c>Valkko</c>).
+    /// </summary>
+    public bool ReindeerUnlocked { get; set; }
+
+    /// <summary>
     /// Map of skill node identifiers to allocated rank levels.
     /// </summary>
     public Dictionary<string, int> AllocatedSkillNodes { get; set; } = new();
@@ -107,6 +112,11 @@ public class CharacterSaveData
     /// Currently pinned quest ID shown on the HUD tracker and map guide.
     /// </summary>
     public string? TrackedQuestId { get; set; }
+
+    /// <summary>
+    /// Flattened cell indices on the <c>25 × 42</c> Act I Cartographer's Map grid revealed by exploring.
+    /// </summary>
+    public List<int> ExploredMapCells { get; set; } = new();
 
     /// <summary>
     /// UTC timestamp of the most recent save operation.

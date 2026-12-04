@@ -188,7 +188,7 @@ public partial class WorldMapPanel : Control
         toggleRow.AddThemeConstantOverride("separation", 10);
         vbox.AddChild(toggleRow);
 
-        var enemiesToggle = new CheckBox { Text = "Show Enemies", ButtonPressed = true };
+        var enemiesToggle = new CheckBox { Text = "50m Enemy Radar", ButtonPressed = true };
         enemiesToggle.AddThemeColorOverride("font_color", UiThemeHelper.ParchmentText);
         enemiesToggle.Toggled += pressed => { _showEnemies = pressed; _mapCanvas.QueueRedraw(); };
         toggleRow.AddChild(enemiesToggle);
@@ -228,15 +228,13 @@ public partial class WorldMapPanel : Control
         actionRow.AddThemeConstantOverride("separation", 10);
         vbox.AddChild(actionRow);
 
-        var recallBtn = new Button
-        {
-            Text = "Recall to Rovakylä Village",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 38f)
-        };
-        UiThemeHelper.ApplyButtonTheme(recallBtn, isPrimary: true, fontSize: 14);
-        recallBtn.Pressed += OnRecallToVillagePressed;
-        actionRow.AddChild(recallBtn);
+        Label travelHint = UiThemeHelper.CreateStyledLabel(
+            "🪧 Town Travel: Walk to any Roadside Signpost [E] or ride Valkko [Z]",
+            UiThemeHelper.MutedText,
+            12,
+            wrap: true);
+        travelHint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        actionRow.AddChild(travelHint);
 
         _clearWaypointButton = new Button
         {
@@ -259,14 +257,21 @@ public partial class WorldMapPanel : Control
 
         if (_selectedPoi is { } poi)
         {
+            bool explored = WorldMapService.IsWorldXZExplored(poi.WorldXZ)
+                || poi.Kind is MapPoiKind.TownHub or MapPoiKind.BossGate;
             string hex = poi.MarkerColor.ToHtml(false);
             Vector3 playerPos = PlayerController3D.Instance?.GlobalPosition ?? Vector3.Zero;
             float dist = new Vector2(playerPos.X - poi.WorldXZ.X, playerPos.Z - poi.WorldXZ.Y).Length();
+            int pct = WorldMapService.GetExploredPercentage();
+
+            string desc = explored
+                ? UiThemeHelper.EscapeBbcode(poi.Description)
+                : "Uncharted territory shrouded in fog — travel there to reveal terrain and local details.";
 
             _poiDetailText.Text =
                 $"[b][color=#{hex}]{UiThemeHelper.EscapeBbcode(poi.Name)}[/color][/b]   [color=#d8b455]({UiThemeHelper.EscapeBbcode(poi.LevelLabel)})[/color]\n" +
-                $"[color=#96948c]Distance from Hero: {Mathf.RoundToInt(dist)}m  •  Coords ({poi.WorldXZ.X:0}, {poi.WorldXZ.Y:0})[/color]\n\n" +
-                $"[color=#e2ddd2]{UiThemeHelper.EscapeBbcode(poi.Description)}[/color]";
+                $"[color=#96948c]Distance: {Mathf.RoundToInt(dist)}m  •  Coords ({poi.WorldXZ.X:0}, {poi.WorldXZ.Y:0})  •  Frontier Explored: {pct}%[/color]\n\n" +
+                $"[color=#e2ddd2]{desc}[/color]";
         }
 
         if (WorldMapService.CustomWaypointXZ is { } wp)
@@ -283,18 +288,6 @@ public partial class WorldMapPanel : Control
         }
 
         _mapCanvas?.QueueRedraw();
-    }
-
-    private void OnRecallToVillagePressed()
-    {
-        if (PlayerController3D.Instance is { } player)
-        {
-            Vector3 spawn = (LaplandWorldBuilder.Instance?.TownSpawnPoint ?? new Vector3(0f, 2f, 2f)) + new Vector3(0f, 0.8f, 0f);
-            player.Velocity = Vector3.Zero;
-            player.GlobalPosition = spawn;
-            GameSession.Instance?.PostNotification("Fast-traveled back to Rovakylä Timber Village.");
-        }
-        CloseRequested?.Invoke();
     }
 
     private sealed partial class FullMapCanvas : Control
@@ -365,7 +358,7 @@ public partial class WorldMapPanel : Control
 
             Rect2 mapRect = ComputeAspectMapRect();
 
-            // 1. Topographic Shaded Map Texture
+            // 1. Topographic Shaded Map Texture + Explorable Fog-of-War Overlay
             if (WorldMapService.GetOrCreateMapTexture() is { } mapTex)
             {
                 DrawTextureRect(mapTex, mapRect, false);
@@ -375,7 +368,25 @@ public partial class WorldMapPanel : Control
                 DrawRect(mapRect, new Color(0.14f, 0.20f, 0.16f, 1f), true);
             }
 
+            if (WorldMapService.GetOrCreateFogTexture() is { } fogTex)
+            {
+                DrawTextureRect(fogTex, mapRect, false);
+            }
+
             DrawRect(mapRect, UiThemeHelper.GoldAccent, false, 2.0f);
+
+            PlayerController3D? player = PlayerController3D.Instance;
+            Vector2 playerXZ = player is not null
+                ? new Vector2(player.GlobalPosition.X, player.GlobalPosition.Z)
+                : Vector2.Zero;
+            float radarSq = WorldMapService.EnemyRadarRadiusMeters * WorldMapService.EnemyRadarRadiusMeters;
+
+            // Subtle 50m Enemy Detection Radar circle around the player
+            if (_owner._showEnemies)
+            {
+                float radarPx = (WorldMapService.EnemyRadarRadiusMeters / WorldMapService.WorldWidth) * mapRect.Size.X;
+                DrawArc(WorldToScreen(mapRect, playerXZ), radarPx, 0f, Mathf.Tau, 32, new Color(0.95f, 0.78f, 0.34f, 0.25f), 1.0f);
+            }
 
             // 2. Sub-zone horizontal level band guide lines
             DrawZoneDividerLine(mapRect, -140f, "Kainuu Bandit Pass (Lv 5–9)");
@@ -383,7 +394,7 @@ public partial class WorldMapPanel : Control
             DrawZoneDividerLine(mapRect, -540f, "Routamuuri Approaches (Lv 16–20)");
             DrawZoneDividerLine(mapRect, -725f, "THE ROUTAMUURI WALL");
 
-            // 3. Live Enemies & Dropped Loot
+            // 3. Live Enemies (ONLY within 50m radar radius!) & Dropped Loot (in explored / nearby area)
             if (GetTree() is { } tree)
             {
                 if (_owner._showEnemies)
@@ -393,7 +404,13 @@ public partial class WorldMapPanel : Control
                     {
                         if (n is EnemyAgent3D enemy && IsInstanceValid(enemy) && enemy.IsAlive && enemy.Archetype != EnemyArchetype.TrainingDummy)
                         {
-                            Vector2 p = WorldToScreen(mapRect, new Vector2(enemy.GlobalPosition.X, enemy.GlobalPosition.Z));
+                            Vector2 enemyXZ = new(enemy.GlobalPosition.X, enemy.GlobalPosition.Z);
+                            if (enemyXZ.DistanceSquaredTo(playerXZ) > radarSq)
+                            {
+                                continue;
+                            }
+
+                            Vector2 p = WorldToScreen(mapRect, enemyXZ);
                             if (enemy.Archetype == EnemyArchetype.VornaGateWarden)
                             {
                                 WorldMapService.DrawPoiGlyph(this, p, MapPoiKind.BossGate, new Color(1f, 0.25f, 0.28f), 7.5f);
@@ -420,21 +437,36 @@ public partial class WorldMapPanel : Control
                 {
                     if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop))
                     {
-                        Vector2 p = WorldToScreen(mapRect, new Vector2(drop.GlobalPosition.X, drop.GlobalPosition.Z));
+                        Vector2 dropXZ = new(drop.GlobalPosition.X, drop.GlobalPosition.Z);
+                        if (!WorldMapService.IsWorldXZExplored(dropXZ))
+                        {
+                            continue;
+                        }
+                        Vector2 p = WorldToScreen(mapRect, dropXZ);
                         DrawCircle(p, item.Rarity >= ItemRarity.Legendary ? 4.8f : 3.2f, UiThemeHelper.GetRarityColor(item.Rarity));
                     }
                 }
             }
 
-            // 4. Named Points of Interest
+            // 4. Named Points of Interest (revealed when explored, plus Town Hub & North Gate landmarks)
             Font font = ThemeDB.FallbackFont;
             foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
             {
+                bool poiExplored = WorldMapService.IsWorldXZExplored(poi.WorldXZ)
+                    || poi.Kind is MapPoiKind.TownHub or MapPoiKind.BossGate;
                 Vector2 p = WorldToScreen(mapRect, poi.WorldXZ);
                 bool selected = _owner._selectedPoi?.Id == poi.Id;
                 if (selected)
                 {
                     DrawArc(p, 11.5f, 0f, Mathf.Tau, 24, UiThemeHelper.GoldAccent, 2.0f);
+                }
+
+                if (!poiExplored)
+                {
+                    DrawCircle(p, 5.5f, new Color(0.08f, 0.09f, 0.12f, 0.88f));
+                    DrawArc(p, 5.5f, 0f, Mathf.Tau, 14, new Color(0.55f, 0.54f, 0.50f, 0.72f), 1.4f);
+                    DrawString(font, p + new Vector2(-3f, 4f), "?", HorizontalAlignment.Left, -1f, 11, new Color(0.68f, 0.66f, 0.60f));
+                    continue;
                 }
 
                 WorldMapService.DrawPoiGlyph(this, p, poi.Kind, poi.MarkerColor, 6.8f);
@@ -456,11 +488,16 @@ public partial class WorldMapPanel : Control
                 }
             }
 
-            // 5. Quest Giver / Turn-In NPC (! / ?) Markers & Active Deathstone
+            // 5. Quest Giver / Turn-In NPC (! / ?) Markers (shown when explored or actively ready to turn in) & Active Deathstone
             CharacterSaveData? activeChar = GameSession.Instance?.ActiveCharacter;
             foreach (NpcDefinition npc in QuestCatalog.Npcs)
             {
                 NpcQuestMarkerKind marker = QuestService.GetNpcMarkerState(activeChar, npc.NpcId);
+                if (!WorldMapService.IsWorldXZExplored(npc.WorldXZ) && marker != NpcQuestMarkerKind.ReadyToTurnIn)
+                {
+                    continue;
+                }
+
                 Vector2 np = WorldToScreen(mapRect, npc.WorldXZ);
                 string sym = marker == NpcQuestMarkerKind.ReadyToTurnIn ? "?" : marker == NpcQuestMarkerKind.AvailableQuest ? "!" : "•";
                 Color mCol = marker == NpcQuestMarkerKind.ReadyToTurnIn
@@ -490,10 +527,7 @@ public partial class WorldMapPanel : Control
             }
 
             // 6. Custom Golden Waypoint Pin & Dashed Guide Line from Player
-            PlayerController3D? player = PlayerController3D.Instance;
-            Vector2 playerScreen = WorldToScreen(
-                mapRect,
-                player is not null ? new Vector2(player.GlobalPosition.X, player.GlobalPosition.Z) : Vector2.Zero);
+            Vector2 playerScreen = WorldToScreen(mapRect, playerXZ);
 
             if (WorldMapService.CustomWaypointXZ is { } wp)
             {

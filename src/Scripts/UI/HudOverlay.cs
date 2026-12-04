@@ -183,6 +183,7 @@ public partial class HudOverlay : Control
     private Label _levelLabel = null!;
     private Label _xpTextLabel = null!;
     private Label _goldLabel = null!;
+    private Button _mountButton = null!;
     private Button _potionButton = null!;
 
     private ProgressBar _healthBar = null!;
@@ -207,6 +208,7 @@ public partial class HudOverlay : Control
     private PanelContainer _npcPromptPanel = null!;
     private Button _npcPromptButton = null!;
     private NpcDefinition? _nearbyNpc;
+    private LaplandWorldBuilder.RoadsideSignpostInfo? _nearbySignpost;
     private VBoxContainer _toastContainer = null!;
     private readonly List<ToastEntry> _activeToasts = new();
 
@@ -246,6 +248,7 @@ public partial class HudOverlay : Control
         UpdateScreenWaypointChip();
         UpdateBossBar();
         UpdateSkillCooldowns();
+        UpdateMountButtonState();
         UpdateContextualForgePrompt();
         UpdateToasts(dt);
     }
@@ -818,14 +821,24 @@ public partial class HudOverlay : Control
         xpStack.AddChild(_xpTextLabel);
 
         _goldLabel = UiThemeHelper.CreateStyledLabel("0 Gold", UiThemeHelper.GoldAccent, 14);
-        _goldLabel.CustomMinimumSize = new Vector2(105f, 0f);
+        _goldLabel.CustomMinimumSize = new Vector2(100f, 0f);
         _goldLabel.HorizontalAlignment = HorizontalAlignment.Right;
         topStrip.AddChild(_goldLabel);
+
+        _mountButton = new Button
+        {
+            Text = "🔒 [Z] Reindeer",
+            CustomMinimumSize = new Vector2(138f, 28f),
+            TooltipText = "Help Ukko Joulupukki in Rovakylä Village to unlock Valkko the Lapland Reindeer ([Z])."
+        };
+        UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: false, fontSize: 12);
+        _mountButton.Pressed += () => PlayerController3D.Instance?.TryToggleMount();
+        topStrip.AddChild(_mountButton);
 
         _potionButton = new Button
         {
             Text = "[R] Potion x3",
-            CustomMinimumSize = new Vector2(138f, 28f)
+            CustomMinimumSize = new Vector2(134f, 28f)
         };
         UiThemeHelper.ApplyButtonTheme(_potionButton, isPrimary: false, fontSize: 13);
         _potionButton.Pressed += () => GameSession.Instance?.TryUsePotion();
@@ -1051,6 +1064,12 @@ public partial class HudOverlay : Control
             if (_nearbyNpc is not null)
             {
                 NpcInteractPressed?.Invoke(_nearbyNpc);
+            }
+            else if (_nearbySignpost is not null &&
+                     PlayerController3D.Instance is { } player &&
+                     LaplandWorldBuilder.Instance is { } world)
+            {
+                world.TeleportPlayerToRovakylaTown(player, _nearbySignpost);
             }
         };
         _npcPromptPanel.AddChild(_npcPromptButton);
@@ -1477,6 +1496,53 @@ public partial class HudOverlay : Control
         }
     }
 
+    private bool? _lastMountUnlocked;
+    private bool? _lastIsMounted;
+    private string _lastMountGlyph = string.Empty;
+
+    private void UpdateMountButtonState()
+    {
+        if (_mountButton is null)
+        {
+            return;
+        }
+
+        bool unlocked = GameSession.Instance?.ActiveCharacter?.ReindeerUnlocked == true;
+        bool mounted = PlayerController3D.Instance?.IsMounted == true;
+        string glyph = InputDeviceManager.Instance?.GetPromptGlyph("toggle_mount") ?? "[Z]";
+
+        if (_lastMountUnlocked == unlocked && _lastIsMounted == mounted && _lastMountGlyph == glyph)
+        {
+            return;
+        }
+
+        _lastMountUnlocked = unlocked;
+        _lastIsMounted = mounted;
+        _lastMountGlyph = glyph;
+
+        if (!unlocked)
+        {
+            _mountButton.Text = $"🔒 {glyph} Reindeer";
+            _mountButton.TooltipText = "Speak to Ukko Joulupukki in Rovakylä Village to earn Valkko the Lapland Reindeer!";
+            UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: false, fontSize: 12);
+            _mountButton.Modulate = new Color(0.75f, 0.75f, 0.78f, 0.92f);
+        }
+        else if (mounted)
+        {
+            _mountButton.Text = $"🦌 {glyph} Dismount";
+            _mountButton.TooltipText = "Riding Valkko (+72% Speed, hold [Shift] to Gallop!). Press [Z] or use any skill to dismount.";
+            UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: true, fontSize: 12);
+            _mountButton.Modulate = Colors.White;
+        }
+        else
+        {
+            _mountButton.Text = $"🦌 {glyph} Ride";
+            _mountButton.TooltipText = "Summon Valkko the Lapland Reindeer (+72% Speed, hold [Shift] to Gallop!).";
+            UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: false, fontSize: 12);
+            _mountButton.Modulate = Colors.White;
+        }
+    }
+
     private void UpdateContextualForgePrompt()
     {
         PlayerController3D? player = PlayerController3D.Instance;
@@ -1494,6 +1560,7 @@ public partial class HudOverlay : Control
         if (npcNode is not null)
         {
             _nearbyNpc = npcNode.Definition;
+            _nearbySignpost = null;
             NpcQuestMarkerKind marker = npcNode.CurrentMarkerState;
             string badge = marker == NpcQuestMarkerKind.ReadyToTurnIn
                 ? " ★ Claim Quest Reward!"
@@ -1503,9 +1570,19 @@ public partial class HudOverlay : Control
             _npcPromptButton.Text = $"Press [E] — Talk to {npcNode.Definition.DisplayName}{badge}";
             _npcPromptPanel.Visible = true;
         }
+        else if (player is not null &&
+                 world is not null &&
+                 world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
+        {
+            _nearbyNpc = null;
+            _nearbySignpost = signpost;
+            _npcPromptButton.Text = $"🪧 Press [E] — Travel to Rovakylä Village ({signpost.Title})";
+            _npcPromptPanel.Visible = true;
+        }
         else
         {
             _nearbyNpc = null;
+            _nearbySignpost = null;
             _npcPromptPanel.Visible = false;
         }
     }

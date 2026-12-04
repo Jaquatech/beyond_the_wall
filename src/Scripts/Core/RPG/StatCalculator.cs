@@ -100,24 +100,25 @@ public static class StatCalculator
                     hasUkonVasara = true;
                 }
 
+                float effectiveBase = item.EffectiveBaseStatValue;
                 if (slot == EquipmentSlot.MainHand)
                 {
-                    attackPower += item.BaseStatValue;
+                    attackPower += effectiveBase;
                 }
                 else if (slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Amulet)
                 {
-                    float resistBonus = item.BaseStatValue * 0.01f;
+                    float resistBonus = effectiveBase * 0.01f;
                     coldResist += resistBonus;
                     lightningResist += resistBonus;
                 }
                 else if (slot == EquipmentSlot.Relic)
                 {
-                    maxHealth += item.BaseStatValue;
-                    attackPower += MathF.Max(1f, MathF.Round(item.BaseStatValue * 0.25f));
+                    maxHealth += effectiveBase;
+                    attackPower += MathF.Max(1f, effectiveBase * 0.25f);
                 }
                 else if (IsArmorSlot(slot))
                 {
-                    armor += item.BaseStatValue;
+                    armor += effectiveBase;
                 }
 
                 if (item.Affixes is null)
@@ -129,7 +130,7 @@ public static class StatCalculator
                 {
                     ApplyAffix(
                         affix.StatId,
-                        affix.Value,
+                        item.GetEffectiveAffixValue(affix),
                         ref maxHealth,
                         ref attackPower,
                         ref armor,
@@ -630,10 +631,11 @@ public static class StatCalculator
                 continue;
             }
 
-            float v = selector(slot, item);
+            float v = selector(slot, item) * item.UpgradeStatMultiplier;
             if (v > 0.01f)
             {
-                dest.Add(new StatSourceLine($"[{FormatSlotShort(slot)}] {item.DisplayName} (Base)", formatter(v), item.Rarity));
+                string upg = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}%]" : "";
+                dest.Add(new StatSourceLine($"[{FormatSlotShort(slot)}] {item.DisplayName}{upg} (Base)", formatter(v), item.Rarity));
             }
         }
     }
@@ -658,10 +660,12 @@ public static class StatCalculator
 
             foreach (ItemAffix affix in item.Affixes)
             {
-                if (string.Equals(affix.StatId, statId, StringComparison.Ordinal) && MathF.Abs(affix.Value) > 0.0001f)
+                float effVal = item.GetEffectiveAffixValue(affix);
+                if (string.Equals(affix.StatId, statId, StringComparison.Ordinal) && MathF.Abs(effVal) > 0.0001f)
                 {
-                    string suffix = affix.IsCrafted ? " [Crafted]" : "";
-                    dest.Add(new StatSourceLine($"[{FormatSlotShort(slot)}] {item.DisplayName}{suffix}", formatter(affix.Value), item.Rarity));
+                    string suffix = affix.IsCrafted ? " [Tempered]" : "";
+                    string upg = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}%]" : "";
+                    dest.Add(new StatSourceLine($"[{FormatSlotShort(slot)}] {item.DisplayName}{upg}{suffix}", formatter(effVal), item.Rarity));
                 }
             }
         }

@@ -680,12 +680,14 @@ public partial class CharacterInventoryPanel : Control
                 Color rarityBorder = UiThemeHelper.GetRarityBorderColor(item.Rarity);
                 Color rarityColor = UiThemeHelper.GetRarityColor(item.Rarity);
                 UiThemeHelper.ApplyCardButtonTheme(btn, rarityBorder, isSelected: isSelected, paddingH: 7, paddingV: 5);
+                string upgBadge = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}]" : "";
+                string temperIcon = item.IsTempered ? " ⚒" : "";
                 UpdateSlotButtonContent(
                     btn,
                     slot,
                     item.Rarity,
-                    $"{UiThemeHelper.FormatSlotName(slot).ToUpperInvariant()}  •  iPwr {item.ItemPower}",
-                    item.DisplayName,
+                    $"{UiThemeHelper.FormatSlotName(slot).ToUpperInvariant()}  •  iPwr {item.ItemPower + item.UpgradeRank * 2}{temperIcon}",
+                    $"{item.DisplayName}{upgBadge}",
                     rarityColor);
             }
             else
@@ -959,8 +961,10 @@ public partial class CharacterInventoryPanel : Control
             inner.AddThemeConstantOverride("separation", 2);
             row.AddChild(inner);
 
+            string upgTag = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}]" : "";
+            string temperTag = item.IsTempered ? " ⚒" : "";
             Label nameLbl = UiThemeHelper.CreateStyledLabel(
-                item.DisplayName,
+                $"{item.DisplayName}{upgTag}{temperTag}",
                 UiThemeHelper.GetRarityColor(item.Rarity),
                 12,
                 wrap: true);
@@ -1065,6 +1069,12 @@ public partial class CharacterInventoryPanel : Control
     {
         ItemData? item = ResolveSelectedItem(character, out bool isEquipped);
 
+        bool inTownForForge = GameUiRoot.IsPlayerInTownForForge();
+        _sendToForgeButton.Text = inTownForForge ? "Forge Mod →" : "⚒ Forge (Town Only)";
+        _sendToForgeButton.TooltipText = inTownForForge
+            ? "Send this item to Seppä Ilmari's Blacksmith Forge."
+            : "Return to Rovakylä Village to salvage or temper gear at the Blacksmith Forge.";
+
         if (item is null)
         {
             _inspectionPanel.AddThemeStyleboxOverride(
@@ -1088,7 +1098,7 @@ public partial class CharacterInventoryPanel : Control
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(item.Rarity), 2, 4, 12, 10));
         _inspectionText.Text = UiThemeHelper.BuildItemRichBbcode(item, character.Level, isEquipped, compareTarget);
 
-        _sendToForgeButton.Disabled = false;
+        _sendToForgeButton.Disabled = !inTownForForge;
 
         if (isEquipped)
         {

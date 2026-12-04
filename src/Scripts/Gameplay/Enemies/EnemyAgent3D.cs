@@ -107,7 +107,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     public float CurrentHealth { get; private set; } = 100f;
 
     /// <summary>Delay in seconds before non-boss enemies respawn after dying.</summary>
-    public float RespawnSeconds { get; set; } = 20.0f;
+    public float RespawnSeconds { get; set; } = 65.0f;
 
     /// <inheritdoc />
     public string DisplayName { get; private set; } = "Rabid Timber Wolf";
@@ -468,7 +468,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _physicalMitigation = 0.06f;
                 _coldMitigation = 0.06f;
                 _hpBarWidth = 1.15f;
-                RespawnSeconds = 20.0f;
+                RespawnSeconds = 65.0f;
                 break;
 
             case EnemyArchetype.OutlawHighwayman:
@@ -485,7 +485,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _physicalMitigation = 0.14f;
                 _coldMitigation = 0.10f;
                 _hpBarWidth = 1.35f;
-                RespawnSeconds = 20.0f;
+                RespawnSeconds = 65.0f;
                 break;
 
             case EnemyArchetype.KontioBear:
@@ -502,7 +502,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _physicalMitigation = 0.20f;
                 _coldMitigation = 0.16f;
                 _hpBarWidth = 1.65f;
-                RespawnSeconds = 22.0f;
+                RespawnSeconds = 75.0f;
                 break;
 
             case EnemyArchetype.AhmaWolverine:
@@ -519,7 +519,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _physicalMitigation = 0.12f;
                 _coldMitigation = 0.22f;
                 _hpBarWidth = 1.25f;
-                RespawnSeconds = 20.0f;
+                RespawnSeconds = 65.0f;
                 break;
 
             case EnemyArchetype.LouhiCultist:
@@ -536,7 +536,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _physicalMitigation = 0.12f;
                 _coldMitigation = 0.38f;
                 _hpBarWidth = 1.40f;
-                RespawnSeconds = 20.0f;
+                RespawnSeconds = 65.0f;
                 break;
 
             case EnemyArchetype.RimeSwornGeneral:
@@ -553,7 +553,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _physicalMitigation = 0.26f;
                 _coldMitigation = 0.42f;
                 _hpBarWidth = 1.9f;
-                RespawnSeconds = 24.0f;
+                RespawnSeconds = 90.0f;
                 break;
 
             case EnemyArchetype.VornaGateWarden:

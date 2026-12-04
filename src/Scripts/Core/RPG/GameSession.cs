@@ -809,6 +809,16 @@ public partial class GameSession : Node
         SaveManager.Instance?.SaveCharacter(ActiveCharacter);
     }
 
+    /// <summary>
+    /// Recalculates <see cref="Stats"/> after an equipped item is tempered or upgraded at the Blacksmith Forge.
+    /// </summary>
+    public void RecalculateStats()
+    {
+        RecalculateAndClampVitals();
+        InventoryOrEquipmentChanged?.Invoke();
+        StatsOrVitalsChanged?.Invoke();
+    }
+
     private void RecalculateAndClampVitals()
     {
         if (ActiveCharacter is null)

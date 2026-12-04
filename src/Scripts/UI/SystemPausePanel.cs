@@ -30,6 +30,7 @@ public partial class SystemPausePanel : Control
     public event Action? OpenMapRequested;
 
     private Button _skillsMenuButton = null!;
+    private Button _forgeMenuButton = null!;
     private HSlider _sensitivitySlider = null!;
     private Label _sensitivityValueLabel = null!;
 
@@ -64,6 +65,16 @@ public partial class SystemPausePanel : Control
                 ? $"Skill Tree [K] (+{unspent} Pt!)"
                 : "Skill Tree [K]";
             UiThemeHelper.ApplyButtonTheme(_skillsMenuButton, isPrimary: unspent > 0, fontSize: 14);
+        }
+
+        if (_forgeMenuButton is not null)
+        {
+            bool inTown = GameUiRoot.IsPlayerInTownForForge();
+            _forgeMenuButton.Text = inTown ? "Blacksmith Forge [F]" : "Forge [F] (Town Only)";
+            _forgeMenuButton.Disabled = !inTown;
+            _forgeMenuButton.TooltipText = inTown
+                ? "Open Seppä Ilmari's Blacksmith Forge."
+                : "Return to Rovakylä Village to salvage or temper gear.";
         }
     }
 
@@ -149,8 +160,8 @@ public partial class SystemPausePanel : Control
         var mapBtn = CreateNavButton("World Map [M]", () => OpenMapRequested?.Invoke());
         navRow2.AddChild(mapBtn);
 
-        var forgeBtn = CreateNavButton("Blacksmith Forge [F]", () => OpenForgeRequested?.Invoke());
-        navRow2.AddChild(forgeBtn);
+        _forgeMenuButton = CreateNavButton("Blacksmith Forge [F]", () => OpenForgeRequested?.Invoke());
+        navRow2.AddChild(_forgeMenuButton);
 
         // 2. Camera Angle Presets & Sensitivity
         var cameraCard = new PanelContainer();
@@ -196,15 +207,14 @@ public partial class SystemPausePanel : Control
         _sensitivitySlider.ValueChanged += OnSensitivityChanged;
         camVBox.AddChild(_sensitivitySlider);
 
-        // 3. Recall to Rovakylä Camp
-        var recallButton = new Button
-        {
-            Text = "Recall to Rovakylä Camp",
-            CustomMinimumSize = new Vector2(0f, 40f)
-        };
-        UiThemeHelper.ApplyButtonTheme(recallButton, fontSize: 15);
-        recallButton.Pressed += OnRecallPressed;
-        rootVBox.AddChild(recallButton);
+        // 3. Travel Hint (Town teleportation moved to Roadside Signposts [E] & Reindeer Mount [Z])
+        Label travelNote = UiThemeHelper.CreateStyledLabel(
+            "🪧 Town Recall: Use any Roadside Signpost [E] in the frontier or ride Valkko [Z] back to Rovakylä Village.",
+            UiThemeHelper.MutedText,
+            12,
+            wrap: true);
+        travelNote.HorizontalAlignment = HorizontalAlignment.Center;
+        rootVBox.AddChild(travelNote);
 
         // 4. Save & Return to Character Select
         var charSelectButton = new Button
@@ -267,20 +277,6 @@ public partial class SystemPausePanel : Control
         }
 
         _sensitivityValueLabel.Text = $"{mult:0.00}x";
-    }
-
-    private void OnRecallPressed()
-    {
-        if (PlayerController3D.Instance is { } player)
-        {
-            Vector3 campPos = (LaplandWorldBuilder.Instance?.TownSpawnPoint ?? new Vector3(0f, 2f, 2f))
-                + new Vector3(0f, 0.8f, 0f);
-            player.Velocity = Vector3.Zero;
-            player.GlobalPosition = campPos;
-        }
-
-        GameSession.Instance?.PostNotification("Recalled to Rovakylä Frontier Camp.");
-        ResumeRequested?.Invoke();
     }
 
     private void OnReturnToCharacterSelectPressed()

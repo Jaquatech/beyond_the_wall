@@ -80,7 +80,53 @@ public class ItemData
     public List<ItemAffix> Affixes { get; set; } = new();
 
     /// <summary>
+    /// Blacksmith upgrade rank (<c>0..20</c>), granting <c>+1%</c> per rank (up to <c>+20%</c>) to ALL stats on this item.
+    /// </summary>
+    public int UpgradeRank { get; set; }
+
+    /// <summary>
     /// Optional lore inscription displayed on Mythic or Unique items.
     /// </summary>
     public string? MythicLoreText { get; set; }
+
+    /// <summary>
+    /// Multiplier (<c>1.00 .. 1.20</c>) applied to all base, rolled, and tempered stats from <see cref="UpgradeRank"/>.
+    /// </summary>
+    public float UpgradeStatMultiplier => 1.0f + (Math.Clamp(UpgradeRank, 0, 20) * 0.01f);
+
+    /// <summary>
+    /// Effective primary base stat value including the <c>+1%..+20%</c> Forge upgrade bonus.
+    /// </summary>
+    public float EffectiveBaseStatValue => BaseStatValue * UpgradeStatMultiplier;
+
+    /// <summary>
+    /// Effective affix magnitude including the <c>+1%..+20%</c> Forge upgrade bonus.
+    /// </summary>
+    public float GetEffectiveAffixValue(ItemAffix affix) => affix.Value * UpgradeStatMultiplier;
+
+    /// <summary>
+    /// Returns the single Blacksmith-tempered affix on this item, or <see langword="null"/> if untempered.
+    /// </summary>
+    public ItemAffix? GetTemperedAffix()
+    {
+        if (Affixes is null)
+        {
+            return null;
+        }
+
+        foreach (ItemAffix affix in Affixes)
+        {
+            if (affix.IsCrafted)
+            {
+                return affix;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// True once this item has used its single permanent Blacksmith temper slot (<c>1/1</c>).
+    /// </summary>
+    public bool IsTempered => GetTemperedAffix() is not null;
 }

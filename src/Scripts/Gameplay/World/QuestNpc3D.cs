@@ -146,6 +146,7 @@ public partial class QuestNpc3D : Node3D
             NpcVisualStyle.VillagerFisher => new Color(0.24f, 0.42f, 0.54f),
             NpcVisualStyle.BearHunter => new Color(0.26f, 0.34f, 0.20f),
             NpcVisualStyle.RunicSeer => new Color(0.32f, 0.28f, 0.48f),
+            NpcVisualStyle.YuleFather => new Color(0.72f, 0.13f, 0.14f),
             _ => new Color(0.18f, 0.20f, 0.26f)
         };
 
@@ -155,6 +156,7 @@ public partial class QuestNpc3D : Node3D
             NpcVisualStyle.VillagerFisher => new Color(0.62f, 0.58f, 0.50f),
             NpcVisualStyle.BearHunter => new Color(0.34f, 0.24f, 0.15f),
             NpcVisualStyle.RunicSeer => new Color(0.75f, 0.80f, 0.88f),
+            NpcVisualStyle.YuleFather => new Color(0.95f, 0.94f, 0.92f),
             _ => new Color(0.54f, 0.16f, 0.16f)
         };
 
@@ -179,6 +181,35 @@ public partial class QuestNpc3D : Node3D
         // Head & Hat/Hood
         AddBox("Head", new Vector3(0f, 1.68f, 0f), new Vector3(0.30f, 0.30f, 0.30f), skinMat);
         AddBox("Hood", new Vector3(0f, 1.82f, -0.02f), new Vector3(0.34f, 0.14f, 0.34f), cloakMat);
+
+        if (Definition.Style == NpcVisualStyle.YuleFather)
+        {
+            // Full snowy-white Korvatunturi beard, red pointed Yule cap + pom-pom, and brass belt buckle!
+            var beardMat = new StandardMaterial3D { AlbedoColor = new Color(0.96f, 0.96f, 0.98f), Roughness = 0.85f };
+            var goldBuckleMat = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.78f, 0.24f), Metallic = 0.75f, Roughness = 0.30f };
+            AddBox("YuleBeard", new Vector3(0f, 1.48f, 0.14f), new Vector3(0.28f, 0.34f, 0.12f), beardMat);
+            AddBox("BeltStrap", new Vector3(0f, 0.96f, 0f), new Vector3(0.50f, 0.10f, 0.32f), bootMat);
+            AddBox("BeltBuckle", new Vector3(0f, 0.96f, 0.165f), new Vector3(0.12f, 0.11f, 0.03f), goldBuckleMat);
+
+            var yuleCapCone = new MeshInstance3D
+            {
+                Name = "YuleCapCone",
+                Mesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.17f, Height = 0.38f, RadialSegments = 10 },
+                Position = new Vector3(0f, 2.04f, -0.04f),
+                Rotation = new Vector3(-0.22f, 0f, 0f),
+                MaterialOverride = tunicMat
+            };
+            AddChild(yuleCapCone);
+
+            var yulePom = new MeshInstance3D
+            {
+                Name = "YuleCapPom",
+                Mesh = new SphereMesh { Radius = 0.065f, Height = 0.13f },
+                Position = new Vector3(0f, 2.22f, -0.09f),
+                MaterialOverride = beardMat
+            };
+            AddChild(yulePom);
+        }
 
         // Warm Lantern Prop at NPC's side so Frontier NPCs stand out clearly
         var lanternPost = new MeshInstance3D

@@ -206,12 +206,21 @@ public partial class GameUiRoot : CanvasLayer
 
             if (keyEvent.Keycode == Key.E && !HasAnyModalPanelOpen())
             {
-                if (PlayerController3D.Instance is { } player &&
-                    LaplandWorldBuilder.Instance?.FindNearestNpc(player.GlobalPosition) is { } nearbyNpc)
+                if (PlayerController3D.Instance is { } player && LaplandWorldBuilder.Instance is { } world)
                 {
-                    OpenNpcDialogue(nearbyNpc.Definition);
-                    GetViewport().SetInputAsHandled();
-                    return;
+                    if (world.FindNearestNpc(player.GlobalPosition) is { } nearbyNpc)
+                    {
+                        OpenNpcDialogue(nearbyNpc.Definition);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
+                    if (world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
+                    {
+                        world.TeleportPlayerToRovakylaTown(player, signpost);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
                 }
             }
         }
@@ -273,10 +282,31 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
-    /// Toggles the Rovakylä Blacksmith Forge modal panel.
+    /// Returns true when the active hero is currently standing inside Rovakylä Village
+    /// where Seppä Ilmari's Blacksmith Forge is available.
+    /// </summary>
+    public static bool IsPlayerInTownForForge()
+    {
+        if (PlayerController3D.Instance is not { } player || LaplandWorldBuilder.Instance is not { } world)
+        {
+            return true;
+        }
+
+        return world.IsPlayerInRovakylaTown(player.GlobalPosition);
+    }
+
+    /// <summary>
+    /// Toggles the Rovakylä Blacksmith Forge modal panel (available only while in Rovakylä Village).
     /// </summary>
     public void ToggleForgePanel()
     {
+        if (!_forgePanel.Visible && !IsPlayerInTownForForge())
+        {
+            GameSession.Instance?.PostNotification(
+                "⚒ Blacksmith Forge is only available in Rovakylä Village — return to town to salvage or craft gear!");
+            return;
+        }
+
         bool nextState = !_forgePanel.Visible;
         CloseAllModalsInternal();
         _forgePanel.Visible = nextState;
@@ -329,10 +359,17 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
-    /// Opens the Rovakylä Blacksmith Forge panel with the specified item preselected.
+    /// Opens the Rovakylä Blacksmith Forge panel with the specified item preselected (town only).
     /// </summary>
     public void OpenForgeForItem(Guid? itemId)
     {
+        if (!IsPlayerInTownForForge())
+        {
+            GameSession.Instance?.PostNotification(
+                "⚒ Return to Seppä Ilmari's Forge in Rovakylä Village to salvage or temper items!");
+            return;
+        }
+
         CloseAllModalsInternal();
         _forgePanel.Visible = true;
         _forgePanel.SelectItem(itemId);

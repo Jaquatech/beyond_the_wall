@@ -101,6 +101,11 @@ namespace BeyondTheWall.Core.Input
                     () => CreateJoyButtonEvent(JoyButton.DpadUp),
                     "[R]",
                     "(D-Up)"),
+                ["toggle_mount"] = new ActionBindingSpec(
+                    () => CreateKeyEvent(Key.Z),
+                    () => CreateJoyButtonEvent(JoyButton.DpadRight),
+                    "[Z]",
+                    "(D-Right)"),
                 ["toggle_quest_tracker"] = new ActionBindingSpec(
                     () => CreateKeyEvent(Key.Q),
                     () => CreateJoyButtonEvent(JoyButton.DpadLeft),

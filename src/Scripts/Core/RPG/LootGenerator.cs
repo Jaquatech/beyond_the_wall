@@ -219,22 +219,31 @@ public static class LootGenerator
     /// </summary>
     public static string FormatStatLabel(string statId, float value)
     {
+        static string FmtFlat(float v) =>
+            MathF.Abs(v - MathF.Round(v)) >= 0.05f ? $"{v:0.0}" : $"{MathF.Round(v):0}";
+
+        static string FmtPct(float v)
+        {
+            float pct = v * 100f;
+            return MathF.Abs(pct - MathF.Round(pct)) >= 0.05f ? $"{pct:0.1}%" : $"{MathF.Round(pct):0}%";
+        }
+
         return statId switch
         {
-            "max_health" => $"+{MathF.Round(value):0} Maximum Life",
-            "attack_power" => $"+{MathF.Round(value):0} Attack Power",
-            "armor" => $"+{MathF.Round(value):0} Armor",
-            "strength" => $"+{MathF.Round(value):0} Strength",
-            "intelligence" => $"+{MathF.Round(value):0} Intelligence",
-            "willpower" => $"+{MathF.Round(value):0} Willpower",
-            "dexterity" => $"+{MathF.Round(value):0} Dexterity",
-            "crit_chance" => $"+{MathF.Round(value * 100f):0}% Critical Strike Chance",
-            "crit_damage" => $"+{MathF.Round(value * 100f):0}% Critical Strike Damage",
-            "move_speed" => $"+{MathF.Round(value * 100f):0}% Movement Speed",
-            "cooldown_reduction" => $"+{MathF.Round(value * 100f):0}% Cooldown Reduction",
-            "cold_resist" => $"+{MathF.Round(value * 100f):0}% Cold Resistance",
-            "lightning_resist" => $"+{MathF.Round(value * 100f):0}% Lightning Resistance",
-            "core_skill_damage" => $"+{MathF.Round(value * 100f):0}% Core Skill Damage",
+            "max_health" => $"+{FmtFlat(value)} Maximum Life",
+            "attack_power" => $"+{FmtFlat(value)} Attack Power",
+            "armor" => $"+{FmtFlat(value)} Armor",
+            "strength" => $"+{FmtFlat(value)} Strength",
+            "intelligence" => $"+{FmtFlat(value)} Intelligence",
+            "willpower" => $"+{FmtFlat(value)} Willpower",
+            "dexterity" => $"+{FmtFlat(value)} Dexterity",
+            "crit_chance" => $"+{FmtPct(value)} Critical Strike Chance",
+            "crit_damage" => $"+{FmtPct(value)} Critical Strike Damage",
+            "move_speed" => $"+{FmtPct(value)} Movement Speed",
+            "cooldown_reduction" => $"+{FmtPct(value)} Cooldown Reduction",
+            "cold_resist" => $"+{FmtPct(value)} Cold Resistance",
+            "lightning_resist" => $"+{FmtPct(value)} Lightning Resistance",
+            "core_skill_damage" => $"+{FmtPct(value)} Core Skill Damage",
             _ => $"+{value:0.##} {statId}"
         };
     }
@@ -571,8 +580,11 @@ public static class LootGenerator
         if (rarity == ItemRarity.Magic)
         {
             string prefix = MagicPrefixes[random.Next(MagicPrefixes.Length)];
-            return baseNoun.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                ? $"Tempered {baseNoun}"
+            bool overlapsWord = baseNoun.Contains(prefix, StringComparison.OrdinalIgnoreCase)
+                || (prefix.Contains("Iron", StringComparison.OrdinalIgnoreCase) && baseNoun.Contains("Iron", StringComparison.OrdinalIgnoreCase))
+                || (prefix.Contains("Runic", StringComparison.OrdinalIgnoreCase) && baseNoun.Contains("Runic", StringComparison.OrdinalIgnoreCase));
+            return overlapsWord
+                ? $"Frost-Forged {baseNoun}"
                 : $"{prefix} {baseNoun}";
         }
 

@@ -23,7 +23,8 @@ public enum NpcVisualStyle
     VillagerFisher = 1,
     BearHunter = 2,
     RunicSeer = 3,
-    GateCommander = 4
+    GateCommander = 4,
+    YuleFather = 5
 }
 
 /// <summary>
@@ -99,6 +100,13 @@ public static class QuestCatalog
             new Vector2(-7.5f, 3.8f),
             NpcVisualStyle.VillagerFisher),
         new(
+            "npc_joulupukki",
+            "Ukko Joulupukki",
+            "Yule-Father of Korvatunturi",
+            "Ho there, wanderer! Wolves and highwaymen ambushed my winter sleigh on the northwest trail and scattered my brass Korvatunturi sleigh-bells—help an old fell-traveler, and my swiftest white reindeer Valkko is yours to ride!",
+            new Vector2(13.5f, -11.2f),
+            NpcVisualStyle.YuleFather),
+        new(
             "npc_kauko",
             "Metsästäjä Kauko",
             "Veteran Kontio-Hunter",
@@ -169,6 +177,29 @@ public static class QuestCatalog
             RewardPotions = 2,
             RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 5, ["rune_dust"] = 2 },
             RewardItemSummary = "Ilmari's Tempered Weapon (Class-Fitted Magic Main-Hand)"
+        },
+        new()
+        {
+            QuestId = "q_joulupukki_reindeer",
+            Title = "The Lost Sleigh-Bells of Korvatunturi",
+            IsMainSaga = false,
+            RecommendedLevel = 2,
+            MinimumAcceptLevel = 1,
+            GiverNpcId = "npc_joulupukki",
+            TurnInNpcId = "npc_joulupukki",
+            OfferStoryText = "I was hauling winter provisions down from Korvatunturi Fell when starving wolves and highwaymen spooked my team along the northwest trail! My spare sleigh lies overturned in the snowdrifts with its brass harness-bells still strapped inside. Recover my sleigh-bells and clear the raiders, and I will gift you Valkko—a pure-white Lapland reindeer trained to carry heroes swiftly across the fells!",
+            InProgressReminderText = "Search Joulupukki's Overturned Sleigh off the northwest trail (-44, -92) and drive off 4 Wolves or Outlaw Highwaymen.",
+            TurnInCompletionText = "Aha, the silver chime of Korvatunturi rings true again! As promised, Valkko is yours, friend—press [Z] whenever you travel the Lapland fells to summon your reindeer steed, and hold [Shift] to spur him into a snow-gallop!",
+            Objectives = new List<QuestObjectiveDefinition>
+            {
+                new(QuestObjectiveKind.ReachLocation, "Recover Bells at Joulupukki's Overturned Sleigh", 1, "joulupukki_sleigh", new Vector2(-44f, -92f), 26f),
+                new(QuestObjectiveKind.KillEnemyTarget, "Drive Off Wolves or Highwaymen Near the Trail", 4, "FrontierScavenger", new Vector2(-44f, -92f), 45f)
+            },
+            RewardXp = 440,
+            RewardGold = 210,
+            RewardPotions = 2,
+            RewardMaterials = new Dictionary<string, int> { ["rune_dust"] = 3, ["iron_scraps"] = 3 },
+            RewardItemSummary = "🦌 Permanent Mount: Valkko the Lapland Reindeer ([Z] to Ride!) + Korvatunturi Sleigh-Bell Charm"
         },
         new()
         {

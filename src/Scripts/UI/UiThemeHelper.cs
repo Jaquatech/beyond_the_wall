@@ -381,22 +381,34 @@ public static class UiThemeHelper
 
     /// <summary>
     /// Builds rich BBCode text describing an <see cref="ItemData"/> instance for tooltips and inspection cards,
-    /// highlighting <see cref="ItemAffix.IsCrafted"/> affixes in cyan and displaying Mythic/Unique lore flavor text.
+    /// highlighting <see cref="ItemData.UpgradeRank"/> (<c>+1%..+20%</c> all stats), <see cref="ItemAffix.IsCrafted"/> tempered status,
+    /// and displaying Mythic/Unique lore flavor text.
     /// </summary>
     public static string BuildItemRichBbcode(ItemData item, int playerLevel, bool isEquipped, ItemData? compareAgainst = null)
     {
         var sb = new StringBuilder();
         string rarityHex = GetRarityHex(item.Rarity);
-        string statusTag = isEquipped ? "[color=#f0dcad][EQUIPPED][/color]" : "[color=#96948c][IN BAG][/color]";
+        string statusTag = isEquipped ? "[color=#f0dcad][lb]EQUIPPED[rb][/color]" : "[color=#96948c][lb]IN BAG[rb][/color]";
         string slotLabel = FormatItemSlotCategory(item.Slot, isEquippedSlotLabel: isEquipped);
+        string upgradeTitleSuffix = item.UpgradeRank > 0
+            ? $"  [color=#5ee27a][lb]+{item.UpgradeRank} / 20 • +{item.UpgradeRank}% Stats[rb][/color]"
+            : "";
 
-        sb.AppendLine($"[font_size=19][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]");
-        sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {slotLabel}[/color]  {statusTag}");
+        ItemAffix? temperedAffix = item.GetTemperedAffix();
+        string temperHeaderBadge = temperedAffix is not null
+            ? "  [color=#61dbf5][b][lb]⚒ TEMPERED 1/1[rb][/b][/color]"
+            : "  [color=#848a94][lb]Untempered 0/1[rb][/color]";
+
+        sb.AppendLine($"[font_size=19][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]{upgradeTitleSuffix}");
+        sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {slotLabel}[/color]  {statusTag}{temperHeaderBadge}");
+
+        int effectiveItemPower = item.ItemPower + (item.UpgradeRank * 2);
+        int compareItemPower = compareAgainst is not null ? compareAgainst.ItemPower + (compareAgainst.UpgradeRank * 2) : 0;
 
         string deltaPwrTag = "";
         if (!isEquipped && compareAgainst is not null)
         {
-            int pwrDiff = item.ItemPower - compareAgainst.ItemPower;
+            int pwrDiff = effectiveItemPower - compareItemPower;
             deltaPwrTag = pwrDiff > 0
                 ? $"  [color=#5ee27a][b](▲ +{pwrDiff} iPwr)[/b][/color]"
                 : pwrDiff < 0
@@ -405,28 +417,29 @@ public static class UiThemeHelper
         }
         else if (!isEquipped && compareAgainst is null)
         {
-            deltaPwrTag = $"  [color=#5ee27a][b](▲ +{item.ItemPower} iPwr — Empty Slot!)[/b][/color]";
+            deltaPwrTag = $"  [color=#5ee27a][b](▲ +{effectiveItemPower} iPwr — Empty Slot!)[/b][/color]";
         }
 
         string levelColor = playerLevel >= item.RequiredLevel ? "e2ddd2" : "df4646";
-        sb.AppendLine($"[color=#d8b455]Item Power {item.ItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]");
+        sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]");
         sb.AppendLine();
 
+        float effBase = item.EffectiveBaseStatValue;
         string baseStatLabel = item.Slot switch
         {
-            EquipmentSlot.MainHand => $"+{item.BaseStatValue:0.#} Weapon Attack Power",
+            EquipmentSlot.MainHand => $"+{effBase:0.#} Weapon Attack Power",
             EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Amulet =>
-                $"+{item.BaseStatValue:0.#}% Elemental Resist (Cold & Lightning)",
+                $"+{effBase:0.#}% Elemental Resist (Cold & Lightning)",
             EquipmentSlot.Relic =>
-                $"+{item.BaseStatValue:0} Maximum Life & +{MathF.Max(1f, MathF.Round(item.BaseStatValue * 0.25f)):0} Attack Power",
-            _ => $"+{item.BaseStatValue:0.#} Base Armor"
+                $"+{effBase:0.#} Maximum Life & +{MathF.Max(1f, effBase * 0.25f):0.#} Attack Power",
+            _ => $"+{effBase:0.#} Base Armor"
         };
 
         string suffixUnit = item.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Amulet ? "%" : "";
         string baseDeltaTag = "";
         if (!isEquipped && compareAgainst is not null)
         {
-            float baseDiff = item.BaseStatValue - compareAgainst.BaseStatValue;
+            float baseDiff = effBase - compareAgainst.EffectiveBaseStatValue;
             if (MathF.Abs(baseDiff) >= 0.1f)
             {
                 baseDeltaTag = baseDiff > 0f
@@ -436,26 +449,40 @@ public static class UiThemeHelper
         }
         sb.AppendLine($"[b][color=#f0dcad]{baseStatLabel}[/color][/b]{baseDeltaTag}");
 
+        bool hasNaturalAffixes = false;
         if (item.Affixes is { Count: > 0 })
         {
-            sb.AppendLine();
             foreach (ItemAffix affix in item.Affixes)
             {
-                string formatted = EscapeBbcode(LootGenerator.FormatStatLabel(affix.StatId, affix.Value));
                 if (affix.IsCrafted)
                 {
-                    sb.AppendLine($"[color=#61dbf5]◆ {formatted} [Crafted T{affix.Tier}][/color]");
+                    continue;
                 }
-                else
+
+                if (!hasNaturalAffixes)
                 {
-                    sb.AppendLine($"[color=#c5d4ec]• {formatted} [color=#848a94][T{affix.Tier}][/color][/color]");
+                    sb.AppendLine();
+                    hasNaturalAffixes = true;
                 }
+
+                float effVal = item.GetEffectiveAffixValue(affix);
+                string formatted = EscapeBbcode(LootGenerator.FormatStatLabel(affix.StatId, effVal));
+                sb.AppendLine($"[color=#c5d4ec]• {formatted} [color=#848a94][lb]T{affix.Tier}[rb][/color][/color]");
             }
         }
-        else
+
+        if (!hasNaturalAffixes)
         {
             sb.AppendLine();
-            sb.AppendLine("[color=#8b8981]No magical affixes.[/color]");
+            sb.AppendLine("[color=#8b8981]No natural rolled affixes.[/color]");
+        }
+
+        // Prominently display Tempered Mod (1/1) right below natural affixes so it is ALWAYS visible!
+        if (temperedAffix is not null)
+        {
+            float effTemperVal = item.GetEffectiveAffixValue(temperedAffix);
+            string formattedTemper = EscapeBbcode(LootGenerator.FormatStatLabel(temperedAffix.StatId, effTemperVal));
+            sb.AppendLine($"[color=#61dbf5][b]⚒ Tempered: {formattedTemper}[/b] [lb]Tier {temperedAffix.Tier} • 1/1[rb][/color]");
         }
 
         if (!string.IsNullOrWhiteSpace(item.MythicLoreText))

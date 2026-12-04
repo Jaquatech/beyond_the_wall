@@ -179,12 +179,28 @@ public partial class MinimapWidget : PanelContainer
                         (uvMax.Y - uvMin.Y) * texSize.Y);
                     Rect2 dstRect = new(dstLeft, dstTop, dstRight - dstLeft, dstBottom - dstTop);
                     DrawTextureRectRegion(mapTex, dstRect, srcRect);
+
+                    if (WorldMapService.GetOrCreateFogTexture() is { } fogTex)
+                    {
+                        Vector2 fogSize = fogTex.GetSize();
+                        Rect2 fogSrc = new(
+                            uvMin.X * fogSize.X,
+                            uvMin.Y * fogSize.Y,
+                            (uvMax.X - uvMin.X) * fogSize.X,
+                            (uvMax.Y - uvMin.Y) * fogSize.Y);
+                        DrawTextureRectRegion(fogTex, dstRect, fogSrc);
+                    }
                 }
             }
 
-            // 2. POIs & Quest NPC (! / ?) Markers within radar view
+            // 2. POIs & Quest NPC (! / ?) Markers within radar view (discovered only)
             foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
             {
+                if (!WorldMapService.IsWorldXZExplored(poi.WorldXZ) && poi.Kind != MapPoiKind.TownHub)
+                {
+                    continue;
+                }
+
                 Vector2 p = centerPx + (poi.WorldXZ - playerXZ) * pxPerMeter;
                 if (rect.Grow(-4f).HasPoint(p))
                 {
@@ -235,13 +251,20 @@ public partial class MinimapWidget : PanelContainer
                     }
                 }
 
-                // 4. Live Enemy Radar Dots (threat-colored)
+                // 4. Live Enemy Radar Dots (strictly within 50m detection radius!)
                 int playerLvl = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
+                float radarSq = WorldMapService.EnemyRadarRadiusMeters * WorldMapService.EnemyRadarRadiusMeters;
                 foreach (Node n in tree.GetNodesInGroup("damageable_enemies"))
                 {
                     if (n is EnemyAgent3D enemy && IsInstanceValid(enemy) && enemy.IsAlive && enemy.Archetype != EnemyArchetype.TrainingDummy)
                     {
-                        Vector2 p = centerPx + (new Vector2(enemy.GlobalPosition.X, enemy.GlobalPosition.Z) - playerXZ) * pxPerMeter;
+                        Vector2 enemyXZ = new(enemy.GlobalPosition.X, enemy.GlobalPosition.Z);
+                        if (enemyXZ.DistanceSquaredTo(playerXZ) > radarSq)
+                        {
+                            continue;
+                        }
+
+                        Vector2 p = centerPx + (enemyXZ - playerXZ) * pxPerMeter;
                         if (!rect.Grow(-3f).HasPoint(p))
                         {
                             continue;
