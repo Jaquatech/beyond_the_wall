@@ -459,7 +459,7 @@ public static class SkillTreeCatalog
             "war_sisu_endurance" => new[]
             {
                 $"+{r * 65} Maximum Life  •  +{r * 45} Armor",
-                $"+{r * 5}% Cold Resistance"
+                $"+{r * 5}% Cold Resistance  •  +{r * 1.5f:0.1}/s Health Regen"
             },
             "war_rime_breaker_crit" => new[]
             {
@@ -489,7 +489,7 @@ public static class SkillTreeCatalog
             "sorc_vakivoima_flow" => new[]
             {
                 $"+{r * 12} Intelligence  •  +{r * 15} Max Mana",
-                $"+{r * 2.5f:0.#} Mana Regeneration / sec"
+                $"+{r * 1.6f:0.1} Mana Regeneration / sec"
             },
             "sorc_frost_mist_teleport" => new[]
             {
@@ -516,7 +516,7 @@ public static class SkillTreeCatalog
             },
             "sorc_pohjola_ward" => new[]
             {
-                $"+{r * 55} Maximum Life",
+                $"+{r * 55} Maximum Life  •  +{r * 1.0f:0.1}/s Health Regen",
                 $"+{r * 6}% Cold Resist & +{r * 6}% Lightning Resist"
             },
             "sorc_ukkos_resonance" => new[]

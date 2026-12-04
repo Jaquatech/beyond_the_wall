@@ -17,6 +17,11 @@ public sealed class ComputedCharacterStats
     public float MaxResource { get; init; } = 100f;
 
     /// <summary>
+    /// Passive health regeneration per second.
+    /// </summary>
+    public float HealthRegenPerSec { get; init; }
+
+    /// <summary>
     /// Passive resource regeneration per second.
     /// </summary>
     public float ResourceRegenPerSec { get; init; }

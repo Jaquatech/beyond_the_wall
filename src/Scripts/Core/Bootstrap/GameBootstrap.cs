@@ -384,6 +384,20 @@ namespace BeyondTheWall.Core.Bootstrap
                     }
                 }
 
+                // 14. Verify Health/Mana Regen & all 16 StatBreakdownReports populate cleanly
+                if (session.Stats.HealthRegenPerSec <= 0f || session.Stats.ResourceRegenPerSec <= 0f)
+                {
+                    throw new InvalidOperationException("Sorcerer HealthRegenPerSec or ResourceRegenPerSec failed to compute.");
+                }
+                foreach (StatInspectKind kind in Enum.GetValues<StatInspectKind>())
+                {
+                    StatBreakdownReport rep = StatCalculator.BuildStatBreakdown(sorcerer, session.Stats, kind);
+                    if (string.IsNullOrWhiteSpace(rep.Title) || rep.SourceLines.Count == 0)
+                    {
+                        throw new InvalidOperationException($"StatBreakdownReport for {kind} returned empty sources.");
+                    }
+                }
+
                 GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
                 GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
                 GetTree().Quit(0);

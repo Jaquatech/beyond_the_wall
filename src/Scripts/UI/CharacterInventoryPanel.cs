@@ -59,6 +59,8 @@ public partial class CharacterInventoryPanel : Control
     private readonly Dictionary<BagSortMode, Button> _sortButtons = new();
 
     private GridContainer _statsGrid = null!;
+    private PanelContainer _statHoverCard = null!;
+    private RichTextLabel _statHoverText = null!;
     private Label _inventoryCountLabel = null!;
     private GridContainer _inventoryGrid = null!;
     private Label _emptyBagLabel = null!;
@@ -86,6 +88,13 @@ public partial class CharacterInventoryPanel : Control
         MouseFilter = MouseFilterEnum.Stop;
 
         BuildLayout();
+        VisibilityChanged += () =>
+        {
+            if (!Visible && _statHoverCard is not null)
+            {
+                _statHoverCard.Visible = false;
+            }
+        };
         SubscribeEvents();
         Refresh();
     }
@@ -216,6 +225,31 @@ public partial class CharacterInventoryPanel : Control
 
         split.AddChild(BuildLeftCharacterColumn());
         split.AddChild(BuildRightInventoryColumn());
+
+        // Floating Diablo IV-style Stat Breakdown Hover Popover
+        _statHoverCard = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            CustomMinimumSize = new Vector2(430f, 0f),
+            ZIndex = 60
+        };
+        _statHoverCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(new Color(0.04f, 0.045f, 0.06f, 0.98f), UiThemeHelper.GoldAccent, 2, 6, 16, 14));
+        AddChild(_statHoverCard);
+
+        _statHoverText = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            CustomMinimumSize = new Vector2(398f, 0f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _statHoverText.AddThemeFontSizeOverride("normal_font_size", 13);
+        _statHoverText.AddThemeFontSizeOverride("bold_font_size", 15);
+        _statHoverCard.AddChild(_statHoverText);
     }
 
     private Control BuildLeftCharacterColumn()
@@ -291,12 +325,17 @@ public partial class CharacterInventoryPanel : Control
         }
 
         vbox.AddChild(UiThemeHelper.CreateDivider());
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("CHARACTER STATS", 16));
+        var statsHdrRow = new HBoxContainer();
+        vbox.AddChild(statsHdrRow);
+        Label statsHdr = UiThemeHelper.CreateSectionHeader("CHARACTER STATS", 16);
+        statsHdr.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        statsHdrRow.AddChild(statsHdr);
+        statsHdrRow.AddChild(UiThemeHelper.CreateStyledLabel("Hover any stat for details", UiThemeHelper.MutedText, 11));
 
         var statsPanel = new PanelContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.70f
+            SizeFlagsStretchRatio = 0.82f
         };
         statsPanel.AddThemeStyleboxOverride(
             "panel",
@@ -702,40 +741,164 @@ public partial class CharacterInventoryPanel : Control
 
     private void RefreshStatsReadout(CharacterSaveData character, ComputedCharacterStats stats)
     {
+        if (_statHoverCard is not null)
+        {
+            _statHoverCard.Visible = false;
+        }
+
         foreach (Node child in _statsGrid.GetChildren())
         {
             child.QueueFree();
         }
 
-        string resourceName = character.ClassType == CharacterClassType.Warrior ? "Max Fury" : "Max Mana";
-        AddStatRow("Attack Power", $"{stats.AttackPower:0.#}", UiThemeHelper.PaleGoldText);
-        AddStatRow("Armor", $"{stats.Armor:0.#}", UiThemeHelper.ParchmentText);
-        AddStatRow("Max Health", $"{stats.MaxHealth:0}", UiThemeHelper.CrimsonHealthBright);
-        AddStatRow(resourceName, $"{stats.MaxResource:0}", character.ClassType == CharacterClassType.Warrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan);
-        AddStatRow("Strength (Voima)", $"{stats.Strength:0}", UiThemeHelper.ParchmentText);
-        AddStatRow("Intelligence (Viisaus)", $"{stats.Intelligence:0}", UiThemeHelper.ParchmentText);
-        AddStatRow("Willpower (Sisu)", $"{stats.Willpower:0}", UiThemeHelper.ParchmentText);
-        AddStatRow("Dexterity (Ketteryys)", $"{stats.Dexterity:0}", UiThemeHelper.ParchmentText);
-        AddStatRow("Crit Chance", $"{stats.CritChance * 100f:0.0}%", UiThemeHelper.GoldAccent);
-        AddStatRow("Crit Damage", $"{stats.CritDamageMultiplier * 100f:0}%", UiThemeHelper.GoldAccent);
-        AddStatRow("Cold Resist (Pakkanen)", $"{stats.ColdResistance * 100f:0.0}%", UiThemeHelper.CraftedCyan);
-        AddStatRow("Lightning Resist", $"{stats.LightningResistance * 100f:0.0}%", UiThemeHelper.SorcererManaCyan);
-        AddStatRow("Cooldown Reduction", $"{stats.CooldownReduction * 100f:0.0}%", UiThemeHelper.ParchmentText);
-        AddStatRow("Move Speed", $"{stats.MoveSpeedMultiplier * 100f:0}%", UiThemeHelper.ParchmentText);
+        bool isWarrior = character.ClassType == CharacterClassType.Warrior;
+        string resourceName = isWarrior ? "Max Fury" : "Max Mana";
+        string regenName = isWarrior ? "Fury Regen / s" : "Mana Regen / s";
+        Color resColor = isWarrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan;
+
+        AddStatRow(character, stats, StatInspectKind.AttackPower, "Attack Power", $"{stats.AttackPower:0.#}", UiThemeHelper.PaleGoldText);
+        AddStatRow(character, stats, StatInspectKind.Armor, "Armor", $"{stats.Armor:0.#}", UiThemeHelper.ParchmentText);
+        AddStatRow(character, stats, StatInspectKind.MaxHealth, "Max Health", $"{stats.MaxHealth:0}", UiThemeHelper.CrimsonHealthBright);
+        AddStatRow(character, stats, StatInspectKind.MaxResource, resourceName, $"{stats.MaxResource:0}", resColor);
+        AddStatRow(character, stats, StatInspectKind.HealthRegen, "Health Regen / s", $"+{stats.HealthRegenPerSec:0.1}/s", UiThemeHelper.SuccessGreen);
+        AddStatRow(character, stats, StatInspectKind.ResourceRegen, regenName, isWarrior ? "Active" : $"+{stats.ResourceRegenPerSec:0.1}/s", resColor);
+        AddStatRow(character, stats, StatInspectKind.Strength, "Strength (Voima)", $"{stats.Strength:0}", UiThemeHelper.ParchmentText);
+        AddStatRow(character, stats, StatInspectKind.Intelligence, "Intelligence (Viisaus)", $"{stats.Intelligence:0}", UiThemeHelper.ParchmentText);
+        AddStatRow(character, stats, StatInspectKind.Willpower, "Willpower (Sisu)", $"{stats.Willpower:0}", UiThemeHelper.ParchmentText);
+        AddStatRow(character, stats, StatInspectKind.Dexterity, "Dexterity (Ketteryys)", $"{stats.Dexterity:0}", UiThemeHelper.ParchmentText);
+        AddStatRow(character, stats, StatInspectKind.CritChance, "Crit Chance", $"{stats.CritChance * 100f:0.1}%", UiThemeHelper.GoldAccent);
+        AddStatRow(character, stats, StatInspectKind.CritDamage, "Crit Damage", $"{stats.CritDamageMultiplier * 100f:0}%", UiThemeHelper.GoldAccent);
+        AddStatRow(character, stats, StatInspectKind.ColdResist, "Cold Resist (Pakkanen)", $"{stats.ColdResistance * 100f:0.1}%", UiThemeHelper.CraftedCyan);
+        AddStatRow(character, stats, StatInspectKind.LightningResist, "Lightning Resist", $"{stats.LightningResistance * 100f:0.1}%", UiThemeHelper.SorcererManaCyan);
+        AddStatRow(character, stats, StatInspectKind.CooldownReduction, "Cooldown Reduction", $"{stats.CooldownReduction * 100f:0.1}%", UiThemeHelper.ParchmentText);
+        AddStatRow(character, stats, StatInspectKind.MoveSpeed, "Move Speed", $"{stats.MoveSpeedMultiplier * 100f:0}%", UiThemeHelper.ParchmentText);
     }
 
-    private void AddStatRow(string labelText, string valueText, Color valueColor)
+    private void AddStatRow(
+        CharacterSaveData character,
+        ComputedCharacterStats stats,
+        StatInspectKind kind,
+        string labelText,
+        string valueText,
+        Color valueColor)
     {
-        var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _statsGrid.AddChild(row);
+        StyleBoxFlat idleStyle = UiThemeHelper.CreatePanelStyle(
+            new Color(0f, 0f, 0f, 0f),
+            new Color(0f, 0f, 0f, 0f),
+            1, 3, 6, 3);
+        StyleBoxFlat hoverStyle = UiThemeHelper.CreatePanelStyle(
+            new Color(0.14f, 0.12f, 0.08f, 0.85f),
+            UiThemeHelper.GoldAccent,
+            1, 3, 6, 3);
 
-        Label nameLbl = UiThemeHelper.CreateStyledLabel(labelText, UiThemeHelper.MutedText, 13);
+        var cell = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Pass
+        };
+        cell.AddThemeStyleboxOverride("panel", idleStyle);
+        _statsGrid.AddChild(cell);
+
+        var row = new HBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        cell.AddChild(row);
+
+        Label nameLbl = UiThemeHelper.CreateStyledLabel(labelText, UiThemeHelper.MutedText, 12);
         nameLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        nameLbl.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(nameLbl);
 
-        Label valLbl = UiThemeHelper.CreateStyledLabel(valueText, valueColor, 14);
+        Label valLbl = UiThemeHelper.CreateStyledLabel(valueText, valueColor, 13);
         valLbl.HorizontalAlignment = HorizontalAlignment.Right;
+        valLbl.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(valLbl);
+
+        cell.MouseEntered += () =>
+        {
+            cell.AddThemeStyleboxOverride("panel", hoverStyle);
+            nameLbl.AddThemeColorOverride("font_color", UiThemeHelper.PaleGoldText);
+            ShowStatHoverBreakdown(character, stats, kind, cell);
+        };
+
+        cell.MouseExited += () =>
+        {
+            cell.AddThemeStyleboxOverride("panel", idleStyle);
+            nameLbl.AddThemeColorOverride("font_color", UiThemeHelper.MutedText);
+            if (_statHoverCard is not null)
+            {
+                _statHoverCard.Visible = false;
+            }
+        };
+    }
+
+    private void ShowStatHoverBreakdown(
+        CharacterSaveData character,
+        ComputedCharacterStats stats,
+        StatInspectKind kind,
+        Control anchorControl)
+    {
+        if (_statHoverCard is null || _statHoverText is null)
+        {
+            return;
+        }
+
+        StatBreakdownReport report = StatCalculator.BuildStatBreakdown(character, stats, kind);
+        var sb = new System.Text.StringBuilder();
+
+        sb.AppendLine($"[b][color=#f0dcad]{UiThemeHelper.EscapeBbcode(report.Title.ToUpperInvariant())}[/color][/b]   [b][color=#ffd257]{UiThemeHelper.EscapeBbcode(report.TotalValueText)}[/color][/b]");
+        sb.AppendLine($"[color=#9e9b92]{UiThemeHelper.EscapeBbcode(report.SummaryDescription)}[/color]");
+
+        if (report.GrantedEffectLines.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("[b][color=#5ee27a]WHAT THIS ADDS TO YOUR CHARACTER:[/color][/b]");
+            foreach (string eff in report.GrantedEffectLines)
+            {
+                sb.AppendLine($"[color=#c9f7d5]• {UiThemeHelper.EscapeBbcode(eff)}[/color]");
+            }
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("[b][color=#d8b455]SOURCES CONTRIBUTING TO VALUE:[/color][/b]");
+        if (report.SourceLines.Count == 0)
+        {
+            sb.AppendLine("[color=#8e8c84]• No active bonuses equipped yet.[/color]");
+        }
+        else
+        {
+            foreach (StatSourceLine src in report.SourceLines)
+            {
+                string hex = src.Rarity.HasValue
+                    ? UiThemeHelper.GetRarityHex(src.Rarity.Value)
+                    : src.IsSkillNode
+                        ? "f0dcad"
+                        : "cfcabb";
+                sb.AppendLine($"[color=#{hex}]• {UiThemeHelper.EscapeBbcode(src.Label)}:[/color]  [b][color=#ffffff]{UiThemeHelper.EscapeBbcode(src.ValueText)}[/color][/b]");
+            }
+        }
+
+        _statHoverText.Text = sb.ToString();
+        _statHoverCard.ResetSize();
+        _statHoverCard.Visible = true;
+
+        // Position neatly to the right of the left character column so it never covers the hovered stat row!
+        Rect2 anchorRect = anchorControl.GetGlobalRect();
+        Vector2 vpSize = GetViewportRect().Size;
+        Vector2 cardSize = _statHoverCard.GetCombinedMinimumSize();
+        cardSize.X = MathF.Max(430f, cardSize.X);
+        cardSize.Y = MathF.Max(180f, cardSize.Y);
+
+        float targetX = anchorRect.End.X + 18f;
+        if (targetX + cardSize.X > vpSize.X - 24f)
+        {
+            targetX = MathF.Max(24f, anchorRect.Position.X - cardSize.X - 18f);
+        }
+
+        float targetY = Mathf.Clamp(anchorRect.Position.Y - 24f, 24f, MathF.Max(24f, vpSize.Y - cardSize.Y - 24f));
+        _statHoverCard.GlobalPosition = new Vector2(targetX, targetY);
     }
 
     private void RefreshInventoryBag(CharacterSaveData character)
