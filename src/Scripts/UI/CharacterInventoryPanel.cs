@@ -66,6 +66,7 @@ public partial class CharacterInventoryPanel : Control
     private PanelContainer _inspectionPanel = null!;
     private RichTextLabel _inspectionText = null!;
     private PanelContainer _comparePanel = null!;
+    private Button _switchRingCompareButton = null!;
     private RichTextLabel _compareText = null!;
     private Label _actionHintLabel = null!;
     private Button _equipUnequipButton = null!;
@@ -74,6 +75,7 @@ public partial class CharacterInventoryPanel : Control
 
     private BagCategoryFilter _activeFilter = BagCategoryFilter.All;
     private BagSortMode _activeSort = BagSortMode.ItemPowerDesc;
+    private EquipmentSlot _ringCompareSlot = EquipmentSlot.Ring1;
     private Guid? _selectedItemId;
     private EquipmentSlot? _selectedEquippedSlot;
 
@@ -92,6 +94,23 @@ public partial class CharacterInventoryPanel : Control
     public override void _ExitTree()
     {
         UnsubscribeEvents();
+    }
+
+    /// <inheritdoc />
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!Visible)
+        {
+            return;
+        }
+
+        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab } &&
+            _switchRingCompareButton is not null &&
+            _switchRingCompareButton.Visible)
+        {
+            ToggleRingCompareSlot();
+            GetViewport()?.SetInputAsHandled();
+        }
     }
 
     /// <summary>
@@ -486,13 +505,31 @@ public partial class CharacterInventoryPanel : Control
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
         compareSplit.AddChild(_comparePanel);
 
+        var compareVBox = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        compareVBox.AddThemeConstantOverride("separation", 6);
+        _comparePanel.AddChild(compareVBox);
+
+        _switchRingCompareButton = new Button
+        {
+            Text = "⇄ Compare Other Slot (Ring 2) [Tab]",
+            Visible = false,
+            CustomMinimumSize = new Vector2(0f, 30f)
+        };
+        UiThemeHelper.ApplyButtonTheme(_switchRingCompareButton, isPrimary: false, fontSize: 12);
+        _switchRingCompareButton.Pressed += ToggleRingCompareSlot;
+        compareVBox.AddChild(_switchRingCompareButton);
+
         var compareScroll = new ScrollContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        _comparePanel.AddChild(compareScroll);
+        compareVBox.AddChild(compareScroll);
 
         _compareText = CreateBbcodeBox();
         compareScroll.AddChild(_compareText);
@@ -841,17 +878,20 @@ public partial class CharacterInventoryPanel : Control
         };
     }
 
-    private static ItemData? GetComparisonEquippedItem(CharacterSaveData character, ItemData bagItem)
+    private void ToggleRingCompareSlot()
+    {
+        _ringCompareSlot = _ringCompareSlot == EquipmentSlot.Ring1
+            ? EquipmentSlot.Ring2
+            : EquipmentSlot.Ring1;
+        Refresh();
+    }
+
+    private ItemData? GetComparisonEquippedItem(CharacterSaveData character, ItemData bagItem)
     {
         if (bagItem.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2)
         {
-            character.EquippedItems.TryGetValue(EquipmentSlot.Ring1, out ItemData? r1);
-            character.EquippedItems.TryGetValue(EquipmentSlot.Ring2, out ItemData? r2);
-            if (r1 is null || r2 is null)
-            {
-                return null;
-            }
-            return r2.ItemPower < r1.ItemPower ? r2 : r1;
+            character.EquippedItems.TryGetValue(_ringCompareSlot, out ItemData? comparedRing);
+            return comparedRing;
         }
 
         character.EquippedItems.TryGetValue(bagItem.Slot, out ItemData? equipped);
@@ -869,6 +909,7 @@ public partial class CharacterInventoryPanel : Control
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 12, 10));
             _inspectionText.Text = "[color=#96948c]Select an equipped slot or an item from your bag to inspect stats and compare against your equipped gear.[/color]";
             _comparePanel.Visible = false;
+            _switchRingCompareButton.Visible = false;
             _equipUnequipButton.Text = "Equip";
             _equipUnequipButton.Disabled = true;
             _equipRing2Button.Visible = false;
@@ -889,7 +930,9 @@ public partial class CharacterInventoryPanel : Control
         if (isEquipped)
         {
             _comparePanel.Visible = false;
+            _switchRingCompareButton.Visible = false;
             _equipUnequipButton.Text = "Unequip";
+            UiThemeHelper.ApplyButtonTheme(_equipUnequipButton, isPrimary: true, fontSize: 15);
             _equipUnequipButton.Disabled = false;
             _equipRing2Button.Visible = false;
             _actionHintLabel.Visible = false;
@@ -899,18 +942,43 @@ public partial class CharacterInventoryPanel : Control
         // Side-by-side comparison card for Bag items!
         _comparePanel.Visible = true;
         bool isRing = item.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2;
+        _switchRingCompareButton.Visible = isRing;
 
         if (isRing)
         {
-            character.EquippedItems.TryGetValue(EquipmentSlot.Ring1, out ItemData? r1);
-            character.EquippedItems.TryGetValue(EquipmentSlot.Ring2, out ItemData? r2);
+            EquipmentSlot activeSlot = _ringCompareSlot;
+            EquipmentSlot otherSlot = activeSlot == EquipmentSlot.Ring1 ? EquipmentSlot.Ring2 : EquipmentSlot.Ring1;
+            string activeLabel = activeSlot == EquipmentSlot.Ring1 ? "RING 1 (LEFT FINGER)" : "RING 2 (RIGHT FINGER)";
+            string otherShort = otherSlot == EquipmentSlot.Ring1 ? "Ring 1" : "Ring 2";
+
+            _switchRingCompareButton.Text = $"⇄ Compare Other Slot ({otherShort})  [Tab]";
+
+            character.EquippedItems.TryGetValue(activeSlot, out ItemData? activeRing);
+            character.EquippedItems.TryGetValue(otherSlot, out ItemData? otherRing);
+
+            Color compareBorder = activeRing is not null
+                ? UiThemeHelper.GetRarityBorderColor(activeRing.Rarity)
+                : UiThemeHelper.IronBorder;
+            _comparePanel.AddThemeStyleboxOverride(
+                "panel",
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, compareBorder, 1, 4, 12, 10));
 
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("[b][color=#d8b455]CURRENTLY EQUIPPED RINGS (FITS EITHER FINGER)[/color][/b]");
+            sb.AppendLine($"[b][color=#d8b455]COMPARING AGAINST {activeLabel}[/color][/b]");
+            if (activeRing is not null)
+            {
+                sb.AppendLine(UiThemeHelper.BuildItemRichBbcode(activeRing, character.Level, isEquipped: true));
+            }
+            else
+            {
+                sb.AppendLine();
+                sb.AppendLine("[color=#5ee27a][b]This finger slot is currently Empty![/b][/color]");
+                sb.AppendLine("[color=#96948c]Equipping here adds 100% of this ring's stats.[/color]");
+            }
+
             sb.AppendLine();
-            AppendCompactRingSummary(sb, "Ring 1 (Left Finger)", r1, character.Level);
-            sb.AppendLine();
-            AppendCompactRingSummary(sb, "Ring 2 (Right Finger)", r2, character.Level);
+            sb.AppendLine("[color=#6e6d68]────────────────────────────────────[/color]");
+            AppendCompactRingSummary(sb, $"Other Finger ({otherShort})", otherRing, character.Level);
             _compareText.Text = sb.ToString();
         }
         else if (compareTarget is not null)
@@ -937,14 +1005,17 @@ public partial class CharacterInventoryPanel : Control
         if (isRing)
         {
             _equipUnequipButton.Text = "Equip to Ring 1";
+            UiThemeHelper.ApplyButtonTheme(_equipUnequipButton, isPrimary: _ringCompareSlot == EquipmentSlot.Ring1, fontSize: 15);
             _equipUnequipButton.Disabled = !meetsLevel;
             _equipRing2Button.Visible = true;
             _equipRing2Button.Text = "Equip to Ring 2";
+            UiThemeHelper.ApplyButtonTheme(_equipRing2Button, isPrimary: _ringCompareSlot == EquipmentSlot.Ring2, fontSize: 15);
             _equipRing2Button.Disabled = !meetsLevel;
         }
         else
         {
             _equipUnequipButton.Text = "Equip";
+            UiThemeHelper.ApplyButtonTheme(_equipUnequipButton, isPrimary: true, fontSize: 15);
             _equipUnequipButton.Disabled = !meetsLevel;
             _equipRing2Button.Visible = false;
         }

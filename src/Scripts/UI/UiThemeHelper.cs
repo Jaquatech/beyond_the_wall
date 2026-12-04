@@ -468,6 +468,9 @@ public static class UiThemeHelper
     /// </summary>
     public static string EscapeBbcode(string text)
     {
-        return text.Replace("[", "[lb]").Replace("]", "[rb]");
+        return text
+            .Replace("[", "\u0001")
+            .Replace("]", "[rb]")
+            .Replace("\u0001", "[lb]");
     }
 }
