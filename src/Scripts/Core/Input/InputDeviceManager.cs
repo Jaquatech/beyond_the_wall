@@ -97,10 +97,15 @@ namespace BeyondTheWall.Core.Input
                     "[4]",
                     "(Y)"),
                 ["use_potion"] = new ActionBindingSpec(
-                    () => CreateKeyEvent(Key.Q),
+                    () => CreateKeyEvent(Key.R),
                     () => CreateJoyButtonEvent(JoyButton.DpadUp),
-                    "[Q]",
+                    "[R]",
                     "(D-Up)"),
+                ["toggle_quest_tracker"] = new ActionBindingSpec(
+                    () => CreateKeyEvent(Key.Q),
+                    () => CreateJoyButtonEvent(JoyButton.DpadLeft),
+                    "[Q]",
+                    "(D-Left)"),
                 ["toggle_character"] = new ActionBindingSpec(
                     () => CreateKeyEvent(Key.C),
                     () => CreateJoyButtonEvent(JoyButton.Back),

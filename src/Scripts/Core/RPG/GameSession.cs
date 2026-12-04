@@ -533,7 +533,7 @@ public partial class GameSession : Node
         }
         else
         {
-            tips.Add("temper +Max Life or +Armor at Rovakylä Forge [F] and use [Q] Potions early");
+            tips.Add("temper +Max Life or +Armor at Rovakylä Forge [F] and use [R] Potions early");
         }
 
         string advice = string.Join("; ", tips) + ".";

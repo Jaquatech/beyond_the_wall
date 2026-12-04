@@ -465,9 +465,9 @@ public partial class TitleAndIntroOverlay : Control
 
         var controlsText = UiThemeHelper.CreateStyledLabel(
             "Controls (Keyboard/Mouse ↔ Gamepad Auto-Switch):\n" +
-            "Move: [WASD] / (LS)   •   Dodge: [Shift] / (B)   •   Potion: [Q] / (D-Up)\n" +
-            "Skills: [LMB] [RMB] [1-4] / (X) (RT) (LB/RB/LT/Y)\n" +
-            "Menus: [C] Character   [K] Skills   [F] Forge   [Esc] Release/Close",
+            "Move: [WASD] / (LS)   •   Dodge: [Shift] / (B)   •   Potion: [R] / (D-Up)\n" +
+            "Skills: [LMB] [RMB] [1-4] / (X) (RT) (LB/RB/LT/Y)   •   Hide/Show Quests: [Q]\n" +
+            "Menus: [Esc] Full Menu   •   [C] Character   [K] Skills   [J] Quests   [M] Map   [F] Forge",
             UiThemeHelper.MutedText,
             12,
             wrap: true);

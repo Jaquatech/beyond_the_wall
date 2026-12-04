@@ -135,6 +135,13 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
+        if (@event.IsActionPressed("toggle_quest_tracker") && !HasAnyModalPanelOpen())
+        {
+            _hudOverlay.ToggleQuestTrackerVisibility();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         if (@event.IsActionPressed("toggle_character"))
         {
             ToggleCharacterPanel();
@@ -433,6 +440,11 @@ public partial class GameUiRoot : CanvasLayer
 
         _systemPausePanel.ResumeRequested += CloseAllModals;
         _systemPausePanel.ReturnToCharacterSelectRequested += OnReturnToCharacterSelect;
+        _systemPausePanel.OpenCharacterRequested += ToggleCharacterPanel;
+        _systemPausePanel.OpenSkillsRequested += ToggleSkillTreePanel;
+        _systemPausePanel.OpenForgeRequested += ToggleForgePanel;
+        _systemPausePanel.OpenQuestsRequested += ToggleQuestJournalPanel;
+        _systemPausePanel.OpenMapRequested += ToggleWorldMapPanel;
 
         _deathRecapOverlay.RespawnInTownRequested += () => GameSession.Instance?.RespawnPlayerInTown();
         _deathRecapOverlay.ReturnToTitleRequested += OnReturnToCharacterSelect;

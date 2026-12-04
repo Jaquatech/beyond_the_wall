@@ -57,14 +57,13 @@ public partial class HudOverlay : Control
     private ProgressBar _bossHealthBar = null!;
     private Label _bossPercentLabel = null!;
 
-    // Zone & Objective banner
+    // Top-left FPS & Zone telemetry bar
+    private Label _fpsLabel = null!;
     private Label _zoneLocationLabel = null!;
     private Label _objectiveLabel = null!;
-    private Button _charShortcutButton = null!;
-    private Button _skillsShortcutButton = null!;
-    private Button _forgeShortcutButton = null!;
-    private Button _pauseShortcutButton = null!;
+    private Button _skillsAlertButton = null!;
     private Button _menuShortcutButton = null!;
+    private float _fpsRefreshAccum = 0.30f;
 
     // Pause banner
     private PanelContainer _pauseBannerPanel = null!;
@@ -88,7 +87,9 @@ public partial class HudOverlay : Control
 
     // Contextual Forge/NPC prompts, Quest Tracker & Toasts
     private PanelContainer _questTrackerPanel = null!;
+    private Button _questCollapsedButton = null!;
     private RichTextLabel _questTrackerText = null!;
+    private bool _questDetailsVisible = true;
     private PanelContainer _forgePromptPanel = null!;
     private Button _forgePromptButton = null!;
     private PanelContainer _npcPromptPanel = null!;
@@ -127,6 +128,7 @@ public partial class HudOverlay : Control
         }
 
         float dt = (float)delta;
+        UpdateFpsCounter(dt);
         UpdatePauseBanner();
         UpdateZoneAndCompass();
         UpdateBossBar();
@@ -186,7 +188,7 @@ public partial class HudOverlay : Control
         }
 
         _goldLabel.Text = $"{character.Gold:N0} Gold";
-        string potionGlyph = InputDeviceManager.Instance?.GetPromptGlyph("use_potion") ?? "[Q]";
+        string potionGlyph = InputDeviceManager.Instance?.GetPromptGlyph("use_potion") ?? "[R]";
         _potionButton.Text = $"{potionGlyph} Potion x{character.PotionCount}";
         _potionButton.Disabled = character.PotionCount <= 0;
 
@@ -231,6 +233,27 @@ public partial class HudOverlay : Control
         BuildToastFeed();
     }
 
+    /// <summary>
+    /// Toggles the right-side Quest Details panel on <c>[Q]</c> (collapsing into a tiny pill when hidden).
+    /// </summary>
+    public void ToggleQuestTrackerVisibility()
+    {
+        _questDetailsVisible = !_questDetailsVisible;
+        SyncQuestTrackerVisibility();
+    }
+
+    private void SyncQuestTrackerVisibility()
+    {
+        if (_questTrackerPanel is not null)
+        {
+            _questTrackerPanel.Visible = _questDetailsVisible;
+        }
+        if (_questCollapsedButton is not null)
+        {
+            _questCollapsedButton.Visible = !_questDetailsVisible;
+        }
+    }
+
     private void BuildQuestTrackerCard()
     {
         _questTrackerPanel = new PanelContainer
@@ -238,27 +261,28 @@ public partial class HudOverlay : Control
             MouseFilter = MouseFilterEnum.Stop
         };
         _questTrackerPanel.SetAnchorsPreset(LayoutPreset.TopRight);
-        _questTrackerPanel.OffsetLeft = -420f;
+        _questTrackerPanel.OffsetLeft = -450f;
         _questTrackerPanel.OffsetRight = -18f;
-        _questTrackerPanel.OffsetTop = 166f;
+        _questTrackerPanel.OffsetTop = 18f;
         _questTrackerPanel.OffsetBottom = 310f;
         _questTrackerPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(new Color(0.05f, 0.055f, 0.07f, 0.86f), UiThemeHelper.IronBorder, 1, 4, 12, 10));
+            UiThemeHelper.CreatePanelStyle(new Color(0.05f, 0.055f, 0.07f, 0.90f), UiThemeHelper.BronzeBorder, 1, 5, 14, 12));
         AddChild(_questTrackerPanel);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 6);
+        vbox.AddThemeConstantOverride("separation", 8);
         _questTrackerPanel.AddChild(vbox);
 
         var topRow = new HBoxContainer();
+        topRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(topRow);
 
-        Label hdr = UiThemeHelper.CreateStyledLabel("ACTIVE QUEST", UiThemeHelper.GoldAccent, 11);
+        Label hdr = UiThemeHelper.CreateStyledLabel("📜 QUEST DETAILS", UiThemeHelper.GoldAccent, 13);
         hdr.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         topRow.AddChild(hdr);
 
-        var pinBtn = new Button { Text = "📍 Guide", CustomMinimumSize = new Vector2(68f, 22f) };
+        var pinBtn = new Button { Text = "📍 Guide", CustomMinimumSize = new Vector2(68f, 24f) };
         UiThemeHelper.ApplyButtonTheme(pinBtn, fontSize: 11);
         pinBtn.Pressed += () =>
         {
@@ -271,10 +295,24 @@ public partial class HudOverlay : Control
         };
         topRow.AddChild(pinBtn);
 
-        var journalBtn = new Button { Text = "[J] Log", CustomMinimumSize = new Vector2(58f, 22f) };
+        var journalBtn = new Button { Text = "[J] Journal", CustomMinimumSize = new Vector2(76f, 24f) };
         UiThemeHelper.ApplyButtonTheme(journalBtn, fontSize: 11);
         journalBtn.Pressed += () => QuestsButtonPressed?.Invoke();
         topRow.AddChild(journalBtn);
+
+        var hideBtn = new Button { Text = "[Q] Hide", CustomMinimumSize = new Vector2(68f, 24f) };
+        UiThemeHelper.ApplyButtonTheme(hideBtn, fontSize: 11);
+        hideBtn.Pressed += ToggleQuestTrackerVisibility;
+        topRow.AddChild(hideBtn);
+
+        _objectiveLabel = UiThemeHelper.CreateStyledLabel(
+            "Act I: Lapland Frontier — Reach Lv 20 & Defeat Vorna at the Routamuuri Gate",
+            UiThemeHelper.PaleGoldText,
+            11,
+            wrap: true);
+        vbox.AddChild(_objectiveLabel);
+
+        vbox.AddChild(UiThemeHelper.CreateDivider());
 
         _questTrackerText = new RichTextLabel
         {
@@ -285,8 +323,24 @@ public partial class HudOverlay : Control
             MouseFilter = MouseFilterEnum.Ignore
         };
         _questTrackerText.AddThemeFontSizeOverride("normal_font_size", 12);
-        _questTrackerText.AddThemeFontSizeOverride("bold_font_size", 13);
+        _questTrackerText.AddThemeFontSizeOverride("bold_font_size", 14);
         vbox.AddChild(_questTrackerText);
+
+        // Collapsed top-right pill shown when [Q] hides the Quest Details panel
+        _questCollapsedButton = new Button
+        {
+            Text = "📜 Quests Hidden — Press [Q] to Show",
+            Visible = false,
+            CustomMinimumSize = new Vector2(246f, 32f)
+        };
+        _questCollapsedButton.SetAnchorsPreset(LayoutPreset.TopRight);
+        _questCollapsedButton.OffsetLeft = -268f;
+        _questCollapsedButton.OffsetRight = -18f;
+        _questCollapsedButton.OffsetTop = 18f;
+        _questCollapsedButton.OffsetBottom = 50f;
+        UiThemeHelper.ApplyButtonTheme(_questCollapsedButton, fontSize: 12);
+        _questCollapsedButton.Pressed += ToggleQuestTrackerVisibility;
+        AddChild(_questCollapsedButton);
     }
 
     private void RefreshQuestTracker(CharacterSaveData character)
@@ -303,30 +357,66 @@ public partial class HudOverlay : Control
 
         if (tracked is null || !QuestService.IsQuestActive(character, tracked.QuestId))
         {
-            _questTrackerText.Text = "[color=#ffca45]! Speak to villagers in Rovakylä ([lb]E[rb]) or open [lb]J[rb] Quests to take on new tasks.[/color]";
+            _questTrackerText.Text =
+                "[color=#ffca45]! Speak to villagers in Rovakylä ([lb]E[rb]) or open [lb]J[rb] Journal to take on new Lapland tasks.[/color]";
             return;
         }
 
         bool ready = QuestService.AreAllObjectivesComplete(character, tracked);
+        NpcDefinition? turnInNpc = QuestCatalog.GetNpc(tracked.TurnInNpcId);
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"[b][color=#f0dcad]{UiThemeHelper.EscapeBbcode(tracked.Title)}[/color][/b]");
+
+        string sagaTag = tracked.IsMainSaga ? "[color=#ffd257]★ MAIN SAGA[/color]" : $"[color=#9ec4ea]Lv {tracked.RecommendedLevel} Quest[/color]";
+        sb.AppendLine($"[b][color=#f0dcad]{UiThemeHelper.EscapeBbcode(tracked.Title)}[/color][/b]  {sagaTag}");
 
         if (ready)
         {
-            NpcDefinition? npc = QuestCatalog.GetNpc(tracked.TurnInNpcId);
-            sb.AppendLine($"[color=#5ee27a][b]★ Return to {UiThemeHelper.EscapeBbcode(npc?.DisplayName ?? "Villager")} ([lb]E[rb]) to claim reward![/b][/color]");
+            sb.AppendLine($"[color=#5ee27a][b]★ Ready to Turn In — Speak to {UiThemeHelper.EscapeBbcode(turnInNpc?.DisplayName ?? "Villager")} ([lb]E[rb])![/b][/color]");
         }
         else
         {
-            for (int i = 0; i < tracked.Objectives.Count; i++)
+            sb.AppendLine($"[color=#9b978e]{UiThemeHelper.EscapeBbcode(tracked.InProgressReminderText)}[/color]");
+        }
+
+        sb.AppendLine();
+        for (int i = 0; i < tracked.Objectives.Count; i++)
+        {
+            QuestObjectiveDefinition obj = tracked.Objectives[i];
+            int cur = QuestService.GetObjectiveProgress(character, tracked.QuestId, i);
+            bool done = cur >= obj.RequiredCount;
+            string col = done ? "5ee27a" : "e2e6f0";
+            string sym = done ? "✓" : "•";
+            sb.AppendLine($"[color=#{col}]{sym} {UiThemeHelper.EscapeBbcode(obj.Description)}  [b]({cur}/{obj.RequiredCount})[/b][/color]");
+        }
+
+        // Reward preview line
+        var rewards = new List<string>();
+        if (tracked.RewardXp > 0) rewards.Add($"+{tracked.RewardXp:N0} XP");
+        if (tracked.RewardGold > 0) rewards.Add($"+{tracked.RewardGold:N0}g");
+        if (tracked.RewardSkillPoints > 0) rewards.Add($"+{tracked.RewardSkillPoints} Skill Pt");
+        if (!string.IsNullOrWhiteSpace(tracked.RewardItemSummary)) rewards.Add(tracked.RewardItemSummary);
+        if (rewards.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[color=#d8b455]Rewards:[/color] [color=#cfc8b8]{UiThemeHelper.EscapeBbcode(string.Join(" • ", rewards))}[/color]");
+        }
+
+        // Other active quests summary
+        int otherCount = 0;
+        foreach (string activeId in character.ActiveQuestIds)
+        {
+            if (activeId == tracked.QuestId) continue;
+            QuestDefinition? other = QuestCatalog.GetQuest(activeId);
+            if (other is null) continue;
+            if (otherCount == 0)
             {
-                QuestObjectiveDefinition obj = tracked.Objectives[i];
-                int cur = QuestService.GetObjectiveProgress(character, tracked.QuestId, i);
-                bool done = cur >= obj.RequiredCount;
-                string col = done ? "5ee27a" : "d0d8e8";
-                string sym = done ? "✓" : "•";
-                sb.AppendLine($"[color=#{col}]{sym} {UiThemeHelper.EscapeBbcode(obj.Description)} ({cur}/{obj.RequiredCount})[/color]");
+                sb.AppendLine();
+                sb.AppendLine("[color=#8e8c84]Other Active Quests ([lb]J[rb] to switch):[/color]");
             }
+            bool otherReady = QuestService.AreAllObjectivesComplete(character, other);
+            string tag = otherReady ? "[color=#5ee27a](Ready!)[/color]" : $"[color=#8e8c84](Lv {other.RecommendedLevel})[/color]";
+            sb.AppendLine($"[color=#b8b3a6]◦ {UiThemeHelper.EscapeBbcode(other.Title)}[/color] {tag}");
+            otherCount++;
         }
 
         _questTrackerText.Text = sb.ToString();
@@ -432,104 +522,58 @@ public partial class HudOverlay : Control
 
     private void BuildZoneObjectiveBanner()
     {
-        var topRight = new PanelContainer
+        // Clean Top-Left FPS Counter + Zone Telemetry + [Esc] Menu button
+        var topLeft = new PanelContainer
         {
             MouseFilter = MouseFilterEnum.Stop
         };
-        topRight.SetAnchorsPreset(LayoutPreset.TopRight);
-        topRight.OffsetLeft = -590f;
-        topRight.OffsetRight = -18f;
-        topRight.OffsetTop = 18f;
-        topRight.OffsetBottom = 156f;
-        topRight.AddThemeStyleboxOverride(
+        topLeft.SetAnchorsPreset(LayoutPreset.TopLeft);
+        topLeft.OffsetLeft = 18f;
+        topLeft.OffsetRight = 510f;
+        topLeft.OffsetTop = 16f;
+        topLeft.OffsetBottom = 86f;
+        topLeft.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 1, 4, 14, 10));
-        AddChild(topRight);
+            UiThemeHelper.CreatePanelStyle(new Color(0.04f, 0.045f, 0.06f, 0.88f), UiThemeHelper.IronBorder, 1, 5, 12, 8));
+        AddChild(topLeft);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 6);
-        topRight.AddChild(vbox);
+        vbox.AddThemeConstantOverride("separation", 4);
+        topLeft.AddChild(vbox);
 
-        _zoneLocationLabel = UiThemeHelper.CreateStyledLabel(
-            "Rovakylä Frontier Camp  •  Camp 0m  |  Gate 725m",
-            UiThemeHelper.GoldAccent,
-            13,
-            wrap: true);
-        vbox.AddChild(_zoneLocationLabel);
+        var topRow = new HBoxContainer();
+        topRow.AddThemeConstantOverride("separation", 8);
+        vbox.AddChild(topRow);
 
-        _objectiveLabel = UiThemeHelper.CreateStyledLabel(
-            "Act I: Lapland Frontier — Reach Lv 20 & Defeat Vorna at the Routamuuri Gate",
-            UiThemeHelper.PaleGoldText,
-            12,
-            wrap: true);
-        vbox.AddChild(_objectiveLabel);
+        _fpsLabel = UiThemeHelper.CreateStyledLabel("FPS --  •  -- ms", UiThemeHelper.SuccessGreen, 13);
+        _fpsLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        topRow.AddChild(_fpsLabel);
 
-        var shortcutRow = new HBoxContainer();
-        shortcutRow.AddThemeConstantOverride("separation", 6);
-        vbox.AddChild(shortcutRow);
-
-        _charShortcutButton = new Button
+        _skillsAlertButton = new Button
         {
-            Text = "[C] Character",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            Text = "+1 Skill Pt [K]",
+            Visible = false,
+            CustomMinimumSize = new Vector2(108f, 24f)
         };
-        UiThemeHelper.ApplyButtonTheme(_charShortcutButton, fontSize: 12);
-        _charShortcutButton.Pressed += () => CharacterButtonPressed?.Invoke();
-        shortcutRow.AddChild(_charShortcutButton);
-
-        _skillsShortcutButton = new Button
-        {
-            Text = "[K] Skills",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        UiThemeHelper.ApplyButtonTheme(_skillsShortcutButton, fontSize: 12);
-        _skillsShortcutButton.Pressed += () => SkillsButtonPressed?.Invoke();
-        shortcutRow.AddChild(_skillsShortcutButton);
-
-        _forgeShortcutButton = new Button
-        {
-            Text = "[F] Forge",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        UiThemeHelper.ApplyButtonTheme(_forgeShortcutButton, fontSize: 12);
-        _forgeShortcutButton.Pressed += () => ForgeButtonPressed?.Invoke();
-        shortcutRow.AddChild(_forgeShortcutButton);
-
-        var questsShortcutBtn = new Button
-        {
-            Text = "[J] Quests",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        UiThemeHelper.ApplyButtonTheme(questsShortcutBtn, fontSize: 12);
-        questsShortcutBtn.Pressed += () => QuestsButtonPressed?.Invoke();
-        shortcutRow.AddChild(questsShortcutBtn);
-
-        var mapShortcutBtn = new Button
-        {
-            Text = "[M] Map",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        UiThemeHelper.ApplyButtonTheme(mapShortcutBtn, fontSize: 12);
-        mapShortcutBtn.Pressed += () => MapButtonPressed?.Invoke();
-        shortcutRow.AddChild(mapShortcutBtn);
-
-        _pauseShortcutButton = new Button
-        {
-            Text = "[P] Pause",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        UiThemeHelper.ApplyButtonTheme(_pauseShortcutButton, fontSize: 12);
-        _pauseShortcutButton.Pressed += () => GameUiRoot.Instance?.ToggleManualPause();
-        shortcutRow.AddChild(_pauseShortcutButton);
+        UiThemeHelper.ApplyButtonTheme(_skillsAlertButton, isPrimary: true, fontSize: 11);
+        _skillsAlertButton.Pressed += () => SkillsButtonPressed?.Invoke();
+        topRow.AddChild(_skillsAlertButton);
 
         _menuShortcutButton = new Button
         {
             Text = "[Esc] Menu",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            CustomMinimumSize = new Vector2(88f, 24f)
         };
-        UiThemeHelper.ApplyButtonTheme(_menuShortcutButton, fontSize: 12);
+        UiThemeHelper.ApplyButtonTheme(_menuShortcutButton, fontSize: 11);
         _menuShortcutButton.Pressed += () => GameUiRoot.Instance?.ToggleSystemMenu();
-        shortcutRow.AddChild(_menuShortcutButton);
+        topRow.AddChild(_menuShortcutButton);
+
+        _zoneLocationLabel = UiThemeHelper.CreateStyledLabel(
+            "Rovakylä Frontier Camp  •  Camp 0m  |  Gate 725m",
+            UiThemeHelper.PaleGoldText,
+            12,
+            wrap: true);
+        vbox.AddChild(_zoneLocationLabel);
     }
 
     private void BuildBottomActionBar()
@@ -603,7 +647,7 @@ public partial class HudOverlay : Control
 
         _potionButton = new Button
         {
-            Text = "[Q] Potion x3",
+            Text = "[R] Potion x3",
             CustomMinimumSize = new Vector2(138f, 28f)
         };
         UiThemeHelper.ApplyButtonTheme(_potionButton, isPrimary: false, fontSize: 13);
@@ -933,23 +977,44 @@ public partial class HudOverlay : Control
 
     private void RefreshShortcutLabels(CharacterSaveData character)
     {
-        InputDeviceManager? input = InputDeviceManager.Instance;
-        string charGlyph = input?.GetPromptGlyph("toggle_character") ?? "[C]";
-        string skillGlyph = input?.GetPromptGlyph("toggle_skills") ?? "[K]";
-
-        _charShortcutButton.Text = $"{charGlyph} Character";
-        _skillsShortcutButton.Text = character.UnspentSkillPoints > 0
-            ? $"{skillGlyph} Skills (+{character.UnspentSkillPoints})"
-            : $"{skillGlyph} Skills";
-
-        if (character.UnspentSkillPoints > 0)
+        if (_skillsAlertButton is null)
         {
-            UiThemeHelper.ApplyButtonTheme(_skillsShortcutButton, isPrimary: true, fontSize: 12);
+            return;
         }
-        else
+
+        string skillGlyph = InputDeviceManager.Instance?.GetPromptGlyph("toggle_skills") ?? "[K]";
+        bool hasPoints = character.UnspentSkillPoints > 0;
+        _skillsAlertButton.Visible = hasPoints;
+        if (hasPoints)
         {
-            UiThemeHelper.ApplyButtonTheme(_skillsShortcutButton, isPrimary: false, fontSize: 12);
+            _skillsAlertButton.Text = $"+{character.UnspentSkillPoints} Skill Pt {skillGlyph}";
         }
+    }
+
+    private void UpdateFpsCounter(float dt)
+    {
+        if (_fpsLabel is null)
+        {
+            return;
+        }
+
+        _fpsRefreshAccum += dt;
+        if (_fpsRefreshAccum < 0.25f)
+        {
+            return;
+        }
+        _fpsRefreshAccum = 0f;
+
+        double fps = Engine.GetFramesPerSecond();
+        double frameMs = fps > 0.5 ? (1000.0 / fps) : 0.0;
+        _fpsLabel.Text = $"{fps:0} FPS  •  {frameMs:0.0} ms";
+
+        Color fpsColor = fps >= 60.0
+            ? UiThemeHelper.SuccessGreen
+            : fps >= 45.0
+                ? UiThemeHelper.GoldAccent
+                : UiThemeHelper.DangerRed;
+        _fpsLabel.AddThemeColorOverride("font_color", fpsColor);
     }
 
     private void RefreshSkillBarState(CharacterSaveData character)
@@ -1097,16 +1162,6 @@ public partial class HudOverlay : Control
         if (_pauseBannerPanel is not null)
         {
             _pauseBannerPanel.Visible = paused;
-        }
-
-        if (_pauseShortcutButton is not null)
-        {
-            string desiredText = paused ? "[P] Resume" : "[P] Pause";
-            if (!string.Equals(_pauseShortcutButton.Text, desiredText, StringComparison.Ordinal))
-            {
-                _pauseShortcutButton.Text = desiredText;
-                UiThemeHelper.ApplyButtonTheme(_pauseShortcutButton, isPrimary: paused, fontSize: 12);
-            }
         }
     }
 

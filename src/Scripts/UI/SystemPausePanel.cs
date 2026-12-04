@@ -23,6 +23,13 @@ public partial class SystemPausePanel : Control
     /// </summary>
     public event Action? ReturnToCharacterSelectRequested;
 
+    public event Action? OpenCharacterRequested;
+    public event Action? OpenSkillsRequested;
+    public event Action? OpenForgeRequested;
+    public event Action? OpenQuestsRequested;
+    public event Action? OpenMapRequested;
+
+    private Button _skillsMenuButton = null!;
     private HSlider _sensitivitySlider = null!;
     private Label _sensitivityValueLabel = null!;
 
@@ -49,6 +56,15 @@ public partial class SystemPausePanel : Control
         float mult = Mathf.Clamp(ThirdPersonCameraRig.Instance?.MouseSensitivityMultiplier ?? 0.70f, 0.4f, 2.2f);
         _sensitivitySlider.SetValueNoSignal(mult);
         _sensitivityValueLabel.Text = $"{mult:0.00}x";
+
+        int unspent = GameSession.Instance?.ActiveCharacter?.UnspentSkillPoints ?? 0;
+        if (_skillsMenuButton is not null)
+        {
+            _skillsMenuButton.Text = unspent > 0
+                ? $"Skill Tree [K] (+{unspent} Pt!)"
+                : "Skill Tree [K]";
+            UiThemeHelper.ApplyButtonTheme(_skillsMenuButton, isPrimary: unspent > 0, fontSize: 14);
+        }
     }
 
     private void BuildLayout()
@@ -70,18 +86,18 @@ public partial class SystemPausePanel : Control
 
         var panel = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(580f, 0f)
+            CustomMinimumSize = new Vector2(640f, 0f)
         };
         panel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 26, 22));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 26, 20));
         center.AddChild(panel);
 
         var rootVBox = new VBoxContainer();
-        rootVBox.AddThemeConstantOverride("separation", 14);
+        rootVBox.AddThemeConstantOverride("separation", 12);
         panel.AddChild(rootVBox);
 
-        Label titleLabel = UiThemeHelper.CreateSectionHeader("BEYOND THE WALL — SYSTEM MENU", 21);
+        Label titleLabel = UiThemeHelper.CreateSectionHeader("BEYOND THE WALL — SYSTEM & HERO MENU", 20);
         titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
         rootVBox.AddChild(titleLabel);
 
@@ -91,11 +107,50 @@ public partial class SystemPausePanel : Control
         var resumeButton = new Button
         {
             Text = "Resume Adventure ([Esc])",
-            CustomMinimumSize = new Vector2(0f, 44f)
+            CustomMinimumSize = new Vector2(0f, 42f)
         };
         UiThemeHelper.ApplyButtonTheme(resumeButton, isPrimary: true, fontSize: 16);
         resumeButton.Pressed += () => ResumeRequested?.Invoke();
         rootVBox.AddChild(resumeButton);
+
+        // 2. Full Hero & Frontier Navigation Menu (replaces cluttered HUD top-right buttons)
+        var navCard = new PanelContainer();
+        navCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.BronzeBorder, 1, 4, 14, 12));
+        rootVBox.AddChild(navCard);
+
+        var navVBox = new VBoxContainer();
+        navVBox.AddThemeConstantOverride("separation", 8);
+        navCard.AddChild(navVBox);
+
+        navVBox.AddChild(UiThemeHelper.CreateStyledLabel(
+            "HERO & FRONTIER PANELS  (Also accessible anytime via Keyboard Hotkeys)",
+            UiThemeHelper.GoldAccent,
+            12));
+
+        var navRow1 = new HBoxContainer();
+        navRow1.AddThemeConstantOverride("separation", 8);
+        navVBox.AddChild(navRow1);
+
+        var charBtn = CreateNavButton("Character & Gear [C]", () => OpenCharacterRequested?.Invoke());
+        navRow1.AddChild(charBtn);
+
+        _skillsMenuButton = CreateNavButton("Skill Tree [K]", () => OpenSkillsRequested?.Invoke());
+        navRow1.AddChild(_skillsMenuButton);
+
+        var questsBtn = CreateNavButton("Quest Journal [J]", () => OpenQuestsRequested?.Invoke());
+        navRow1.AddChild(questsBtn);
+
+        var navRow2 = new HBoxContainer();
+        navRow2.AddThemeConstantOverride("separation", 8);
+        navVBox.AddChild(navRow2);
+
+        var mapBtn = CreateNavButton("World Map [M]", () => OpenMapRequested?.Invoke());
+        navRow2.AddChild(mapBtn);
+
+        var forgeBtn = CreateNavButton("Blacksmith Forge [F]", () => OpenForgeRequested?.Invoke());
+        navRow2.AddChild(forgeBtn);
 
         // 2. Camera Angle Presets & Sensitivity
         var cameraCard = new PanelContainer();
@@ -175,6 +230,19 @@ public partial class SystemPausePanel : Control
             UiThemeHelper.CreateButtonStyle(new Color(0.26f, 0.07f, 0.08f, 0.98f), UiThemeHelper.GoldAccent, 2));
         exitButton.Pressed += OnSaveAndExitPressed;
         rootVBox.AddChild(exitButton);
+    }
+
+    private static Button CreateNavButton(string label, Action onClick)
+    {
+        var button = new Button
+        {
+            Text = label,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 38f)
+        };
+        UiThemeHelper.ApplyButtonTheme(button, fontSize: 14);
+        button.Pressed += onClick;
+        return button;
     }
 
     private static Button CreatePresetButton(string label, float pitchDegrees, float distance)
