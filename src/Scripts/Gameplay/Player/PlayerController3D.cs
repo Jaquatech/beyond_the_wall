@@ -4,6 +4,7 @@ using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Combat;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.Gameplay.Player
@@ -22,7 +23,7 @@ namespace BeyondTheWall.Gameplay.Player
         private const float DodgeDuration = 0.45f;
         private const float DodgeSpeed = 15.5f;
         private const float DodgeCooldown = 1.05f;
-        private static readonly Vector3 CampRespawnPosition = new(0f, 3f, 0f);
+        private static readonly Vector3 CampRespawnFallback = new(0f, 3f, 2f);
 
         private static readonly string[] SkillActions =
         {
@@ -204,7 +205,7 @@ namespace BeyondTheWall.Gameplay.Player
 
             if (_permafrostBarrierTimer > 0f && adjusted.Attacker is IDamageable attacker && attacker.IsEnemy && attacker.IsAlive)
             {
-                attacker.ApplyDamage(BuildDamageInfo(0.45f, DamageElement.Cold, 0f, 2.0f));
+                attacker.ApplyDamage(BuildDamageInfo(0.35f, DamageElement.Cold, 0f, 2.0f));
             }
 
             if (GameSession.Instance != null && GameSession.Instance.CurrentHealth <= 0f)
@@ -427,7 +428,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> targets = FindEnemiesInCone(GlobalPosition, forward, 3.6f, 75f);
                     foreach (IDamageable enemy in targets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(1.15f, DamageElement.Physical, 4.5f, 0f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(0.86f, DamageElement.Physical, 4.5f, 0f, false, actionName));
                     }
 
                     GameSession.Instance?.RestoreResource(18f);
@@ -457,7 +458,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> targets = FindEnemiesInRadius(slamCenter, 4.5f);
                     foreach (IDamageable enemy in targets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(2.45f, DamageElement.Physical, 7.5f, 0f, true, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(1.85f, DamageElement.Physical, 7.5f, 0f, true, actionName));
                     }
 
                     if (GameSession.Instance?.Stats.HasUkonVasaraMythic == true)
@@ -555,7 +556,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 6.5f);
                     foreach (IDamageable enemy in targets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(3.60f, DamageElement.Fire, 10.0f, 0f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(2.70f, DamageElement.Fire, 10.0f, 0f, false, actionName));
                     }
 
                     return true;
@@ -578,7 +579,7 @@ namespace BeyondTheWall.Gameplay.Player
                 {
                     // Spark Bolt: fast lightning projectile, restores +8 Mana on hit.
                     _visualBuilder.PlayAttackSwing();
-                    DamageInfo damage = BuildDamageInfo(1.05f, DamageElement.Lightning, 1.5f, 0f, false, actionName);
+                    DamageInfo damage = BuildDamageInfo(0.78f, DamageElement.Lightning, 1.5f, 0f, false, actionName);
                     CombatVfxFactory.SpawnSparkProjectile(
                         vfxParent,
                         castOrigin,
@@ -606,7 +607,7 @@ namespace BeyondTheWall.Gameplay.Player
                     {
                         IDamageable enemy = chainTargets[i];
                         chainPoints.Add(enemy.TargetCenterGlobal);
-                        float mult = i == 0 ? 1.85f : 1.60f;
+                        float mult = i == 0 ? 1.38f : 1.20f;
                         enemy.ApplyDamage(BuildDamageInfo(mult, DamageElement.Lightning, 2.0f, 0f, true, actionName));
                     }
 
@@ -638,7 +639,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> novaTargets = FindEnemiesInRadius(origin, 4.0f);
                     foreach (IDamageable enemy in novaTargets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(1.20f, DamageElement.Cold, 3.0f, 2.5f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(0.90f, DamageElement.Cold, 3.0f, 2.5f, false, actionName));
                     }
 
                     Vector2 moveInput = GetMoveInputVector();
@@ -680,7 +681,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> nearby = FindEnemiesInRadius(GlobalPosition, 5.0f);
                     foreach (IDamageable enemy in nearby)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(1.10f, DamageElement.Cold, 4.0f, 3.0f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(0.82f, DamageElement.Cold, 4.0f, 3.0f, false, actionName));
                     }
 
                     return true;
@@ -697,7 +698,7 @@ namespace BeyondTheWall.Gameplay.Player
                         5.2f,
                         4.0f,
                         0.5f,
-                        () => BuildDamageInfo(0.85f, DamageElement.Cold, 0.5f, 2.0f, false, actionName));
+                        () => BuildDamageInfo(0.64f, DamageElement.Cold, 0.5f, 2.0f, false, actionName));
                     return true;
                 }
 
@@ -743,7 +744,7 @@ namespace BeyondTheWall.Gameplay.Player
             List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 4.8f);
             foreach (IDamageable enemy in targets)
             {
-                enemy.ApplyDamage(BuildDamageInfo(2.10f, DamageElement.Physical, 8.0f, 0f, false, "skill_3"));
+                enemy.ApplyDamage(BuildDamageInfo(1.58f, DamageElement.Physical, 8.0f, 0f, false, "skill_3"));
             }
         }
 
@@ -767,7 +768,7 @@ namespace BeyondTheWall.Gameplay.Player
                 }
 
                 chainPoints.Add(enemy.TargetCenterGlobal);
-                enemy.ApplyDamage(BuildDamageInfo(1.35f, DamageElement.Lightning, 2.5f, 0f, true, "skill_core"));
+                enemy.ApplyDamage(BuildDamageInfo(1.02f, DamageElement.Lightning, 2.5f, 0f, true, "skill_core"));
             }
 
             if (chainPoints.Count >= 2)
@@ -804,7 +805,7 @@ namespace BeyondTheWall.Gameplay.Player
             List<IDamageable> hit = FindEnemiesInRadius(strikeTarget, 3.4f);
             foreach (IDamageable enemy in hit)
             {
-                enemy.ApplyDamage(BuildDamageInfo(1.95f, DamageElement.Lightning, 4.0f, 0f, false, "skill_4"));
+                enemy.ApplyDamage(BuildDamageInfo(1.45f, DamageElement.Lightning, 4.0f, 0f, false, "skill_4"));
             }
         }
 
@@ -939,7 +940,7 @@ namespace BeyondTheWall.Gameplay.Player
             _dodgeTimer = 0f;
             _tempestRemainingTimer = 0f;
             Velocity = Vector3.Zero;
-            GlobalPosition = CampRespawnPosition;
+            GlobalPosition = (LaplandWorldBuilder.Instance?.TownSpawnPoint ?? CampRespawnFallback) + new Vector3(0f, 0.8f, 0f);
             _invulnerableTimer = 2.0f;
 
             if (GameSession.Instance != null)

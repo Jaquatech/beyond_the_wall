@@ -18,7 +18,10 @@ public enum EnemyArchetype
     OutlawHighwayman = 1,
     RimeSwornGeneral = 2,
     VornaGateWarden = 3,
-    TrainingDummy = 4
+    TrainingDummy = 4,
+    KontioBear = 5,
+    AhmaWolverine = 6,
+    LouhiCultist = 7
 }
 
 /// <summary>
@@ -75,6 +78,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private bool _canRespawn = true;
     private bool _isBossHudActive;
     private bool _configured;
+    private int _lastKnownPlayerLevel = -1;
 
     // Boss special ability timers and telegraph state.
     private BossPhaseKind _activeBossPhase = BossPhaseKind.None;
@@ -194,6 +198,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return;
         }
 
+        int currentPlayerLevel = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
+        if (currentPlayerLevel != _lastKnownPlayerLevel)
+        {
+            RefreshNameplateThreatDisplay(currentPlayerLevel);
+        }
+
         if (_hudAnchor is not null && IsInstanceValid(_hudAnchor))
         {
             Camera3D? cam = GetViewport()?.GetCamera3D();
@@ -202,9 +212,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 Vector3 camPos = cam.GlobalPosition;
                 Vector3 anchorPos = _hudAnchor.GlobalPosition;
                 Vector3 toCam = camPos - anchorPos;
-                if (toCam.LengthSquared() > 0.01f && new Vector2(toCam.X, toCam.Z).LengthSquared() > 0.001f)
+                Vector3 horizToCam = new Vector3(toCam.X, 0f, toCam.Z);
+                if (horizToCam.LengthSquared() > 0.001f)
                 {
-                    _hudAnchor.LookAt(camPos, Vector3.Up);
+                    // Point -Z away from the camera so +Z (bar front face) faces the camera upright.
+                    _hudAnchor.LookAt(anchorPos - horizToCam, Vector3.Up);
                 }
             }
         }
@@ -329,7 +341,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             _ => _physicalMitigation * 0.35f
         };
 
-        float effectiveDamage = Mathf.Max(1.0f, damage.RawDamage * (1.0f - Mathf.Clamp(mitigation, 0f, 0.75f)));
+        int playerLevel = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
+        int levelAdvantage = EnemyLevel - playerLevel;
+        float glancingMultiplier = (Archetype != EnemyArchetype.TrainingDummy && levelAdvantage > 2)
+            ? 1.0f - MathF.Min(0.60f, (levelAdvantage - 2) * 0.12f)
+            : 1.0f;
+
+        float effectiveDamage = Mathf.Max(
+            1.0f,
+            damage.RawDamage * (1.0f - Mathf.Clamp(mitigation, 0f, 0.75f)) * glancingMultiplier);
         CurrentHealth = Mathf.Max(0f, CurrentHealth - effectiveDamage);
         _idleRegenTimer = 0f;
         _isAggroed = true;
@@ -344,7 +364,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             float kbScale = Archetype switch
             {
                 EnemyArchetype.VornaGateWarden => 0.10f,
-                EnemyArchetype.RimeSwornGeneral => 0.40f,
+                EnemyArchetype.RimeSwornGeneral => 0.35f,
+                EnemyArchetype.KontioBear => 0.45f,
                 _ => 1.0f
             };
             Vector3 pushDir = GlobalPosition - damage.HitOrigin;
@@ -387,13 +408,13 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.RabidTimberWolf:
                 DisplayName = "Rabid Timber Wolf";
                 DropTier = EnemyDropTier.NormalMob;
-                MaxHealth = 65f + EnemyLevel * 28f;
-                _moveSpeed = 6.5f;
+                MaxHealth = 120f + EnemyLevel * 45f;
+                _moveSpeed = 6.8f;
                 _attackRange = 2.2f;
-                _attackDamage = 8f + EnemyLevel * 3.4f;
-                _attackCooldown = 1.05f;
-                _aggroRadius = 15f;
-                _leashRadius = 30f;
+                _attackDamage = 12f + EnemyLevel * 4.5f;
+                _attackCooldown = 0.95f;
+                _aggroRadius = 16.5f;
+                _leashRadius = 32f;
                 _targetCenterHeight = 0.75f;
                 _physicalMitigation = 0.05f;
                 _coldMitigation = 0.05f;
@@ -404,13 +425,13 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.OutlawHighwayman:
                 DisplayName = "Outlaw Highwayman";
                 DropTier = EnemyDropTier.NormalMob;
-                MaxHealth = 100f + EnemyLevel * 38f;
-                _moveSpeed = 4.9f;
-                _attackRange = 2.5f;
-                _attackDamage = 11f + EnemyLevel * 4.4f;
-                _attackCooldown = 1.35f;
-                _aggroRadius = 15.5f;
-                _leashRadius = 32f;
+                MaxHealth = 160f + EnemyLevel * 60f;
+                _moveSpeed = 5.2f;
+                _attackRange = 2.6f;
+                _attackDamage = 15f + EnemyLevel * 5.6f;
+                _attackCooldown = 1.15f;
+                _aggroRadius = 17.0f;
+                _leashRadius = 34f;
                 _targetCenterHeight = 1.15f;
                 _physicalMitigation = 0.12f;
                 _coldMitigation = 0.08f;
@@ -418,33 +439,84 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 RespawnSeconds = 20.0f;
                 break;
 
+            case EnemyArchetype.KontioBear:
+                DisplayName = "Kontio Grizzly Bear";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = 260f + EnemyLevel * 80f;
+                _moveSpeed = 4.9f;
+                _attackRange = 2.8f;
+                _attackDamage = 22f + EnemyLevel * 6.8f;
+                _attackCooldown = 1.35f;
+                _aggroRadius = 16.5f;
+                _leashRadius = 34f;
+                _targetCenterHeight = 1.15f;
+                _physicalMitigation = 0.16f;
+                _coldMitigation = 0.14f;
+                _hpBarWidth = 1.65f;
+                RespawnSeconds = 22.0f;
+                break;
+
+            case EnemyArchetype.AhmaWolverine:
+                DisplayName = "Ahma Frost-Wolverine";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = 145f + EnemyLevel * 54f;
+                _moveSpeed = 6.9f;
+                _attackRange = 2.3f;
+                _attackDamage = 16f + EnemyLevel * 5.8f;
+                _attackCooldown = 0.90f;
+                _aggroRadius = 17.5f;
+                _leashRadius = 34f;
+                _targetCenterHeight = 0.72f;
+                _physicalMitigation = 0.08f;
+                _coldMitigation = 0.18f;
+                _hpBarWidth = 1.25f;
+                RespawnSeconds = 20.0f;
+                break;
+
+            case EnemyArchetype.LouhiCultist:
+                DisplayName = "Louhi Frost-Cultist";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = 150f + EnemyLevel * 58f;
+                _moveSpeed = 4.8f;
+                _attackRange = 3.2f;
+                _attackDamage = 18f + EnemyLevel * 6.0f;
+                _attackCooldown = 1.25f;
+                _aggroRadius = 18.0f;
+                _leashRadius = 35f;
+                _targetCenterHeight = 1.20f;
+                _physicalMitigation = 0.10f;
+                _coldMitigation = 0.35f;
+                _hpBarWidth = 1.40f;
+                RespawnSeconds = 20.0f;
+                break;
+
             case EnemyArchetype.RimeSwornGeneral:
                 DisplayName = "Rime-Sworn General";
                 DropTier = EnemyDropTier.EliteGeneral;
-                MaxHealth = 480f + EnemyLevel * 88f;
-                _moveSpeed = 4.35f;
-                _attackRange = 3.0f;
-                _attackDamage = 22f + EnemyLevel * 5.2f;
-                _attackCooldown = 1.45f;
-                _aggroRadius = 17f;
-                _leashRadius = 35f;
+                MaxHealth = 800f + EnemyLevel * 120f;
+                _moveSpeed = 4.6f;
+                _attackRange = 3.2f;
+                _attackDamage = 30f + EnemyLevel * 6.8f;
+                _attackCooldown = 1.25f;
+                _aggroRadius = 18.5f;
+                _leashRadius = 36f;
                 _targetCenterHeight = 1.45f;
                 _physicalMitigation = 0.22f;
                 _coldMitigation = 0.40f;
                 _hpBarWidth = 1.9f;
-                RespawnSeconds = 20.0f;
+                RespawnSeconds = 24.0f;
                 break;
 
             case EnemyArchetype.VornaGateWarden:
                 DisplayName = "Vorna, the Iron-Antlered Warden";
                 DropTier = EnemyDropTier.ZoneFinalBoss;
-                MaxHealth = 3600f;
-                _moveSpeed = 4.1f;
-                _attackRange = 4.1f;
-                _attackDamage = 38f + EnemyLevel * 2.2f;
-                _attackCooldown = 1.85f;
-                _aggroRadius = 22f;
-                _leashRadius = 38f;
+                MaxHealth = 7500f;
+                _moveSpeed = 4.4f;
+                _attackRange = 4.2f;
+                _attackDamage = 52f + EnemyLevel * 3.0f;
+                _attackCooldown = 1.55f;
+                _aggroRadius = 24f;
+                _leashRadius = 40f;
                 _targetCenterHeight = 2.15f;
                 _physicalMitigation = 0.26f;
                 _coldMitigation = 0.32f;
@@ -571,6 +643,13 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         Rotation = new Vector3(0f, Mathf.LerpAngle(Rotation.Y, targetYaw, Mathf.Clamp(10f * dt, 0f, 1f)), 0f);
     }
 
+    private float ComputeOutgoingThreatMultiplier()
+    {
+        int playerLevel = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
+        int levelAdvantage = EnemyLevel - playerLevel;
+        return levelAdvantage > 2 ? 1.0f + (levelAdvantage - 2) * 0.18f : 1.0f;
+    }
+
     private void PerformBasicAttack(PlayerController3D player)
     {
         _attackTimer = _attackCooldown;
@@ -580,6 +659,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             EnemyArchetype.RimeSwornGeneral => DamageElement.Cold,
             EnemyArchetype.VornaGateWarden => DamageElement.Cold,
+            EnemyArchetype.LouhiCultist => DamageElement.Cold,
             _ => DamageElement.Physical
         };
 
@@ -587,15 +667,23 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             EnemyArchetype.RimeSwornGeneral => 1.5f,
             EnemyArchetype.VornaGateWarden => 1.8f,
+            EnemyArchetype.LouhiCultist => 0.85f,
             _ => 0f
         };
 
+        float knockback = Archetype switch
+        {
+            EnemyArchetype.VornaGateWarden => 6.0f,
+            EnemyArchetype.KontioBear => 4.2f,
+            _ => 2.0f
+        };
+
         player.ApplyDamage(new DamageInfo(
-            RawDamage: _attackDamage,
+            RawDamage: _attackDamage * ComputeOutgoingThreatMultiplier(),
             Element: element,
             IsCritical: false,
             HitOrigin: GlobalPosition,
-            KnockbackForce: Archetype == EnemyArchetype.VornaGateWarden ? 6.0f : 2.0f,
+            KnockbackForce: knockback,
             SlowDurationSeconds: slowSeconds,
             Attacker: this));
     }
@@ -707,10 +795,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (player.IsAlive && dist <= radius)
         {
+            float threatMult = ComputeOutgoingThreatMultiplier();
             if (executed == BossPhaseKind.GroundSlam)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 74f,
+                    RawDamage: 95f * threatMult,
                     Element: DamageElement.Physical,
                     IsCritical: false,
                     HitOrigin: impactCenter,
@@ -721,7 +810,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             else if (executed == BossPhaseKind.FrostNova)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 62f,
+                    RawDamage: 82f * threatMult,
                     Element: DamageElement.Cold,
                     IsCritical: false,
                     HitOrigin: impactCenter,
@@ -906,11 +995,17 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         long xpGain = Archetype switch
         {
-            EnemyArchetype.VornaGateWarden => 1200,
-            EnemyArchetype.RimeSwornGeneral => 240 + EnemyLevel * 14,
-            EnemyArchetype.OutlawHighwayman => 48 + EnemyLevel * 7,
-            _ => 34 + EnemyLevel * 5
+            EnemyArchetype.VornaGateWarden => 3500L,
+            EnemyArchetype.RimeSwornGeneral => (long)MathF.Round((50 + 16 * EnemyLevel) * 2.6f),
+            _ => 50L + 16L * EnemyLevel
         };
+
+        int playerLevel = session?.ActiveCharacter?.Level ?? 1;
+        if (playerLevel >= EnemyLevel + 5 && Archetype != EnemyArchetype.VornaGateWarden)
+        {
+            float scale = MathF.Max(0.10f, 1.0f - (playerLevel - EnemyLevel - 3) * 0.25f);
+            xpGain = Math.Max(5L, (long)MathF.Round(xpGain * scale));
+        }
 
         if (session is not null)
         {
@@ -1018,15 +1113,20 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         float colRadius = Archetype switch
         {
             EnemyArchetype.VornaGateWarden => 1.15f,
+            EnemyArchetype.KontioBear => 0.72f,
             EnemyArchetype.RimeSwornGeneral => 0.65f,
             EnemyArchetype.RabidTimberWolf => 0.48f,
+            EnemyArchetype.AhmaWolverine => 0.46f,
             _ => 0.52f
         };
         float colHeight = Archetype switch
         {
             EnemyArchetype.VornaGateWarden => 4.0f,
             EnemyArchetype.RimeSwornGeneral => 2.5f,
+            EnemyArchetype.LouhiCultist => 2.1f,
+            EnemyArchetype.KontioBear => 2.0f,
             EnemyArchetype.RabidTimberWolf => 1.3f,
+            EnemyArchetype.AhmaWolverine => 1.15f,
             _ => 2.0f
         };
 
@@ -1052,6 +1152,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 break;
             case EnemyArchetype.OutlawHighwayman:
                 BuildBanditMesh(_visualRoot);
+                break;
+            case EnemyArchetype.KontioBear:
+                BuildBearMesh(_visualRoot);
+                break;
+            case EnemyArchetype.AhmaWolverine:
+                BuildWolverineMesh(_visualRoot);
+                break;
+            case EnemyArchetype.LouhiCultist:
+                BuildCultistMesh(_visualRoot);
                 break;
             case EnemyArchetype.RimeSwornGeneral:
                 BuildRimeGeneralMesh(_visualRoot);
@@ -1270,6 +1379,87 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         });
     }
 
+    private void BuildBearMesh(Node3D root)
+    {
+        StandardMaterial3D furMat = CreateFlashableMaterial(new Color(0.24f, 0.14f, 0.08f), 0.0f, 0.92f);
+        StandardMaterial3D snoutMat = CreateFlashableMaterial(new Color(0.36f, 0.24f, 0.15f), 0.0f, 0.85f);
+        StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(1.0f, 0.62f, 0.14f), 0f, 0.2f, new Color(1.0f, 0.55f, 0.10f), 2.0f);
+
+        // Hulking bear torso, hump, and broad head.
+        AddPart(root, new BoxMesh { Size = new Vector3(1.02f, 0.92f, 1.65f) }, furMat, new Vector3(0f, 0.98f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.44f }, furMat, new Vector3(0f, 1.38f, 0.35f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.56f, 0.50f, 0.56f) }, furMat, new Vector3(0f, 1.24f, 0.96f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.34f, 0.24f, 0.32f) }, snoutMat, new Vector3(0f, 1.12f, 1.32f));
+        AddPart(root, new SphereMesh { Radius = 0.09f }, furMat, new Vector3(-0.22f, 1.54f, 0.88f));
+        AddPart(root, new SphereMesh { Radius = 0.09f }, furMat, new Vector3(0.22f, 1.54f, 0.88f));
+        AddPart(root, new SphereMesh { Radius = 0.055f }, eyeMat, new Vector3(-0.15f, 1.30f, 1.22f));
+        AddPart(root, new SphereMesh { Radius = 0.055f }, eyeMat, new Vector3(0.15f, 1.30f, 1.22f));
+
+        Vector3[] legPositions =
+        {
+            new(-0.34f, 0.38f, 0.54f),
+            new(0.34f, 0.38f, 0.54f),
+            new(-0.34f, 0.38f, -0.54f),
+            new(0.34f, 0.38f, -0.54f)
+        };
+        foreach (Vector3 lp in legPositions)
+        {
+            AddPart(root, new CylinderMesh { TopRadius = 0.17f, BottomRadius = 0.14f, Height = 0.76f }, furMat, lp);
+        }
+
+        _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.52f, 1.10f, 0.58f) };
+        root.AddChild(_weaponPivot);
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.26f, 0.36f, 0.42f) }, furMat, new Vector3(0f, -0.22f, 0.24f));
+    }
+
+    private void BuildWolverineMesh(Node3D root)
+    {
+        StandardMaterial3D darkFurMat = CreateFlashableMaterial(new Color(0.14f, 0.13f, 0.16f), 0.0f, 0.90f);
+        StandardMaterial3D stripeMat = CreateFlashableMaterial(new Color(0.62f, 0.56f, 0.44f), 0.0f, 0.88f);
+        StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(0.95f, 0.86f, 0.22f), 0f, 0.2f, new Color(0.95f, 0.82f, 0.18f), 2.3f);
+
+        // Low, compact, ferocious wolverine silhouette with pale shoulder stripe.
+        AddPart(root, new BoxMesh { Size = new Vector3(0.62f, 0.46f, 0.98f) }, darkFurMat, new Vector3(0f, 0.52f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.66f, 0.18f, 0.72f) }, stripeMat, new Vector3(0f, 0.66f, 0.04f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.36f, 0.30f, 0.38f) }, darkFurMat, new Vector3(0f, 0.62f, 0.60f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.22f, 0.16f, 0.24f) }, stripeMat, new Vector3(0f, 0.56f, 0.84f));
+        AddPart(root, new SphereMesh { Radius = 0.042f }, eyeMat, new Vector3(-0.10f, 0.67f, 0.78f));
+        AddPart(root, new SphereMesh { Radius = 0.042f }, eyeMat, new Vector3(0.10f, 0.67f, 0.78f));
+
+        Vector3[] legPositions =
+        {
+            new(-0.22f, 0.20f, 0.34f),
+            new(0.22f, 0.20f, 0.34f),
+            new(-0.22f, 0.20f, -0.34f),
+            new(0.22f, 0.20f, -0.34f)
+        };
+        foreach (Vector3 lp in legPositions)
+        {
+            AddPart(root, new CylinderMesh { TopRadius = 0.085f, BottomRadius = 0.07f, Height = 0.40f }, darkFurMat, lp);
+        }
+        AddPart(root, new BoxMesh { Size = new Vector3(0.18f, 0.16f, 0.38f) }, darkFurMat, new Vector3(0f, 0.58f, -0.62f), new Vector3(-0.30f, 0f, 0f));
+    }
+
+    private void BuildCultistMesh(Node3D root)
+    {
+        StandardMaterial3D robeMat = CreateFlashableMaterial(new Color(0.16f, 0.12f, 0.26f), 0.08f, 0.82f);
+        StandardMaterial3D trimMat = CreateFlashableMaterial(new Color(0.38f, 0.34f, 0.48f), 0.35f, 0.55f);
+        StandardMaterial3D frostRuneMat = CreateFlashableMaterial(new Color(0.35f, 0.86f, 1.0f), 0.1f, 0.2f, new Color(0.32f, 0.78f, 1.0f), 2.4f);
+
+        // Tall hooded robe silhouette + bone/frost mask + glowing frost staff.
+        AddPart(root, new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.44f, Height = 0.95f }, robeMat, new Vector3(0f, 0.48f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.68f, 0.88f, 0.40f) }, robeMat, new Vector3(0f, 1.32f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.74f, 0.18f, 0.44f) }, trimMat, new Vector3(0f, 1.66f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.26f, Height = 0.48f }, robeMat, new Vector3(0f, 1.98f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.05f }, frostRuneMat, new Vector3(-0.08f, 1.94f, 0.19f));
+        AddPart(root, new SphereMesh { Radius = 0.05f }, frostRuneMat, new Vector3(0.08f, 1.94f, 0.19f));
+
+        _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.45f, 1.48f, 0.10f) };
+        root.AddChild(_weaponPivot);
+        AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.045f, Height = 1.95f }, trimMat, new Vector3(0f, -0.15f, 0.22f), new Vector3(0.35f, 0f, 0f));
+        AddPart(_weaponPivot, new SphereMesh { Radius = 0.13f }, frostRuneMat, new Vector3(0f, 0.76f, 0.56f));
+    }
+
     private void BuildTrainingDummyMesh(Node3D root)
     {
         StandardMaterial3D woodMat = CreateFlashableMaterial(new Color(0.45f, 0.32f, 0.18f), 0f, 0.85f);
@@ -1307,34 +1497,23 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         AddChild(_hudAnchor);
 
-        Color nameColor = Archetype switch
-        {
-            EnemyArchetype.VornaGateWarden => new Color(1.0f, 0.72f, 0.24f),
-            EnemyArchetype.RimeSwornGeneral => new Color(0.45f, 0.88f, 1.0f),
-            EnemyArchetype.TrainingDummy => new Color(0.90f, 0.84f, 0.62f),
-            _ => new Color(0.95f, 0.92f, 0.88f)
-        };
-
         _nameLabel = new Label3D
         {
             Name = "NameTag",
-            Text = Archetype == EnemyArchetype.TrainingDummy
-                ? DisplayName
-                : $"Lv.{EnemyLevel} {DisplayName}",
-            Billboard = BaseMaterial3D.BillboardModeEnum.Disabled,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             RenderPriority = 8,
             OutlineRenderPriority = 7,
             FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 34 : 24,
             OutlineSize = 6,
             PixelSize = 0.0068f,
-            Modulate = nameColor,
             OutlineModulate = new Color(0.03f, 0.03f, 0.05f, 0.95f),
             Position = new Vector3(0f, 0.24f, 0f)
         };
         _hudAnchor.AddChild(_nameLabel);
+        RefreshNameplateThreatDisplay(GameSession.Instance?.ActiveCharacter?.Level ?? 1);
 
-        // Camera-facing 3D health bar backing + fill.
+        // Camera-facing 3D health bar backing + fill (+Z faces the camera).
         MeshInstance3D bgBar = new MeshInstance3D
         {
             Name = "HpBack",
@@ -1370,10 +1549,52 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 RenderPriority = 6,
                 AlbedoColor = fillColor
             },
-            Position = new Vector3(0f, 0f, -0.015f),
+            Position = new Vector3(0f, 0f, 0.015f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
         _hudAnchor.AddChild(_hpBarFill);
+    }
+
+    private void RefreshNameplateThreatDisplay(int playerLevel)
+    {
+        _lastKnownPlayerLevel = playerLevel;
+        if (_nameLabel is null || !IsInstanceValid(_nameLabel))
+        {
+            return;
+        }
+
+        if (Archetype == EnemyArchetype.TrainingDummy)
+        {
+            _nameLabel.Text = DisplayName;
+            _nameLabel.Modulate = new Color(0.95f, 0.80f, 0.32f);
+            return;
+        }
+
+        int diff = EnemyLevel - playerLevel;
+        string prefix = diff >= 4
+            ? "[DEADLY] "
+            : diff >= 2
+                ? "[DANGER] "
+                : string.Empty;
+
+        string roleSuffix = Archetype switch
+        {
+            EnemyArchetype.VornaGateWarden => " [BOSS]",
+            EnemyArchetype.RimeSwornGeneral => " [ELITE]",
+            _ => string.Empty
+        };
+
+        Color threatColor = diff switch
+        {
+            >= 4 => new Color(1.0f, 0.22f, 0.22f),
+            >= 2 => new Color(1.0f, 0.56f, 0.18f),
+            >= -1 => new Color(0.95f, 0.92f, 0.84f),
+            >= -3 => new Color(0.45f, 0.86f, 0.52f),
+            _ => new Color(0.60f, 0.64f, 0.70f)
+        };
+
+        _nameLabel.Text = $"{prefix}{DisplayName} [Lv {EnemyLevel}]{roleSuffix}";
+        _nameLabel.Modulate = threatColor;
     }
 
     private void UpdateHealthBarVisual()
@@ -1385,8 +1606,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         float ratio = MaxHealth > 0f ? Mathf.Clamp(CurrentHealth / MaxHealth, 0f, 1f) : 0f;
         _hpBarFill.Scale = new Vector3(Mathf.Max(0.001f, ratio), 1f, 1f);
-        // When _hudAnchor.LookAt(cam) aligns -Z toward the camera, +X is screen-left.
-        _hpBarFill.Position = new Vector3(_hpBarWidth * (1f - ratio) * 0.5f, 0f, -0.015f);
+        // When +Z faces the camera, -X is screen-left so shrinking shifts center toward -X.
+        _hpBarFill.Position = new Vector3(-_hpBarWidth * (1f - ratio) * 0.5f, 0f, 0.015f);
         _hpBarFill.Visible = ratio > 0.001f;
     }
 

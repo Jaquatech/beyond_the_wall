@@ -6,10 +6,10 @@
 [ext_resource type="Script" path="res://Scripts/UI/GameUiRoot.cs" id="4_ui"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_nordic"]
-sky_top_color = Color(0.06, 0.11, 0.2, 1)
-sky_horizon_color = Color(0.32, 0.43, 0.54, 1)
-ground_bottom_color = Color(0.05, 0.07, 0.1, 1)
-ground_horizon_color = Color(0.22, 0.29, 0.36, 1)
+sky_top_color = Color(0.16, 0.26, 0.40, 1)
+sky_horizon_color = Color(0.46, 0.58, 0.68, 1)
+ground_bottom_color = Color(0.14, 0.19, 0.16, 1)
+ground_horizon_color = Color(0.32, 0.39, 0.42, 1)
 sun_angle_max = 28.0
 
 [sub_resource type="Sky" id="Sky_nordic"]
@@ -19,15 +19,16 @@ sky_material = SubResource("ProceduralSkyMaterial_nordic")
 background_mode = 2
 sky = SubResource("Sky_nordic")
 ambient_light_source = 3
-ambient_light_sky_contribution = 0.75
+ambient_light_sky_contribution = 0.85
+ambient_light_energy = 1.15
 tonemap_mode = 3
 ssao_enabled = true
 glow_enabled = true
 glow_intensity = 0.45
 glow_bloom = 0.08
 volumetric_fog_enabled = true
-volumetric_fog_density = 0.0085
-volumetric_fog_albedo = Color(0.68, 0.78, 0.88, 1)
+volumetric_fog_density = 0.0055
+volumetric_fog_albedo = Color(0.72, 0.82, 0.90, 1)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_bootstrap")
@@ -37,10 +38,10 @@ environment = SubResource("Environment_nordic")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.321394, 0.383022, 0, 0.766044, 0.642788, -0.5, -0.55667, 0.663414, 0, 28, 0)
-light_color = Color(0.9, 0.94, 1, 1)
-light_energy = 1.25
+light_color = Color(0.92, 0.96, 1, 1)
+light_energy = 1.35
 shadow_enabled = true
-directional_shadow_max_distance = 180.0
+directional_shadow_max_distance = 220.0
 
 [node name="LaplandWorld" type="Node3D" parent="."]
 script = ExtResource("2_world")

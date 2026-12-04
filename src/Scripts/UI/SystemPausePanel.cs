@@ -1,0 +1,229 @@
+using System;
+using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Player;
+using BeyondTheWall.Gameplay.World;
+using Godot;
+
+namespace BeyondTheWall.UI;
+
+/// <summary>
+/// Escape-triggered Nordic system pause menu offering camera angle presets,
+/// mouse sensitivity adjustment, Rovakylä Camp recall, character select return,
+/// and save-and-exit to desktop.
+/// </summary>
+public partial class SystemPausePanel : Control
+{
+    /// <summary>
+    /// Raised when the player chooses to resume gameplay or closes the menu.
+    /// </summary>
+    public event Action? ResumeRequested;
+
+    /// <summary>
+    /// Raised when the player saves and returns to the character select title overlay.
+    /// </summary>
+    public event Action? ReturnToCharacterSelectRequested;
+
+    private HSlider _sensitivitySlider = null!;
+    private Label _sensitivityValueLabel = null!;
+
+    /// <inheritdoc />
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Stop;
+
+        BuildLayout();
+        Refresh();
+    }
+
+    /// <summary>
+    /// Synchronizes UI controls such as camera mouse sensitivity from the active camera rig.
+    /// </summary>
+    public void Refresh()
+    {
+        if (_sensitivitySlider is null)
+        {
+            return;
+        }
+
+        float mult = Mathf.Clamp(ThirdPersonCameraRig.Instance?.MouseSensitivityMultiplier ?? 1.0f, 0.4f, 2.2f);
+        _sensitivitySlider.SetValueNoSignal(mult);
+        _sensitivityValueLabel.Text = $"{mult:0.00}x";
+    }
+
+    private void BuildLayout()
+    {
+        var scrim = new ColorRect
+        {
+            Color = UiThemeHelper.DimScrim,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        scrim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(scrim);
+
+        var center = new CenterContainer
+        {
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(center);
+
+        var panel = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(580f, 0f)
+        };
+        panel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 26, 22));
+        center.AddChild(panel);
+
+        var rootVBox = new VBoxContainer();
+        rootVBox.AddThemeConstantOverride("separation", 14);
+        panel.AddChild(rootVBox);
+
+        Label titleLabel = UiThemeHelper.CreateSectionHeader("BEYOND THE WALL — SYSTEM MENU", 21);
+        titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        rootVBox.AddChild(titleLabel);
+
+        rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
+
+        // 1. Resume Adventure ([Esc])
+        var resumeButton = new Button
+        {
+            Text = "Resume Adventure ([Esc])",
+            CustomMinimumSize = new Vector2(0f, 44f)
+        };
+        UiThemeHelper.ApplyButtonTheme(resumeButton, isPrimary: true, fontSize: 16);
+        resumeButton.Pressed += () => ResumeRequested?.Invoke();
+        rootVBox.AddChild(resumeButton);
+
+        // 2. Camera Angle Presets & Sensitivity
+        var cameraCard = new PanelContainer();
+        cameraCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
+        rootVBox.AddChild(cameraCard);
+
+        var camVBox = new VBoxContainer();
+        camVBox.AddThemeConstantOverride("separation", 10);
+        cameraCard.AddChild(camVBox);
+
+        camVBox.AddChild(UiThemeHelper.CreateStyledLabel("Camera Angle Presets", UiThemeHelper.PaleGoldText, 14));
+
+        var presetsRow = new HBoxContainer();
+        presetsRow.AddThemeConstantOverride("separation", 8);
+        camVBox.AddChild(presetsRow);
+
+        presetsRow.AddChild(CreatePresetButton("High Tactical View", -52f, 15.0f));
+        presetsRow.AddChild(CreatePresetButton("Balanced Third-Person", -35f, 11.0f));
+        presetsRow.AddChild(CreatePresetButton("Close Action View", -20f, 6.8f));
+
+        var sensHeaderRow = new HBoxContainer();
+        sensHeaderRow.AddThemeConstantOverride("separation", 10);
+        camVBox.AddChild(sensHeaderRow);
+
+        Label sensLabel = UiThemeHelper.CreateStyledLabel("Camera Mouse Sensitivity", UiThemeHelper.ParchmentText, 13);
+        sensLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        sensHeaderRow.AddChild(sensLabel);
+
+        _sensitivityValueLabel = UiThemeHelper.CreateStyledLabel("1.00x", UiThemeHelper.GoldAccent, 13);
+        sensHeaderRow.AddChild(_sensitivityValueLabel);
+
+        _sensitivitySlider = new HSlider
+        {
+            MinValue = 0.4,
+            MaxValue = 2.2,
+            Step = 0.05,
+            Value = 1.0,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 22f)
+        };
+        _sensitivitySlider.ValueChanged += OnSensitivityChanged;
+        camVBox.AddChild(_sensitivitySlider);
+
+        // 3. Recall to Rovakylä Camp
+        var recallButton = new Button
+        {
+            Text = "Recall to Rovakylä Camp",
+            CustomMinimumSize = new Vector2(0f, 40f)
+        };
+        UiThemeHelper.ApplyButtonTheme(recallButton, fontSize: 15);
+        recallButton.Pressed += OnRecallPressed;
+        rootVBox.AddChild(recallButton);
+
+        // 4. Save & Return to Character Select
+        var charSelectButton = new Button
+        {
+            Text = "Save & Return to Character Select",
+            CustomMinimumSize = new Vector2(0f, 40f)
+        };
+        UiThemeHelper.ApplyButtonTheme(charSelectButton, fontSize: 15);
+        charSelectButton.Pressed += OnReturnToCharacterSelectPressed;
+        rootVBox.AddChild(charSelectButton);
+
+        rootVBox.AddChild(UiThemeHelper.CreateDivider());
+
+        // 5. Save & Exit to Desktop (crimson/gold)
+        var exitButton = new Button
+        {
+            Text = "Save & Exit to Desktop",
+            CustomMinimumSize = new Vector2(0f, 44f)
+        };
+        UiThemeHelper.ApplyButtonTheme(exitButton, isDanger: true, fontSize: 15);
+        exitButton.AddThemeStyleboxOverride(
+            "normal",
+            UiThemeHelper.CreateButtonStyle(new Color(0.26f, 0.07f, 0.08f, 0.98f), UiThemeHelper.GoldAccent, 2));
+        exitButton.Pressed += OnSaveAndExitPressed;
+        rootVBox.AddChild(exitButton);
+    }
+
+    private static Button CreatePresetButton(string label, float pitchDegrees, float distance)
+    {
+        var button = new Button
+        {
+            Text = label,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f)
+        };
+        UiThemeHelper.ApplyButtonTheme(button, fontSize: 12);
+        button.Pressed += () => ThirdPersonCameraRig.Instance?.ApplyCameraPreset(pitchDegrees, distance);
+        return button;
+    }
+
+    private void OnSensitivityChanged(double value)
+    {
+        float mult = (float)value;
+        if (ThirdPersonCameraRig.Instance is { } rig)
+        {
+            rig.MouseSensitivityMultiplier = mult;
+        }
+
+        _sensitivityValueLabel.Text = $"{mult:0.00}x";
+    }
+
+    private void OnRecallPressed()
+    {
+        if (PlayerController3D.Instance is { } player)
+        {
+            Vector3 campPos = (LaplandWorldBuilder.Instance?.TownSpawnPoint ?? new Vector3(0f, 2f, 2f))
+                + new Vector3(0f, 0.8f, 0f);
+            player.Velocity = Vector3.Zero;
+            player.GlobalPosition = campPos;
+        }
+
+        GameSession.Instance?.PostNotification("Recalled to Rovakylä Frontier Camp.");
+        ResumeRequested?.Invoke();
+    }
+
+    private void OnReturnToCharacterSelectPressed()
+    {
+        GameSession.Instance?.SaveActiveCharacter();
+        ReturnToCharacterSelectRequested?.Invoke();
+    }
+
+    private void OnSaveAndExitPressed()
+    {
+        GameSession.Instance?.SaveActiveCharacter();
+        GetTree().Quit(0);
+    }
+}

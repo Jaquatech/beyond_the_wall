@@ -6,20 +6,21 @@ namespace BeyondTheWall.Gameplay.Player
 {
     /// <summary>
     /// Smooth third-person trailing camera rig (<c>YawPivot -&gt; PitchPivot -&gt; SpringArm3D -&gt; Camera3D</c>)
-    /// supporting captured mouse look, gamepad right-stick orbit, scroll-wheel zoom (3.5m–10.5m),
-    /// and automatic pause when any UI modal is open.
+    /// supporting captured or dragged mouse look, arrow-key orbit, gamepad right-stick orbit,
+    /// scroll-wheel zoom (4.5m–20m), and automatic pause when any UI modal is open.
     /// </summary>
     public partial class ThirdPersonCameraRig : Node3D
     {
-        private const float MinDistance = 3.5f;
-        private const float MaxDistance = 10.5f;
-        private const float DefaultDistance = 6.5f;
-        private const float ZoomStep = 0.75f;
+        private const float MinDistance = 4.5f;
+        private const float MaxDistance = 20.0f;
+        private const float DefaultDistance = 11.0f;
+        private const float ZoomStep = 1.1f;
         private const float MouseSensitivity = 0.0026f;
         private const float StickLookSpeed = 2.4f;
+        private const float ArrowLookSpeed = 1.9f;
         private const float StickDeadzone = 0.16f;
-        private static readonly float MinPitchRad = Mathf.DegToRad(-65f);
-        private static readonly float MaxPitchRad = Mathf.DegToRad(26f);
+        private static readonly float MinPitchRad = Mathf.DegToRad(-72f);
+        private static readonly float MaxPitchRad = Mathf.DegToRad(-10f);
 
         private Node3D _yawPivot = null!;
         private Node3D _pitchPivot = null!;
@@ -28,11 +29,21 @@ namespace BeyondTheWall.Gameplay.Player
         private readonly Random _shakeRng = new();
 
         private float _yaw;
-        private float _pitch = Mathf.DegToRad(-22f);
+        private float _pitch = Mathf.DegToRad(-35f);
         private float _targetDistance = DefaultDistance;
         private float _shakeTimeRemaining;
         private float _shakeDuration = 0.25f;
         private float _shakeIntensity;
+
+        /// <summary>
+        /// Gets the active singleton <see cref="ThirdPersonCameraRig"/> instance in the scene tree.
+        /// </summary>
+        public static ThirdPersonCameraRig? Instance { get; private set; }
+
+        /// <summary>
+        /// Gets or sets the user-configurable multiplier applied to camera mouse look sensitivity.
+        /// </summary>
+        public float MouseSensitivityMultiplier { get; set; } = 1.0f;
 
         /// <summary>
         /// Gets the active <see cref="Camera3D"/> managed by this rig.
@@ -71,10 +82,40 @@ namespace BeyondTheWall.Gameplay.Player
         }
 
         /// <inheritdoc />
+        public override void _EnterTree()
+        {
+            Instance = this;
+        }
+
+        /// <inheritdoc />
+        public override void _ExitTree()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        /// <inheritdoc />
         public override void _Ready()
         {
-            Position = new Vector3(0f, 1.55f, 0f);
+            Instance = this;
+            Position = new Vector3(0f, 1.85f, 0f);
             BuildHierarchy();
+        }
+
+        /// <summary>
+        /// Applies a camera pitch angle (in degrees, clamped strictly above ground) and zoom distance preset.
+        /// </summary>
+        public void ApplyCameraPreset(float pitchDegrees, float distance)
+        {
+            _pitch = Mathf.Clamp(Mathf.DegToRad(pitchDegrees), MinPitchRad, MaxPitchRad);
+            _targetDistance = Mathf.Clamp(distance, MinDistance, MaxDistance);
+
+            if (IsInstanceValid(_pitchPivot) && IsInstanceValid(_yawPivot))
+            {
+                ApplyPivotAngles();
+            }
         }
 
         /// <summary>
@@ -107,10 +148,13 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             if (@event is InputEventMouseMotion mouseMotion &&
-                Input.MouseMode == Input.MouseModeEnum.Captured)
+                (Input.MouseMode == Input.MouseModeEnum.Captured
+                    || Input.IsMouseButtonPressed(MouseButton.Middle)
+                    || Input.IsMouseButtonPressed(MouseButton.Right)))
             {
-                _yaw -= mouseMotion.Relative.X * MouseSensitivity;
-                _pitch = Mathf.Clamp(_pitch - (mouseMotion.Relative.Y * MouseSensitivity), MinPitchRad, MaxPitchRad);
+                float sensitivity = MouseSensitivity * Mathf.Clamp(MouseSensitivityMultiplier, 0.2f, 3.0f);
+                _yaw -= mouseMotion.Relative.X * sensitivity;
+                _pitch = Mathf.Clamp(_pitch - (mouseMotion.Relative.Y * sensitivity), MinPitchRad, MaxPitchRad);
                 ApplyPivotAngles();
             }
             else if (@event is InputEventMouseButton { Pressed: true } mouseBtn)
@@ -146,6 +190,16 @@ namespace BeyondTheWall.Gameplay.Player
                     _pitch = Mathf.Clamp(_pitch - (stickY * StickLookSpeed * dt), MinPitchRad, MaxPitchRad);
                     ApplyPivotAngles();
                 }
+
+                float arrowX = (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f);
+                float arrowY = (Input.IsKeyPressed(Key.Down) ? 1f : 0f) - (Input.IsKeyPressed(Key.Up) ? 1f : 0f);
+
+                if (Mathf.Abs(arrowX) > 0f || Mathf.Abs(arrowY) > 0f)
+                {
+                    _yaw -= arrowX * ArrowLookSpeed * dt;
+                    _pitch = Mathf.Clamp(_pitch - (arrowY * ArrowLookSpeed * dt), MinPitchRad, MaxPitchRad);
+                    ApplyPivotAngles();
+                }
             }
 
             _springArm.SpringLength = Mathf.Lerp(_springArm.SpringLength, _targetDistance, Mathf.Min(1f, dt * 12f));
@@ -163,7 +217,7 @@ namespace BeyondTheWall.Gameplay.Player
             _springArm = new SpringArm3D
             {
                 Name = "SpringArm3D",
-                CollisionMask = 1u,
+                CollisionMask = 16u,
                 SpringLength = DefaultDistance,
                 Margin = 0.25f,
                 Shape = new SphereShape3D { Radius = 0.22f }

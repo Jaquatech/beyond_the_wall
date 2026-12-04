@@ -469,8 +469,9 @@ public partial class ForgeCraftingPanel : Control
         infoCol.AddThemeConstantOverride("separation", 3);
         row.AddChild(infoCol);
 
+        string titleText = FormatRecipeTitle(recipe);
         Label titleLbl = UiThemeHelper.CreateStyledLabel(
-            $"[Tier {recipe.Tier}] {recipe.DisplayLabel}  ({recipe.MinRoll:0.##} – {recipe.MaxRoll:0.##})",
+            titleText,
             UiThemeHelper.PaleGoldText,
             14,
             wrap: true);
@@ -520,6 +521,27 @@ public partial class ForgeCraftingPanel : Control
         row.AddChild(forgeBtn);
 
         return card;
+    }
+
+    private static string FormatRecipeTitle(CraftingRecipeOption recipe)
+    {
+        if (recipe.DisplayLabel.Contains('(', StringComparison.Ordinal))
+        {
+            return $"[Tier {recipe.Tier}] {recipe.DisplayLabel}";
+        }
+
+        bool isPercentStat = recipe.StatId is "cold_resist"
+            or "lightning_resist"
+            or "crit_chance"
+            or "crit_damage"
+            or "move_speed"
+            or "core_skill_damage";
+
+        string range = isPercentStat
+            ? $"{recipe.MinRoll * 100f:0.#}% – {recipe.MaxRoll * 100f:0.#}%"
+            : $"{recipe.MinRoll:0.##} – {recipe.MaxRoll:0.##}";
+
+        return $"[Tier {recipe.Tier}] {recipe.DisplayLabel}  ({range})";
     }
 
     private ItemData? ResolveSelectedTarget(CharacterSaveData character, out bool isEquipped)

@@ -177,7 +177,7 @@ public partial class GameSession : Node
         }
 
         int lvl = Math.Max(1, currentLevel);
-        return 100L * lvl + 25L * lvl * lvl;
+        return 380L * lvl + 110L * lvl * lvl;
     }
 
     /// <summary>

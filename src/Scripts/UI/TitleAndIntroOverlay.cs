@@ -138,6 +138,26 @@ public partial class TitleAndIntroOverlay : Control
         columns.AddChild(BuildSavedRosterColumn());
         columns.AddChild(BuildNewHeroColumn());
         columns.AddChild(BuildPrologueColumn());
+
+        var footerRow = new HBoxContainer();
+        footerRow.AddThemeConstantOverride("separation", 12);
+        rootVBox.AddChild(footerRow);
+
+        Label footerHint = UiThemeHelper.CreateStyledLabel(
+            "Saves are stored in your user profile directory.",
+            UiThemeHelper.MutedText,
+            12);
+        footerHint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        footerRow.AddChild(footerHint);
+
+        var exitDesktopButton = new Button
+        {
+            Text = "Exit to Desktop",
+            CustomMinimumSize = new Vector2(180f, 38f)
+        };
+        UiThemeHelper.ApplyButtonTheme(exitDesktopButton, isDanger: true, fontSize: 14);
+        exitDesktopButton.Pressed += () => GetTree().Quit(0);
+        footerRow.AddChild(exitDesktopButton);
     }
 
     private Control BuildSavedRosterColumn()

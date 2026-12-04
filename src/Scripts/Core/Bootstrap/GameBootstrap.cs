@@ -32,7 +32,15 @@ namespace BeyondTheWall.Core.Bootstrap
             PositionPlayerAtTownSpawn();
             LogStartupDiagnostics();
 
-            if (HasCommandLineFlag(SelfTestFlag))
+            bool isSelfTest = HasCommandLineFlag(SelfTestFlag);
+            bool isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
+            if (!isSelfTest && !isHeadless)
+            {
+                DisplayServer.WindowMoveToForeground();
+                GetWindow()?.GrabFocus();
+            }
+
+            if (isSelfTest)
             {
                 RunSelfTest();
                 return;

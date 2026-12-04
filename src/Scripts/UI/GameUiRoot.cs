@@ -23,9 +23,10 @@ public partial class GameUiRoot : CanvasLayer
     private CharacterInventoryPanel _characterPanel = null!;
     private SkillTreePanel _skillTreePanel = null!;
     private ForgeCraftingPanel _forgePanel = null!;
+    private SystemPausePanel _systemPausePanel = null!;
 
-    private bool _cursorReleasedByEsc;
     private bool _isHeadless;
+    private bool _isSelfTest;
 
     /// <inheritdoc />
     public override void _EnterTree()
@@ -63,10 +64,10 @@ public partial class GameUiRoot : CanvasLayer
         BuildOverlays();
         WireSignals();
 
-        bool isSelfTest = HasCommandLineFlag(SelfTestFlag);
+        _isSelfTest = HasCommandLineFlag(SelfTestFlag);
         bool hasActiveCharacter = GameSession.Instance?.ActiveCharacter is not null;
 
-        if (isSelfTest)
+        if (_isSelfTest)
         {
             _titleOverlay.Visible = false;
             _hudOverlay.Visible = hasActiveCharacter;
@@ -80,6 +81,7 @@ public partial class GameUiRoot : CanvasLayer
         _characterPanel.Visible = false;
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
+        _systemPausePanel.Visible = false;
 
         SyncModalAndMouseState();
     }
@@ -106,29 +108,39 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
-        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
+        bool isEscOrStart = (@event is InputEventKey escKey && escKey.Pressed && !escKey.Echo && escKey.Keycode == Key.Escape)
+            || (@event is InputEventJoypadButton joyBtn && joyBtn.Pressed && joyBtn.ButtonIndex == JoyButton.Start);
+
+        if (isEscOrStart)
         {
-            if (keyEvent.Keycode == Key.F)
+            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible)
             {
-                ToggleForgePanel();
-                GetViewport().SetInputAsHandled();
-                return;
+                CloseAllModals();
+            }
+            else
+            {
+                ToggleSystemMenu();
             }
 
-            if (keyEvent.Keycode == Key.Escape)
-            {
-                if (HasAnyModalPanelOpen())
-                {
-                    CloseAllModals();
-                }
-                else
-                {
-                    _cursorReleasedByEsc = !_cursorReleasedByEsc;
-                    SyncModalAndMouseState();
-                }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
-                GetViewport().SetInputAsHandled();
-            }
+        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && keyEvent.Keycode == Key.F)
+        {
+            ToggleForgePanel();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event is InputEventMouseButton { Pressed: true } mouseBtn &&
+            (mouseBtn.ButtonIndex == MouseButton.Left || mouseBtn.ButtonIndex == MouseButton.Right) &&
+            !HasAnyModalPanelOpen() &&
+            !_isHeadless &&
+            Godot.Input.MouseMode != Godot.Input.MouseModeEnum.Captured)
+        {
+            Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured;
+            GetWindow()?.GrabFocus();
         }
     }
 
@@ -189,12 +201,35 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
-    /// Closes all modal gameplay panels (Character, Skill Tree, and Forge).
+    /// Toggles the Escape System / Pause / Exit menu modal panel.
+    /// </summary>
+    public void ToggleSystemMenu()
+    {
+        bool nextState = !_systemPausePanel.Visible;
+        CloseAllModalsInternal();
+        _systemPausePanel.Visible = nextState;
+        if (nextState)
+        {
+            _systemPausePanel.Refresh();
+        }
+        SyncModalAndMouseState();
+        if (!nextState)
+        {
+            FocusGameWindow();
+        }
+    }
+
+    /// <summary>
+    /// Closes all modal gameplay panels (Character, Skill Tree, Forge, and System Menu).
     /// </summary>
     public void CloseAllModals()
     {
         CloseAllModalsInternal();
         SyncModalAndMouseState();
+        if (!_titleOverlay.Visible)
+        {
+            FocusGameWindow();
+        }
     }
 
     private void BuildOverlays()
@@ -210,6 +245,9 @@ public partial class GameUiRoot : CanvasLayer
 
         _forgePanel = new ForgeCraftingPanel { Name = "ForgeCraftingPanel" };
         AddChild(_forgePanel);
+
+        _systemPausePanel = new SystemPausePanel { Name = "SystemPausePanel" };
+        AddChild(_systemPausePanel);
 
         _titleOverlay = new TitleAndIntroOverlay { Name = "TitleAndIntroOverlay" };
         AddChild(_titleOverlay);
@@ -229,6 +267,9 @@ public partial class GameUiRoot : CanvasLayer
         _forgePanel.CloseRequested += CloseAllModals;
         _forgePanel.GearModified += OnForgeGearModified;
 
+        _systemPausePanel.ResumeRequested += CloseAllModals;
+        _systemPausePanel.ReturnToCharacterSelectRequested += OnReturnToCharacterSelect;
+
         if (GameSession.Instance is { } session)
         {
             session.SessionStarted += OnSessionStarted;
@@ -240,8 +281,17 @@ public partial class GameUiRoot : CanvasLayer
         _titleOverlay.Visible = false;
         _hudOverlay.Visible = true;
         CloseAllModalsInternal();
-        _cursorReleasedByEsc = false;
         _hudOverlay.RefreshAll();
+        SyncModalAndMouseState();
+        FocusGameWindow();
+    }
+
+    private void OnReturnToCharacterSelect()
+    {
+        CloseAllModalsInternal();
+        _hudOverlay.Visible = false;
+        _titleOverlay.Visible = true;
+        _titleOverlay.RefreshCharacters();
         SyncModalAndMouseState();
     }
 
@@ -256,14 +306,15 @@ public partial class GameUiRoot : CanvasLayer
         _characterPanel.Visible = false;
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
-        _cursorReleasedByEsc = false;
+        _systemPausePanel.Visible = false;
     }
 
     private bool HasAnyModalPanelOpen()
     {
         return _characterPanel.Visible
             || _skillTreePanel.Visible
-            || _forgePanel.Visible;
+            || _forgePanel.Visible
+            || _systemPausePanel.Visible;
     }
 
     private void SyncModalAndMouseState()
@@ -279,10 +330,20 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
-        bool showCursor = modalOpen || _cursorReleasedByEsc;
-        Godot.Input.MouseMode = showCursor
+        Godot.Input.MouseMode = modalOpen
             ? Godot.Input.MouseModeEnum.Visible
             : Godot.Input.MouseModeEnum.Captured;
+    }
+
+    private void FocusGameWindow()
+    {
+        if (_isHeadless || _isSelfTest)
+        {
+            return;
+        }
+
+        DisplayServer.WindowMoveToForeground();
+        GetWindow()?.GrabFocus();
     }
 
     private static bool HasCommandLineFlag(string flag)

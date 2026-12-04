@@ -16,6 +16,8 @@ namespace BeyondTheWall.UI;
 /// </summary>
 public partial class HudOverlay : Control
 {
+    private static readonly Vector3 RoutamuuriGateRef = new(0f, 4f, -134f);
+
     private static readonly string[] SkillActions =
     {
         "skill_primary",
@@ -55,10 +57,12 @@ public partial class HudOverlay : Control
     private Label _bossPercentLabel = null!;
 
     // Zone & Objective banner
+    private Label _zoneLocationLabel = null!;
     private Label _objectiveLabel = null!;
     private Button _charShortcutButton = null!;
     private Button _skillsShortcutButton = null!;
     private Button _forgeShortcutButton = null!;
+    private Button _menuShortcutButton = null!;
 
     // Bottom Action Bar
     private ProgressBar _xpBar = null!;
@@ -112,6 +116,7 @@ public partial class HudOverlay : Control
         }
 
         float dt = (float)delta;
+        UpdateZoneAndCompass();
         UpdateBossBar();
         UpdateSkillCooldowns();
         UpdateContextualForgePrompt();
@@ -277,28 +282,35 @@ public partial class HudOverlay : Control
             MouseFilter = MouseFilterEnum.Stop
         };
         topRight.SetAnchorsPreset(LayoutPreset.TopRight);
-        topRight.OffsetLeft = -470f;
+        topRight.OffsetLeft = -530f;
         topRight.OffsetRight = -18f;
         topRight.OffsetTop = 18f;
-        topRight.OffsetBottom = 132f;
+        topRight.OffsetBottom = 156f;
         topRight.AddThemeStyleboxOverride(
             "panel",
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 1, 4, 14, 10));
         AddChild(topRight);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 8);
+        vbox.AddThemeConstantOverride("separation", 6);
         topRight.AddChild(vbox);
+
+        _zoneLocationLabel = UiThemeHelper.CreateStyledLabel(
+            "Rovakylä Frontier Camp  •  Camp 0m  |  Gate 136m",
+            UiThemeHelper.GoldAccent,
+            13,
+            wrap: true);
+        vbox.AddChild(_zoneLocationLabel);
 
         _objectiveLabel = UiThemeHelper.CreateStyledLabel(
             "Act I: Lapland Frontier — Reach Lv 20 & Defeat Vorna at the Routamuuri Gate",
             UiThemeHelper.PaleGoldText,
-            13,
+            12,
             wrap: true);
         vbox.AddChild(_objectiveLabel);
 
         var shortcutRow = new HBoxContainer();
-        shortcutRow.AddThemeConstantOverride("separation", 8);
+        shortcutRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(shortcutRow);
 
         _charShortcutButton = new Button
@@ -327,6 +339,15 @@ public partial class HudOverlay : Control
         UiThemeHelper.ApplyButtonTheme(_forgeShortcutButton, fontSize: 12);
         _forgeShortcutButton.Pressed += () => ForgeButtonPressed?.Invoke();
         shortcutRow.AddChild(_forgeShortcutButton);
+
+        _menuShortcutButton = new Button
+        {
+            Text = "[Esc] Menu",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        UiThemeHelper.ApplyButtonTheme(_menuShortcutButton, fontSize: 12);
+        _menuShortcutButton.Pressed += () => GameUiRoot.Instance?.ToggleSystemMenu();
+        shortcutRow.AddChild(_menuShortcutButton);
     }
 
     private void BuildBottomActionBar()
@@ -756,6 +777,29 @@ public partial class HudOverlay : Control
             "skill_4" => "Tempest of Ukko",
             _ => actionName
         };
+    }
+
+    private void UpdateZoneAndCompass()
+    {
+        if (_zoneLocationLabel is null)
+        {
+            return;
+        }
+
+        PlayerController3D? player = PlayerController3D.Instance;
+        if (player is null)
+        {
+            return;
+        }
+
+        LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
+        Vector3 pos = player.GlobalPosition;
+        string subZone = world?.GetSubZoneLabelAt(pos) ?? "Lapland Frontier";
+        Vector3 town = world?.TownSpawnPoint ?? new Vector3(0f, 0f, 2f);
+        float campDist = new Vector2(pos.X - town.X, pos.Z - town.Z).Length();
+        float gateDist = new Vector2(pos.X - RoutamuuriGateRef.X, pos.Z - RoutamuuriGateRef.Z).Length();
+
+        _zoneLocationLabel.Text = $"{subZone}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m";
     }
 
     private void UpdateBossBar()
