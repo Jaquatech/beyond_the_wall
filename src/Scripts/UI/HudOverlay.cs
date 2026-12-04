@@ -213,6 +213,8 @@ public partial class HudOverlay : Control
     private readonly List<ToastEntry> _activeToasts = new();
 
     private CharacterClassType? _cachedSkillClass;
+    private int _lastSkillBarLevel = -1;
+    private int _lastSkillBarUnspent = -1;
 
     /// <inheritdoc />
     public override void _Ready()
@@ -323,6 +325,10 @@ public partial class HudOverlay : Control
         bool isWarrior = character.ClassType == CharacterClassType.Warrior;
 
         RefreshShortcutLabels(character);
+        if (_lastSkillBarLevel != character.Level || _lastSkillBarUnspent != character.UnspentSkillPoints)
+        {
+            RefreshSkillBarState(character);
+        }
 
         long nextXp = Math.Max(1L, session.GetExperienceForNextLevel(character.Level));
         _levelLabel.Text = $"LV {character.Level}";
@@ -1168,6 +1174,10 @@ public partial class HudOverlay : Control
         if (GameSession.Instance?.ActiveCharacter is { } character)
         {
             RefreshShortcutLabels(character);
+        if (_lastSkillBarLevel != character.Level || _lastSkillBarUnspent != character.UnspentSkillPoints)
+        {
+            RefreshSkillBarState(character);
+        }
         }
     }
 
@@ -1219,6 +1229,9 @@ public partial class HudOverlay : Control
 
     private void RefreshSkillBarState(CharacterSaveData character)
     {
+        _lastSkillBarLevel = character.Level;
+        _lastSkillBarUnspent = character.UnspentSkillPoints;
+
         foreach (SkillSlotWidget slot in _skillSlots)
         {
             SkillNodeDefinition? node = SkillTreeCatalog.GetNodeForActionSlot(character.ClassType, slot.ActionName);
@@ -1245,25 +1258,26 @@ public partial class HudOverlay : Control
             }
             else
             {
+                // Unallocated (0 points in Skill Tree): show an unmistakably EMPTY slot — never show unlearned skill names as equipped!
                 int reqLv = node?.RequiredCharacterLevel ?? 2;
                 bool canUnlockNow = node is not null && SkillTreeCatalog.CanAllocateNode(character, node.NodeId, out _);
                 slot.NameLabel.Text = canUnlockNow
-                    ? $"✨ {displayName}\n[K] Unlock"
-                    : $"🔒 Lv {reqLv}\n{displayName}";
+                    ? "Empty Slot\n[K] +Learn"
+                    : "Empty\n—";
                 slot.NameLabel.AddThemeColorOverride(
                     "font_color",
-                    canUnlockNow ? UiThemeHelper.CraftedCyan : new Color(0.48f, 0.48f, 0.50f));
+                    canUnlockNow ? new Color(0.62f, 0.78f, 0.84f) : new Color(0.36f, 0.36f, 0.38f));
                 slot.GlyphLabel.AddThemeColorOverride(
                     "font_color",
-                    canUnlockNow ? UiThemeHelper.CraftedCyan : new Color(0.44f, 0.44f, 0.46f));
+                    new Color(0.40f, 0.40f, 0.42f));
                 slot.Frame.TooltipText = canUnlockNow
-                    ? $"{displayName} is ready to unlock! Click or press [K] to learn."
-                    : $"{displayName} — Unlocks in [K] Skill Tree at Level {reqLv}.";
+                    ? $"Empty Skill Slot — You have unspent points! Press [K] to unlock {displayName}."
+                    : $"Empty Skill Slot — Unlock {displayName} in [K] Skill Tree (Requires Lv {reqLv}).";
                 slot.Frame.AddThemeStyleboxOverride(
                     "panel",
                     UiThemeHelper.CreatePanelStyle(
-                        UiThemeHelper.SlotEmptyBg,
-                        canUnlockNow ? UiThemeHelper.CraftedCyan : UiThemeHelper.IronBorder,
+                        new Color(0.035f, 0.038f, 0.048f, 0.88f),
+                        canUnlockNow ? new Color(0.30f, 0.48f, 0.56f, 0.85f) : new Color(0.18f, 0.18f, 0.21f, 0.85f),
                         1,
                         4,
                         5,

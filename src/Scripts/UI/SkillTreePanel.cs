@@ -154,25 +154,30 @@ internal sealed partial class SkillGraphCanvas : Control
 
             Color borderColor;
             Color titleColor;
+            Color cardBg;
             if (rank >= node.MaxRank)
             {
                 borderColor = UiThemeHelper.GoldAccent;
                 titleColor = UiThemeHelper.GoldAccent;
+                cardBg = new Color(0.17f, 0.135f, 0.065f, 0.98f);
             }
             else if (rank > 0)
             {
-                borderColor = UiThemeHelper.BronzeBorder;
+                borderColor = UiThemeHelper.GoldAccent;
                 titleColor = UiThemeHelper.PaleGoldText;
+                cardBg = new Color(0.14f, 0.115f, 0.065f, 0.98f);
             }
             else if (canAllocate)
             {
-                borderColor = UiThemeHelper.CraftedCyan;
-                titleColor = UiThemeHelper.ParchmentText;
+                borderColor = new Color(0.34f, 0.68f, 0.78f, 0.90f);
+                titleColor = new Color(0.76f, 0.82f, 0.86f);
+                cardBg = UiThemeHelper.SlotEmptyBg;
             }
             else
             {
                 borderColor = UiThemeHelper.IronBorder;
-                titleColor = UiThemeHelper.MutedText;
+                titleColor = new Color(0.45f, 0.45f, 0.48f);
+                cardBg = new Color(0.045f, 0.048f, 0.058f, 0.92f);
             }
 
             var btn = new Button
@@ -181,6 +186,10 @@ internal sealed partial class SkillGraphCanvas : Control
                 CustomMinimumSize = new Vector2(NodeWidth, NodeHeight)
             };
             UiThemeHelper.ApplyCardButtonTheme(btn, borderColor, isSelected: isSelected, paddingH: 6, paddingV: 4);
+            if (!isSelected)
+            {
+                btn.AddThemeStyleboxOverride("normal", UiThemeHelper.CreateButtonStyle(cardBg, borderColor, rank > 0 ? 2 : 1, 4, 6, 4));
+            }
 
             string capturedId = node.NodeId;
             btn.Pressed += () => NodeSelected?.Invoke(capturedId);
