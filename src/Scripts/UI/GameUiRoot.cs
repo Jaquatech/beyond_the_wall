@@ -180,15 +180,14 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
+        // Keep OS mouse cursor completely free (Visible) at all times so Windows never traps the mouse!
         if (@event is InputEventMouseButton { Pressed: true } mouseBtn &&
             (mouseBtn.ButtonIndex == MouseButton.Left || mouseBtn.ButtonIndex == MouseButton.Right) &&
             !HasAnyModalPanelOpen() &&
             !_manualPauseActive &&
             !_focusLostPaused &&
-            !_isHeadless &&
-            Godot.Input.MouseMode != Godot.Input.MouseModeEnum.Captured)
+            !_isHeadless)
         {
-            Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured;
             GetWindow()?.GrabFocus();
         }
     }
@@ -442,10 +441,8 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
-        bool releaseMouse = modalOpen || _manualPauseActive || _focusLostPaused;
-        Godot.Input.MouseMode = releaseMouse
-            ? Godot.Input.MouseModeEnum.Visible
-            : Godot.Input.MouseModeEnum.Captured;
+        // Always keep the OS cursor Visible (free to move in/out of the window and click HUD buttons).
+        Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible;
     }
 
     private void FocusGameWindow()

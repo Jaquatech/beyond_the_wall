@@ -367,12 +367,15 @@ namespace BeyondTheWall.Gameplay.Player
                 return;
             }
 
-            if (IsActionJustPressedSafe("skill_primary") || IsActionPressedSafe("skill_primary"))
+            bool mouseOverUi = GetViewport()?.GuiGetHoveredControl() != null;
+
+            if (!mouseOverUi && (IsActionJustPressedSafe("skill_primary") || IsActionPressedSafe("skill_primary")))
             {
                 TryExecuteSkill("skill_primary");
             }
 
-            if (IsActionJustPressedSafe("skill_core"))
+            bool gamepadCore = Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.45f;
+            if (_cameraRig.ConsumeQuickRightClick() || gamepadCore)
             {
                 TryExecuteSkill("skill_core");
             }
@@ -1253,6 +1256,11 @@ namespace BeyondTheWall.Gameplay.Player
 
         private Vector3 ResolveAimDirection()
         {
+            if (TryGetCursorGroundDirection(out Vector3 cursorDir))
+            {
+                return cursorDir;
+            }
+
             IDamageable? aimed = FindBestAimTarget(18.0f);
             if (aimed != null)
             {
@@ -1265,6 +1273,42 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             return _cameraRig.ForwardFlat;
+        }
+
+        private bool TryGetCursorGroundDirection(out Vector3 flatDir)
+        {
+            flatDir = Vector3.Zero;
+            if (BeyondTheWall.Core.Input.InputDeviceManager.Instance?.CurrentDevice == BeyondTheWall.Core.Input.InputDeviceType.Gamepad)
+            {
+                return false;
+            }
+
+            Viewport? vp = GetViewport();
+            Camera3D? cam = _cameraRig?.Camera;
+            if (vp == null || cam == null || !IsInstanceValid(cam) || string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            Vector2 mousePos = vp.GetMousePosition();
+            Vector3 rayOrigin = cam.ProjectRayOrigin(mousePos);
+            Vector3 rayDir = cam.ProjectRayNormal(mousePos);
+            Plane groundPlane = new(Vector3.Up, GlobalPosition.Y + 0.5f);
+            Vector3? hit = groundPlane.IntersectsRay(rayOrigin, rayDir);
+            if (hit is not { } worldHit)
+            {
+                return false;
+            }
+
+            Vector3 delta = worldHit - GlobalPosition;
+            delta.Y = 0f;
+            if (delta.LengthSquared() < 0.05f)
+            {
+                return false;
+            }
+
+            flatDir = delta.Normalized();
+            return true;
         }
 
         private Vector3 ResolveAimDirection3D(Vector3 origin)

@@ -34,6 +34,24 @@ namespace BeyondTheWall.Gameplay.Player
         private float _shakeTimeRemaining;
         private float _shakeDuration = 0.25f;
         private float _shakeIntensity;
+        private bool _rmbDownInWorld;
+        private float _rmbDragPixels;
+        private bool _pendingQuickRightClick;
+
+        /// <summary>
+        /// Returns true once when the player performs a quick Right-Click (&lt; 7px drag) in the 3D world
+        /// rather than holding Right-Click to drag/orbit the camera.
+        /// </summary>
+        public bool ConsumeQuickRightClick()
+        {
+            if (!_pendingQuickRightClick)
+            {
+                return false;
+            }
+
+            _pendingQuickRightClick = false;
+            return true;
+        }
 
         /// <summary>
         /// Gets the active singleton <see cref="ThirdPersonCameraRig"/> instance in the scene tree.
@@ -148,11 +166,28 @@ namespace BeyondTheWall.Gameplay.Player
                 return;
             }
 
-            if (@event is InputEventMouseMotion mouseMotion &&
-                (Input.MouseMode == Input.MouseModeEnum.Captured
-                    || Input.IsMouseButtonPressed(MouseButton.Middle)
-                    || Input.IsMouseButtonPressed(MouseButton.Right)))
+            if (@event is InputEventMouseButton rmbEvent && rmbEvent.ButtonIndex == MouseButton.Right)
             {
+                if (rmbEvent.Pressed)
+                {
+                    _rmbDownInWorld = GetViewport()?.GuiGetHoveredControl() is null;
+                    _rmbDragPixels = 0f;
+                }
+                else
+                {
+                    if (_rmbDownInWorld && _rmbDragPixels < 7.0f)
+                    {
+                        _pendingQuickRightClick = true;
+                    }
+                    _rmbDownInWorld = false;
+                }
+            }
+
+            if (@event is InputEventMouseMotion mouseMotion &&
+                (Input.IsMouseButtonPressed(MouseButton.Middle)
+                    || (_rmbDownInWorld && Input.IsMouseButtonPressed(MouseButton.Right))))
+            {
+                _rmbDragPixels += mouseMotion.Relative.Length();
                 float sensitivity = MouseSensitivity * Mathf.Clamp(MouseSensitivityMultiplier, 0.2f, 3.0f);
                 _yaw -= mouseMotion.Relative.X * sensitivity;
                 _pitch = Mathf.Clamp(_pitch - (mouseMotion.Relative.Y * sensitivity), MinPitchRad, MaxPitchRad);
