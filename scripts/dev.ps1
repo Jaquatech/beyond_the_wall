@@ -70,7 +70,9 @@ switch ($Command) {
         try {
             dotnet build BeyondTheWall.sln
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            & $GodotGui --path $SrcDir
+            & $GodotConsole --path $SrcDir
+            Write-Host "[dev.ps1] Beyond the Wall exited cleanly." -ForegroundColor Green
+            exit $LASTEXITCODE
         } finally {
             Pop-Location
         }

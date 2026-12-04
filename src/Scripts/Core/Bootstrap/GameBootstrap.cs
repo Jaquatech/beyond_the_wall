@@ -29,6 +29,7 @@ namespace BeyondTheWall.Core.Bootstrap
         /// <inheritdoc />
         public override void _Ready()
         {
+            GetTree().AutoAcceptQuit = false;
             PositionPlayerAtTownSpawn();
             LogStartupDiagnostics();
 
@@ -49,6 +50,21 @@ namespace BeyondTheWall.Core.Bootstrap
             if (HasCommandLineFlag(SmokeGpuFlag))
             {
                 StartGpuSmokeRun();
+            }
+        }
+
+        /// <inheritdoc />
+        public override void _Notification(int what)
+        {
+            if (what == NotificationWMCloseRequest)
+            {
+                GD.Print("[Bootstrap] Window close requested — saving character & exiting cleanly.");
+                if (GetTree() is { } tree)
+                {
+                    tree.Paused = false;
+                }
+                GameSession.Instance?.SaveActiveCharacter();
+                GetTree()?.Quit(0);
             }
         }
 

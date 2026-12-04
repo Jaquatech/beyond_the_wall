@@ -223,6 +223,11 @@ public partial class SystemPausePanel : Control
 
     private void OnSaveAndExitPressed()
     {
+        GD.Print("[SystemMenu] Saving character & exiting to desktop.");
+        if (GetTree() is { } tree)
+        {
+            tree.Paused = false;
+        }
         GameSession.Instance?.SaveActiveCharacter();
         GetTree().Quit(0);
     }
