@@ -127,7 +127,7 @@ public partial class CharacterInventoryPanel : Control
     /// </summary>
     public void Refresh()
     {
-        if (_statsGrid is null)
+        if (_statsGrid is null || !Visible)
         {
             return;
         }

@@ -74,7 +74,7 @@ public partial class ForgeCraftingPanel : Control
     /// </summary>
     public void Refresh()
     {
-        if (_materialsHeaderLabel is null)
+        if (_materialsHeaderLabel is null || !Visible)
         {
             return;
         }

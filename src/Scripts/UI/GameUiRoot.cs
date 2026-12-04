@@ -183,6 +183,13 @@ public partial class GameUiRoot : CanvasLayer
 
         if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
         {
+            if (keyEvent.Keycode == Key.G || keyEvent.Keycode == Key.F3)
+            {
+                _hudOverlay.ToggleFpsDisplay();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (keyEvent.Keycode == Key.F)
             {
                 ToggleForgePanel();

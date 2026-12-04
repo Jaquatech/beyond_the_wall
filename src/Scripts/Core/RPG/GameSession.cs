@@ -153,30 +153,32 @@ public partial class GameSession : Node
             return;
         }
 
-        bool vitalsChanged = false;
+        bool vitalsDisplayChanged = false;
         float dt = (float)delta;
 
         if (Stats.HealthRegenPerSec > 0f && CurrentHealth > 0f && CurrentHealth < Stats.MaxHealth)
         {
+            int prevHpInt = Mathf.CeilToInt(CurrentHealth);
             float nextHealth = Math.Min(Stats.MaxHealth, CurrentHealth + Stats.HealthRegenPerSec * dt);
-            if (!Mathf.IsEqualApprox(nextHealth, CurrentHealth))
+            CurrentHealth = nextHealth;
+            if (Mathf.CeilToInt(nextHealth) != prevHpInt || Mathf.IsEqualApprox(nextHealth, Stats.MaxHealth))
             {
-                CurrentHealth = nextHealth;
-                vitalsChanged = true;
+                vitalsDisplayChanged = true;
             }
         }
 
         if (Stats.ResourceRegenPerSec > 0f && CurrentResource < Stats.MaxResource)
         {
+            int prevResInt = Mathf.FloorToInt(CurrentResource);
             float nextResource = Math.Min(Stats.MaxResource, CurrentResource + Stats.ResourceRegenPerSec * dt);
-            if (!Mathf.IsEqualApprox(nextResource, CurrentResource))
+            CurrentResource = nextResource;
+            if (Mathf.FloorToInt(nextResource) != prevResInt || Mathf.IsEqualApprox(nextResource, Stats.MaxResource))
             {
-                CurrentResource = nextResource;
-                vitalsChanged = true;
+                vitalsDisplayChanged = true;
             }
         }
 
-        if (vitalsChanged)
+        if (vitalsDisplayChanged)
         {
             StatsOrVitalsChanged?.Invoke();
         }

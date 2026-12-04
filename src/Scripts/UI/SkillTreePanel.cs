@@ -356,7 +356,7 @@ public partial class SkillTreePanel : Control
     /// </summary>
     public void Refresh()
     {
-        if (_canvas is null)
+        if (_canvas is null || !Visible)
         {
             return;
         }

@@ -10,6 +10,112 @@ using Godot;
 namespace BeyondTheWall.UI;
 
 /// <summary>
+/// Zero-allocation custom sparkline control drawing a rolling 120-sample FPS &amp; frame-time graph
+/// with 60 FPS and 120 FPS reference lines.
+/// </summary>
+internal sealed partial class FpsSparklineControl : Control
+{
+    public const int Capacity = 120;
+
+    private readonly float[] _samples = new float[Capacity];
+    private int _writeIndex;
+    private int _count;
+
+    public float AverageFps { get; private set; }
+    public float MinFps { get; private set; }
+
+    public void PushSample(float fps)
+    {
+        float clamped = Mathf.Clamp(fps, 1f, 500f);
+        _samples[_writeIndex] = clamped;
+        _writeIndex = (_writeIndex + 1) % Capacity;
+        if (_count < Capacity)
+        {
+            _count++;
+        }
+
+        float sum = 0f;
+        float min = float.MaxValue;
+        for (int i = 0; i < _count; i++)
+        {
+            float v = _samples[i];
+            sum += v;
+            if (v < min) min = v;
+        }
+
+        AverageFps = _count > 0 ? sum / _count : 0f;
+        MinFps = _count > 0 ? min : 0f;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        Vector2 size = Size;
+        if (size.X <= 4f || size.Y <= 4f)
+        {
+            return;
+        }
+
+        // Background & border
+        DrawRect(new Rect2(Vector2.Zero, size), new Color(0.02f, 0.025f, 0.035f, 0.90f), filled: true);
+        DrawRect(new Rect2(Vector2.Zero, size), new Color(0.26f, 0.27f, 0.30f, 0.65f), filled: false, width: 1.0f);
+
+        float maxScale = 240f;
+        for (int i = 0; i < _count; i++)
+        {
+            if (_samples[i] > maxScale)
+            {
+                maxScale = MathF.Min(400f, _samples[i] * 1.1f);
+            }
+        }
+
+        // 60 FPS and 120 FPS horizontal reference lines
+        float y60 = size.Y - Mathf.Clamp(60f / maxScale, 0f, 1f) * (size.Y - 6f) - 3f;
+        float y120 = size.Y - Mathf.Clamp(120f / maxScale, 0f, 1f) * (size.Y - 6f) - 3f;
+
+        DrawDashedLine(new Vector2(2f, y60), new Vector2(size.X - 2f, y60), new Color(0.35f, 0.85f, 0.45f, 0.32f), 1f, 4f);
+        DrawDashedLine(new Vector2(2f, y120), new Vector2(size.X - 2f, y120), new Color(0.55f, 0.78f, 0.95f, 0.25f), 1f, 4f);
+
+        Font? font = ThemeDB.FallbackFont;
+        if (font is not null)
+        {
+            DrawString(font, new Vector2(4f, MathF.Max(10f, y120 - 2f)), "120", HorizontalAlignment.Left, -1f, 9, new Color(0.65f, 0.80f, 0.92f, 0.65f));
+            DrawString(font, new Vector2(4f, MathF.Max(10f, y60 - 2f)), "60", HorizontalAlignment.Left, -1f, 9, new Color(0.45f, 0.88f, 0.55f, 0.75f));
+        }
+
+        if (_count < 2)
+        {
+            return;
+        }
+
+        int oldestIdx = _count < Capacity ? 0 : _writeIndex;
+        float stepX = (size.X - 6f) / Math.Max(1, Capacity - 1);
+        float startOffsetX = 3f + (Capacity - _count) * stepX;
+
+        Vector2 prevPt = Vector2.Zero;
+        for (int i = 0; i < _count; i++)
+        {
+            float val = _samples[(oldestIdx + i) % Capacity];
+            float x = startOffsetX + (i * stepX);
+            float y = size.Y - (Mathf.Clamp(val / maxScale, 0f, 1f) * (size.Y - 6f)) - 3f;
+            Vector2 curPt = new(x, y);
+
+            if (i > 0)
+            {
+                Color segCol = val >= 60f
+                    ? UiThemeHelper.SuccessGreen
+                    : val >= 45f
+                        ? UiThemeHelper.GoldAccent
+                        : UiThemeHelper.DangerRed;
+                DrawLine(prevPt, curPt, segCol, 1.8f, antialiased: true);
+            }
+
+            prevPt = curPt;
+        }
+    }
+}
+
+/// <summary>
 /// Diablo IV inspired combat and exploration HUD displaying the Boss Health Bar, Zone &amp; Objective Banner,
 /// bottom-center Life/Resource/XP/6-Slot Skill Action Bar with live cooldowns and input glyphs,
 /// contextual Forge prompt, and fading notification toasts.
@@ -57,12 +163,17 @@ public partial class HudOverlay : Control
     private Label _bossPercentLabel = null!;
 
     // Top-left FPS & Zone telemetry bar
+    private PanelContainer _topLeftPanel = null!;
     private Label _fpsLabel = null!;
+    private FpsSparklineControl _fpsSparkline = null!;
+    private Button _fpsToggleButton = null!;
     private Label _zoneLocationLabel = null!;
     private Label _objectiveLabel = null!;
     private Button _skillsAlertButton = null!;
     private Button _menuShortcutButton = null!;
-    private float _fpsRefreshAccum = 0.30f;
+    private bool _fpsVisible = true;
+    private float _fpsSampleAccum;
+    private int _framesInBucket;
 
     // Pause banner
     private PanelContainer _pauseBannerPanel = null!;
@@ -170,10 +281,46 @@ public partial class HudOverlay : Control
             "font_color",
             character.GateTrialCompleted ? UiThemeHelper.GoldAccent : UiThemeHelper.PaleGoldText);
 
-        // Unspent skill point hint on shortcut button
+        RefreshVitalsFast();
+
+        Color resourceColor = isWarrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan;
+        UiThemeHelper.ApplyProgressBarTheme(_resourceBar, resourceColor, borderColor: resourceColor, cornerRadius: 4);
+        _resourceTitleLabel.AddThemeColorOverride("font_color", resourceColor);
+
+        if (_cachedSkillClass != character.ClassType)
+        {
+            _cachedSkillClass = character.ClassType;
+            RefreshSkillNames(character.ClassType);
+        }
+        RefreshSkillBarState(character);
+
+        RefreshQuestTracker(character);
+        UpdateBossBar();
+    }
+
+    /// <summary>
+    /// Zero-allocation fast vitals/XP/Gold/Boss refresh invoked during continuous Health/Mana regeneration
+    /// so passive regen never triggers expensive UI stylebox or BBCode rebuilds.
+    /// </summary>
+    private void RefreshVitalsFast()
+    {
+        if (_xpBar is null)
+        {
+            return;
+        }
+
+        GameSession? session = GameSession.Instance;
+        CharacterSaveData? character = session?.ActiveCharacter;
+        if (session is null || character is null)
+        {
+            return;
+        }
+
+        ComputedCharacterStats stats = session.Stats;
+        bool isWarrior = character.ClassType == CharacterClassType.Warrior;
+
         RefreshShortcutLabels(character);
 
-        // XP, Level, Gold, Potions
         long nextXp = Math.Max(1L, session.GetExperienceForNextLevel(character.Level));
         _levelLabel.Text = $"LV {character.Level}";
         if (character.Level >= 60)
@@ -194,32 +341,18 @@ public partial class HudOverlay : Control
         _potionButton.Text = $"{potionGlyph} Potion x{character.PotionCount}";
         _potionButton.Disabled = character.PotionCount <= 0;
 
-        // Health bar
         float maxHp = Math.Max(1f, stats.MaxHealth);
         _healthBar.MaxValue = maxHp;
         _healthBar.Value = Math.Clamp(session.CurrentHealth, 0f, maxHp);
         _healthTitleLabel.Text = "LIFE";
         _healthValueLabel.Text = $"{Mathf.CeilToInt(session.CurrentHealth)} / {Mathf.RoundToInt(maxHp)}";
 
-        // Resource bar (Fury vs Mana)
         float maxRes = Math.Max(1f, stats.MaxResource);
         _resourceBar.MaxValue = maxRes;
         _resourceBar.Value = Math.Clamp(session.CurrentResource, 0f, maxRes);
         _resourceTitleLabel.Text = isWarrior ? "FURY" : "MANA";
         _resourceValueLabel.Text = $"{Mathf.FloorToInt(session.CurrentResource)} / {Mathf.RoundToInt(maxRes)}";
 
-        Color resourceColor = isWarrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan;
-        UiThemeHelper.ApplyProgressBarTheme(_resourceBar, resourceColor, borderColor: resourceColor, cornerRadius: 4);
-        _resourceTitleLabel.AddThemeColorOverride("font_color", resourceColor);
-
-        if (_cachedSkillClass != character.ClassType)
-        {
-            _cachedSkillClass = character.ClassType;
-            RefreshSkillNames(character.ClassType);
-        }
-        RefreshSkillBarState(character);
-
-        RefreshQuestTracker(character);
         UpdateBossBar();
     }
 
@@ -523,53 +656,94 @@ public partial class HudOverlay : Control
         vbox.AddChild(_bossHealthBar);
     }
 
+    /// <summary>
+    /// Shows or hides the top-left FPS readout and rolling sparkline graph (<c>[G]</c> or <c>[F3]</c>).
+    /// </summary>
+    public void ToggleFpsDisplay()
+    {
+        _fpsVisible = !_fpsVisible;
+        if (_fpsLabel is not null)
+        {
+            _fpsLabel.Visible = _fpsVisible;
+        }
+        if (_fpsSparkline is not null)
+        {
+            _fpsSparkline.Visible = _fpsVisible;
+        }
+        if (_fpsToggleButton is not null)
+        {
+            _fpsToggleButton.Text = _fpsVisible ? "[G] Hide FPS" : "[G] Show FPS";
+        }
+        _topLeftPanel?.ResetSize();
+    }
+
     private void BuildZoneObjectiveBanner()
     {
-        // Clean Top-Left FPS Counter + Zone Telemetry + [Esc] Menu button
-        var topLeft = new PanelContainer
+        // Clean Top-Left FPS Counter + Scrolling FPS Sparkline Graph + Zone Telemetry + [Esc] Menu button
+        _topLeftPanel = new PanelContainer
         {
             MouseFilter = MouseFilterEnum.Stop
         };
-        topLeft.SetAnchorsPreset(LayoutPreset.TopLeft);
-        topLeft.OffsetLeft = 18f;
-        topLeft.OffsetRight = 510f;
-        topLeft.OffsetTop = 16f;
-        topLeft.OffsetBottom = 86f;
-        topLeft.AddThemeStyleboxOverride(
+        _topLeftPanel.SetAnchorsPreset(LayoutPreset.TopLeft);
+        _topLeftPanel.OffsetLeft = 18f;
+        _topLeftPanel.OffsetRight = 528f;
+        _topLeftPanel.OffsetTop = 16f;
+        _topLeftPanel.OffsetBottom = 16f;
+        _topLeftPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(new Color(0.04f, 0.045f, 0.06f, 0.88f), UiThemeHelper.IronBorder, 1, 5, 12, 8));
-        AddChild(topLeft);
+            UiThemeHelper.CreatePanelStyle(new Color(0.04f, 0.045f, 0.06f, 0.90f), UiThemeHelper.IronBorder, 1, 5, 12, 8));
+        AddChild(_topLeftPanel);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 4);
-        topLeft.AddChild(vbox);
+        vbox.AddThemeConstantOverride("separation", 5);
+        _topLeftPanel.AddChild(vbox);
 
         var topRow = new HBoxContainer();
-        topRow.AddThemeConstantOverride("separation", 8);
+        topRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(topRow);
 
-        _fpsLabel = UiThemeHelper.CreateStyledLabel("FPS --  •  -- ms", UiThemeHelper.SuccessGreen, 13);
+        _fpsLabel = UiThemeHelper.CreateStyledLabel("FPS --  •  -- ms", UiThemeHelper.SuccessGreen, 12);
         _fpsLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         topRow.AddChild(_fpsLabel);
+
+        var spacerWhenHidden = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        topRow.AddChild(spacerWhenHidden);
 
         _skillsAlertButton = new Button
         {
             Text = "+1 Skill Pt [K]",
             Visible = false,
-            CustomMinimumSize = new Vector2(108f, 24f)
+            CustomMinimumSize = new Vector2(104f, 24f)
         };
         UiThemeHelper.ApplyButtonTheme(_skillsAlertButton, isPrimary: true, fontSize: 11);
         _skillsAlertButton.Pressed += () => SkillsButtonPressed?.Invoke();
         topRow.AddChild(_skillsAlertButton);
 
+        _fpsToggleButton = new Button
+        {
+            Text = "[G] Hide FPS",
+            CustomMinimumSize = new Vector2(88f, 24f)
+        };
+        UiThemeHelper.ApplyButtonTheme(_fpsToggleButton, fontSize: 11);
+        _fpsToggleButton.Pressed += ToggleFpsDisplay;
+        topRow.AddChild(_fpsToggleButton);
+
         _menuShortcutButton = new Button
         {
             Text = "[Esc] Menu",
-            CustomMinimumSize = new Vector2(88f, 24f)
+            CustomMinimumSize = new Vector2(84f, 24f)
         };
         UiThemeHelper.ApplyButtonTheme(_menuShortcutButton, fontSize: 11);
         _menuShortcutButton.Pressed += () => GameUiRoot.Instance?.ToggleSystemMenu();
         topRow.AddChild(_menuShortcutButton);
+
+        _fpsSparkline = new FpsSparklineControl
+        {
+            CustomMinimumSize = new Vector2(0f, 48f),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        vbox.AddChild(_fpsSparkline);
 
         _zoneLocationLabel = UiThemeHelper.CreateStyledLabel(
             "Rovakylä Frontier Camp  •  Camp 0m  |  Gate 725m",
@@ -925,7 +1099,7 @@ public partial class HudOverlay : Control
         if (GameSession.Instance is { } session)
         {
             session.SessionStarted += RefreshAll;
-            session.StatsOrVitalsChanged += RefreshAll;
+            session.StatsOrVitalsChanged += RefreshVitalsFast;
             session.InventoryOrEquipmentChanged += RefreshAll;
             session.SkillTreeChanged += RefreshAll;
             session.NotificationPosted += OnNotificationPosted;
@@ -946,7 +1120,7 @@ public partial class HudOverlay : Control
         if (GameSession.Instance is { } session)
         {
             session.SessionStarted -= RefreshAll;
-            session.StatsOrVitalsChanged -= RefreshAll;
+            session.StatsOrVitalsChanged -= RefreshVitalsFast;
             session.InventoryOrEquipmentChanged -= RefreshAll;
             session.SkillTreeChanged -= RefreshAll;
             session.NotificationPosted -= OnNotificationPosted;
@@ -996,25 +1170,29 @@ public partial class HudOverlay : Control
 
     private void UpdateFpsCounter(float dt)
     {
-        if (_fpsLabel is null)
+        if (_fpsLabel is null || !_fpsVisible)
         {
             return;
         }
 
-        _fpsRefreshAccum += dt;
-        if (_fpsRefreshAccum < 0.25f)
+        _fpsSampleAccum += dt;
+        _framesInBucket++;
+        if (_fpsSampleAccum < 0.10f)
         {
             return;
         }
-        _fpsRefreshAccum = 0f;
 
-        double fps = Engine.GetFramesPerSecond();
-        double frameMs = fps > 0.5 ? (1000.0 / fps) : 0.0;
-        _fpsLabel.Text = $"{fps:0} FPS  •  {frameMs:0.0} ms";
+        float bucketFps = _framesInBucket / MathF.Max(0.001f, _fpsSampleAccum);
+        _fpsSampleAccum = 0f;
+        _framesInBucket = 0;
 
-        Color fpsColor = fps >= 60.0
+        _fpsSparkline.PushSample(bucketFps);
+        float frameMs = bucketFps > 0.5f ? (1000.0f / bucketFps) : 0.0f;
+        _fpsLabel.Text = $"{bucketFps:0} FPS • {frameMs:0.1} ms  (Avg {_fpsSparkline.AverageFps:0} • Min {_fpsSparkline.MinFps:0})";
+
+        Color fpsColor = bucketFps >= 60.0f
             ? UiThemeHelper.SuccessGreen
-            : fps >= 45.0
+            : bucketFps >= 45.0f
                 ? UiThemeHelper.GoldAccent
                 : UiThemeHelper.DangerRed;
         _fpsLabel.AddThemeColorOverride("font_color", fpsColor);
