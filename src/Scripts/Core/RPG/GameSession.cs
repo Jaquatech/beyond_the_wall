@@ -182,12 +182,10 @@ public partial class GameSession : Node
             if (character.ClassType == CharacterClassType.Warrior)
             {
                 character.AllocatedSkillNodes["war_iron_bash"] = 1;
-                character.AllocatedSkillNodes["war_hammer_ancients"] = 1;
             }
             else
             {
                 character.AllocatedSkillNodes["sorc_spark_bolt"] = 1;
-                character.AllocatedSkillNodes["sorc_chain_lightning"] = 1;
             }
         }
 

@@ -229,15 +229,43 @@ namespace BeyondTheWall.Core.Bootstrap
                 Node3D targetNode = (Node3D)targetEnemy;
                 player.GlobalPosition = targetNode.GlobalPosition + new Vector3(0f, 0.2f, 2.0f);
                 session.RestoreResource(100f);
-                player.ExecuteSkillForTest("skill_primary");
-                player.ExecuteSkillForTest("skill_core");
+                if (!player.ExecuteSkillForTest("skill_primary"))
+                {
+                    throw new InvalidOperationException("Warrior starter skill_primary failed to execute.");
+                }
+                if (!session.Stats.HasUkonVasaraMythic)
+                {
+                    throw new InvalidOperationException("Ukon Vasara Mythic flag missing.");
+                }
+                // Ensure Hammer of the Ancients is unlocked before executing Core Skill
+                if (SkillTreeCatalog.GetAllocatedActionSkillRank(warrior, "skill_core") <= 0)
+                {
+                    warrior.UnspentSkillPoints += 1;
+                    session.TryAllocateSkillNode("war_hammer_ancients");
+                }
+                if (!player.ExecuteSkillForTest("skill_core"))
+                {
+                    throw new InvalidOperationException("Warrior unlocked skill_core failed to execute.");
+                }
 
-                // 4. Switch to Sorcerer & Execute Chain Lightning
+                // 4. Switch to Sorcerer: Verify Lv 1 starts with Basic Skill only (Core locked), then unlocks at Lv 2!
                 session.StartWithCharacter(sorcerer);
                 session.RestoreResource(100f);
                 IDamageable sorcTarget = enemies.First(e => e.IsAlive);
                 player.GlobalPosition = ((Node3D)sorcTarget).GlobalPosition + new Vector3(0f, 0.2f, 3.0f);
-                player.ExecuteSkillForTest("skill_core");
+                if (!player.ExecuteSkillForTest("skill_primary"))
+                {
+                    throw new InvalidOperationException("Sorcerer Lv 1 starter Spark Bolt failed to execute.");
+                }
+                if (player.ExecuteSkillForTest("skill_core"))
+                {
+                    throw new InvalidOperationException("Sorcerer Lv 1 should NOT be able to cast Chain Lightning before unlocking it.");
+                }
+                session.GrantExperience(1500); // Level 1 -> Level 2 (+1 Skill Point)
+                if (!session.TryAllocateSkillNode("sorc_chain_lightning") || !player.ExecuteSkillForTest("skill_core"))
+                {
+                    throw new InvalidOperationException("Sorcerer Lv 2 failed to unlock and cast Chain Lightning.");
+                }
 
                 // 5. Verify Forge proximity & Routamuuri Gate opening
                 if (!world.IsPlayerNearForge(world.ForgeWorldPosition + new Vector3(1f, 0f, 1f)))

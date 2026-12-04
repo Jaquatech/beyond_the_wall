@@ -47,6 +47,7 @@ namespace BeyondTheWall.Gameplay.Player
         private float _dodgeTimer;
         private Vector3 _dodgeDirection = Vector3.Forward;
         private float _resourceWarnCooldown;
+        private float _lockedSkillWarnCooldown;
 
         // Active buff & sustained skill timers
         private float _warcryBuffTimer;
@@ -163,18 +164,19 @@ namespace BeyondTheWall.Gameplay.Player
                 return dur;
             }
 
-            CharacterClassType classType = GameSession.Instance?.ActiveCharacter?.ClassType
-                ?? CharacterClassType.Warrior;
-            return ApplyCooldownReduction(GetBaseCooldown(classType, actionName));
+            CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+            CharacterClassType classType = character?.ClassType ?? CharacterClassType.Warrior;
+            int rank = Math.Max(1, SkillTreeCatalog.GetAllocatedActionSkillRank(character, actionName));
+            return ApplyCooldownReduction(GetBaseCooldown(classType, actionName, rank));
         }
 
         /// <summary>
         /// Executes the named skill slot deterministically for automated <c>--self-test</c> verification,
         /// bypassing modal and mouse-capture UI checks.
         /// </summary>
-        public void ExecuteSkillForTest(string actionName)
+        public bool ExecuteSkillForTest(string actionName)
         {
-            TryExecuteSkill(actionName);
+            return TryExecuteSkill(actionName);
         }
 
         /// <inheritdoc />
@@ -336,6 +338,14 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnSessionStarted()
         {
+            _cooldownRemaining.Clear();
+            _cooldownDuration.Clear();
+            _warcryBuffTimer = 0f;
+            _graniteSkinTimer = 0f;
+            _wrathOfKalevaTimer = 0f;
+            _permafrostBarrierTimer = 0f;
+            _tempestRemainingTimer = 0f;
+            _lockedSkillWarnCooldown = 0f;
             _visualBuilder.SetFallenPose(false);
             if (GameSession.Instance?.ActiveCharacter is CharacterSaveData character)
             {
@@ -409,8 +419,23 @@ namespace BeyondTheWall.Gameplay.Player
                 return false;
             }
 
-            CharacterClassType classType = GameSession.Instance?.ActiveCharacter?.ClassType
-                ?? CharacterClassType.Warrior;
+            CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+            CharacterClassType classType = character?.ClassType ?? CharacterClassType.Warrior;
+            int skillRank = SkillTreeCatalog.GetAllocatedActionSkillRank(character, actionName);
+
+            if (skillRank <= 0)
+            {
+                if (_lockedSkillWarnCooldown <= 0f)
+                {
+                    _lockedSkillWarnCooldown = 1.25f;
+                    SkillNodeDefinition? lockedNode = SkillTreeCatalog.GetNodeForActionSlot(classType, actionName);
+                    string skillTitle = lockedNode?.DisplayName ?? actionName;
+                    int reqLvl = lockedNode?.RequiredCharacterLevel ?? 2;
+                    GameSession.Instance?.PostNotification(
+                        $"🔒 {skillTitle} is locked — press [K] Skills to unlock (Requires Lv {reqLvl}).");
+                }
+                return false;
+            }
 
             // Face camera/target direction cleanly when casting or swinging.
             Vector3 aimDir = ResolveAimDirection();
@@ -421,27 +446,30 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             bool executed = classType == CharacterClassType.Warrior
-                ? ExecuteWarriorSkill(actionName)
-                : ExecuteSorcererSkill(actionName);
+                ? ExecuteWarriorSkill(actionName, skillRank)
+                : ExecuteSorcererSkill(actionName, skillRank);
 
             if (executed)
             {
-                StartCooldown(actionName, GetBaseCooldown(classType, actionName));
+                StartCooldown(actionName, GetBaseCooldown(classType, actionName, skillRank));
             }
 
             return executed;
         }
 
-        private bool ExecuteWarriorSkill(string actionName)
+        private bool ExecuteWarriorSkill(string actionName, int skillRank)
         {
             Node vfxParent = GetVfxParent();
             Vector3 forward = FacingForwardFlat;
+            int extra = Math.Max(0, skillRank - 1);
 
             switch (actionName)
             {
                 case "skill_primary":
                 {
-                    // Iron Bash: melee cleave cone, generates +18 Fury.
+                    // Iron Bash: melee cleave cone, scales damage (86% + 14%/rank) and Fury (+18 + 3/rank).
+                    float dmgMult = 0.86f + (extra * 0.14f);
+                    float furyGain = 18f + (extra * 3f);
                     _visualBuilder.PlayAttackSwing();
                     CombatVfxFactory.SpawnMeleeCleaveArc(
                         vfxParent,
@@ -454,37 +482,40 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> targets = FindEnemiesInCone(GlobalPosition, forward, 3.6f, 75f);
                     foreach (IDamageable enemy in targets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(0.86f, DamageElement.Physical, 4.5f, 0f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(dmgMult, DamageElement.Physical, 4.5f, 0f, false, actionName));
                     }
 
-                    GameSession.Instance?.RestoreResource(18f);
+                    GameSession.Instance?.RestoreResource(furyGain);
                     return true;
                 }
 
                 case "skill_core":
                 {
-                    // Hammer of the Ancients: 30 Fury, 4.5m AoE shockwave + Ukon Vasara mythic lightning.
+                    // Hammer of the Ancients: 30 Fury, scales slam damage (185% + 30%/rank) & radius (4.5m + 0.4m/rank).
                     if (!TrySpendResourceOrNotify(30f, "Fury"))
                     {
                         return false;
                     }
+
+                    float slamRadius = 4.5f + (extra * 0.4f);
+                    float dmgMult = 1.85f + (extra * 0.30f);
 
                     _visualBuilder.PlayOverheadSlam();
                     Vector3 slamCenter = GlobalPosition + (forward * 2.1f);
                     CombatVfxFactory.SpawnShockwave(
                         vfxParent,
                         slamCenter,
-                        4.5f,
+                        slamRadius,
                         new Color(1.0f, 0.56f, 0.14f),
                         new Color(0.92f, 0.32f, 0.08f),
                         0.48f,
                         16);
                     _cameraRig.TriggerScreenShake(0.24f, 0.28f);
 
-                    List<IDamageable> targets = FindEnemiesInRadius(slamCenter, 4.5f);
+                    List<IDamageable> targets = FindEnemiesInRadius(slamCenter, slamRadius);
                     foreach (IDamageable enemy in targets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(1.85f, DamageElement.Physical, 7.5f, 0f, true, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(dmgMult, DamageElement.Physical, 7.5f, 0f, true, actionName));
                     }
 
                     if (GameSession.Instance?.Stats.HasUkonVasaraMythic == true)
@@ -497,12 +528,12 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_1":
                 {
-                    // Rallying Warcry: CD 12s, +35 Fury, brief speed/damage boost + 18% heal.
+                    // Rallying Warcry: scales Fury (+35 + 7/rank), heal (18% + 4%/rank), and haste duration (5.0s + 0.8s/rank).
                     _visualBuilder.PlaySpellCast();
-                    GameSession.Instance?.RestoreResource(35f);
+                    GameSession.Instance?.RestoreResource(35f + (extra * 7f));
                     float maxHp = GameSession.Instance?.Stats.MaxHealth ?? 100f;
-                    GameSession.Instance?.Heal(maxHp * 0.18f);
-                    _warcryBuffTimer = 5.0f;
+                    GameSession.Instance?.Heal(maxHp * (0.18f + (extra * 0.04f)));
+                    _warcryBuffTimer = 5.0f + (extra * 0.8f);
 
                     CombatVfxFactory.SpawnShockwave(
                         vfxParent,
@@ -517,11 +548,11 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_2":
                 {
-                    // Granite Skin: CD 14s, restores 30% HP & reduces incoming damage by 45%.
+                    // Granite Skin: scales heal (30% + 5%/rank) & duration (5.0s + 0.8s/rank), 45% mitigation.
                     _visualBuilder.PlaySpellCast();
                     float maxHp = GameSession.Instance?.Stats.MaxHealth ?? 100f;
-                    GameSession.Instance?.Heal(maxHp * 0.30f);
-                    _graniteSkinTimer = 5.0f;
+                    GameSession.Instance?.Heal(maxHp * (0.30f + (extra * 0.05f)));
+                    _graniteSkinTimer = 5.0f + (extra * 0.8f);
 
                     CombatVfxFactory.SpawnAuraPulse(
                         vfxParent,
@@ -536,9 +567,9 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_3":
                 {
-                    // Fell Leap: CD 8s, leaps forward & AoE slams on landing.
+                    // Fell Leap: leaps forward, restores Fury (+15 + 4/rank), & AoE slams on landing.
                     _visualBuilder.PlayOverheadSlam();
-                    GameSession.Instance?.RestoreResource(15f);
+                    GameSession.Instance?.RestoreResource(15f + (extra * 4f));
                     _isFellLeaping = true;
                     _fellLeapAirTime = 0f;
                     Velocity = new Vector3(forward.X * 15.5f, 8.6f, forward.Z * 15.5f);
@@ -556,10 +587,11 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_4":
                 {
-                    // Wrath of Kaleva: CD 25s, Ultimate burst AoE + 8s empowering aura.
+                    // Wrath of Kaleva: Ultimate burst AoE (270% + 65%/rank) + empowering aura (8s + 2s/rank).
                     _visualBuilder.PlayOverheadSlam();
                     GameSession.Instance?.RestoreResource(50f);
-                    _wrathOfKalevaTimer = 8.0f;
+                    _wrathOfKalevaTimer = 8.0f + (extra * 2.0f);
+                    float ultDmg = 2.70f + (extra * 0.65f);
 
                     CombatVfxFactory.SpawnShockwave(
                         vfxParent,
@@ -582,7 +614,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 6.5f);
                     foreach (IDamageable enemy in targets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(2.70f, DamageElement.Fire, 10.0f, 0f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(ultDmg, DamageElement.Fire, 10.0f, 0f, false, actionName));
                     }
 
                     return true;
@@ -593,19 +625,22 @@ namespace BeyondTheWall.Gameplay.Player
             }
         }
 
-        private bool ExecuteSorcererSkill(string actionName)
+        private bool ExecuteSorcererSkill(string actionName, int skillRank)
         {
             Node vfxParent = GetVfxParent();
             Vector3 castOrigin = _visualBuilder.WeaponTipGlobalPosition;
             Vector3 aimDir = ResolveAimDirection3D(castOrigin);
+            int extra = Math.Max(0, skillRank - 1);
 
             switch (actionName)
             {
                 case "skill_primary":
                 {
-                    // Spark Bolt: fast lightning projectile, restores +8 Mana on hit.
+                    // Spark Bolt: scales bolt damage (78% + 12%/rank) and Mana on hit (+8 + 2/rank).
+                    float dmgMult = 0.78f + (extra * 0.12f);
+                    float manaGain = 8f + (extra * 2f);
                     _visualBuilder.PlayAttackSwing();
-                    DamageInfo damage = BuildDamageInfo(0.78f, DamageElement.Lightning, 1.5f, 0f, false, actionName);
+                    DamageInfo damage = BuildDamageInfo(dmgMult, DamageElement.Lightning, 1.5f, 0f, false, actionName);
                     CombatVfxFactory.SpawnSparkProjectile(
                         vfxParent,
                         castOrigin,
@@ -613,27 +648,31 @@ namespace BeyondTheWall.Gameplay.Player
                         28.0f,
                         24.0f,
                         damage,
-                        (_, _) => GameSession.Instance?.RestoreResource(8f));
+                        (_, _) => GameSession.Instance?.RestoreResource(manaGain));
                     return true;
                 }
 
                 case "skill_core":
                 {
-                    // Chain Lightning: costs 25 Mana, arcs glowing cyan bolts across up to 6 enemies within 10m.
+                    // Chain Lightning: costs 25 Mana, scales max targets (4..8) and arc damage (138%+20%/rk, 120%+18%/rk).
                     if (!TrySpendResourceOrNotify(25f, "Mana"))
                     {
                         return false;
                     }
 
+                    int maxTargets = 4 + extra;
+                    float primaryMult = 1.38f + (extra * 0.20f);
+                    float bounceMult = 1.20f + (extra * 0.18f);
+
                     _visualBuilder.PlaySpellCast();
-                    List<IDamageable> chainTargets = CollectChainLightningTargets(16.0f, 10.0f, 6);
+                    List<IDamageable> chainTargets = CollectChainLightningTargets(16.0f, 10.0f, maxTargets);
                     List<Vector3> chainPoints = new() { castOrigin };
 
                     for (int i = 0; i < chainTargets.Count; i++)
                     {
                         IDamageable enemy = chainTargets[i];
                         chainPoints.Add(enemy.TargetCenterGlobal);
-                        float mult = i == 0 ? 1.38f : 1.20f;
+                        float mult = i == 0 ? primaryMult : bounceMult;
                         enemy.ApplyDamage(BuildDamageInfo(mult, DamageElement.Lightning, 2.0f, 0f, true, actionName));
                     }
 
@@ -649,7 +688,9 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_1":
                 {
-                    // Frost-Mist Teleport: CD 7s, Frost Nova at origin + blinks 8m in move/aim direction.
+                    // Frost-Mist Teleport: scales blink range (8.0m + 0.8m/rank) & Frost Nova damage (90% + 20%/rank).
+                    float novaDmg = 0.90f + (extra * 0.20f);
+                    float blinkDist = 8.0f + (extra * 0.8f);
                     _visualBuilder.PlaySpellCast();
                     Vector3 origin = GlobalPosition;
 
@@ -665,7 +706,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> novaTargets = FindEnemiesInRadius(origin, 4.0f);
                     foreach (IDamageable enemy in novaTargets)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(0.90f, DamageElement.Cold, 3.0f, 2.5f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(novaDmg, DamageElement.Cold, 3.0f, 2.5f, false, actionName));
                     }
 
                     Vector2 moveInput = GetMoveInputVector();
@@ -673,7 +714,7 @@ namespace BeyondTheWall.Gameplay.Player
                         ? ComputeCameraRelativeDirection(moveInput)
                         : FacingForwardFlat;
 
-                    PerformSafeBlink(blinkDir, 8.0f);
+                    PerformSafeBlink(blinkDir, blinkDist);
                     _invulnerableTimer = Mathf.Max(_invulnerableTimer, 0.35f);
 
                     CombatVfxFactory.SpawnAuraPulse(
@@ -689,11 +730,12 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_2":
                 {
-                    // Permafrost Barrier: CD 14s, heals 28% HP, shields & chills nearby foes.
+                    // Permafrost Barrier: scales heal (28% + 5%/rank), duration (5.0s + 0.6s/rank) & rime pulse (82% + 18%/rank).
                     _visualBuilder.PlaySpellCast();
                     float maxHp = GameSession.Instance?.Stats.MaxHealth ?? 100f;
-                    GameSession.Instance?.Heal(maxHp * 0.28f);
-                    _permafrostBarrierTimer = 5.0f;
+                    GameSession.Instance?.Heal(maxHp * (0.28f + (extra * 0.05f)));
+                    _permafrostBarrierTimer = 5.0f + (extra * 0.6f);
+                    float rimeMult = 0.82f + (extra * 0.18f);
 
                     CombatVfxFactory.SpawnAuraPulse(
                         vfxParent,
@@ -707,7 +749,7 @@ namespace BeyondTheWall.Gameplay.Player
                     List<IDamageable> nearby = FindEnemiesInRadius(GlobalPosition, 5.0f);
                     foreach (IDamageable enemy in nearby)
                     {
-                        enemy.ApplyDamage(BuildDamageInfo(0.82f, DamageElement.Cold, 4.0f, 3.0f, false, actionName));
+                        enemy.ApplyDamage(BuildDamageInfo(rimeMult, DamageElement.Cold, 4.0f, 3.0f, false, actionName));
                     }
 
                     return true;
@@ -715,24 +757,27 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_3":
                 {
-                    // Hallamyrsky / Blizzard: CD 10s, spawns 4s pulsing AoE ice storm at aimed ground point.
+                    // Hallamyrsky / Blizzard: scales pulse damage (64% + 12%/rank), duration (4.0s + 0.5s/rank), & radius (5.2m + 0.4m/rank).
+                    float tickMult = 0.64f + (extra * 0.12f);
+                    float stormDuration = 4.0f + (extra * 0.5f);
+                    float stormRadius = 5.2f + (extra * 0.4f);
                     _visualBuilder.PlaySpellCast();
                     Vector3 blizzardPos = ResolveBlizzardTargetPoint(12.0f);
                     CombatVfxFactory.SpawnBlizzardZone(
                         vfxParent,
                         blizzardPos,
-                        5.2f,
-                        4.0f,
+                        stormRadius,
+                        stormDuration,
                         0.5f,
-                        () => BuildDamageInfo(0.64f, DamageElement.Cold, 0.5f, 2.0f, false, actionName));
+                        () => BuildDamageInfo(tickMult, DamageElement.Cold, 0.5f, 2.0f, false, actionName));
                     return true;
                 }
 
                 case "skill_4":
                 {
-                    // Tempest of Ukko: CD 25s, Ultimate calling repeated lightning strikes around player.
+                    // Tempest of Ukko: Ultimate calling repeated lightning strikes (duration 5.0s + 1.5s/rank).
                     _visualBuilder.PlaySpellCast(isUltimate: true);
-                    _tempestRemainingTimer = 5.0f;
+                    _tempestRemainingTimer = 5.0f + (extra * 1.5f);
                     _tempestTickTimer = 0f; // First strike triggers immediately.
 
                     CombatVfxFactory.SpawnAuraPulse(
@@ -756,6 +801,8 @@ namespace BeyondTheWall.Gameplay.Player
         {
             _isFellLeaping = false;
             _fellLeapAirTime = 0f;
+            int rank = Math.Max(1, SkillTreeCatalog.GetAllocatedActionSkillRank(GameSession.Instance?.ActiveCharacter, "skill_3"));
+            float leapDmg = 1.58f + ((rank - 1) * 0.28f);
 
             CombatVfxFactory.SpawnShockwave(
                 GetVfxParent(),
@@ -770,7 +817,7 @@ namespace BeyondTheWall.Gameplay.Player
             List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 4.8f);
             foreach (IDamageable enemy in targets)
             {
-                enemy.ApplyDamage(BuildDamageInfo(1.58f, DamageElement.Physical, 8.0f, 0f, false, "skill_3"));
+                enemy.ApplyDamage(BuildDamageInfo(leapDmg, DamageElement.Physical, 8.0f, 0f, false, "skill_3"));
             }
         }
 
@@ -828,10 +875,13 @@ namespace BeyondTheWall.Gameplay.Player
                 0.28f);
             _cameraRig.TriggerScreenShake(0.14f, 0.18f);
 
+            int tempestRank = Math.Max(1, SkillTreeCatalog.GetAllocatedActionSkillRank(GameSession.Instance?.ActiveCharacter, "skill_4"));
+            float boltMult = 1.45f + ((tempestRank - 1) * 0.35f);
+
             List<IDamageable> hit = FindEnemiesInRadius(strikeTarget, 3.4f);
             foreach (IDamageable enemy in hit)
             {
-                enemy.ApplyDamage(BuildDamageInfo(1.45f, DamageElement.Lightning, 4.0f, 0f, false, "skill_4"));
+                enemy.ApplyDamage(BuildDamageInfo(boltMult, DamageElement.Lightning, 4.0f, 0f, false, "skill_4"));
             }
         }
 
@@ -876,6 +926,7 @@ namespace BeyondTheWall.Gameplay.Player
             _invulnerableTimer = Mathf.Max(0f, _invulnerableTimer - dt);
             _dodgeTimer = Mathf.Max(0f, _dodgeTimer - dt);
             _resourceWarnCooldown = Mathf.Max(0f, _resourceWarnCooldown - dt);
+            _lockedSkillWarnCooldown = Mathf.Max(0f, _lockedSkillWarnCooldown - dt);
             _warcryBuffTimer = Mathf.Max(0f, _warcryBuffTimer - dt);
             _graniteSkinTimer = Mathf.Max(0f, _graniteSkinTimer - dt);
             _wrathOfKalevaTimer = Mathf.Max(0f, _wrathOfKalevaTimer - dt);
@@ -1511,12 +1562,14 @@ namespace BeyondTheWall.Gameplay.Player
             return InputMap.HasAction(actionName) && Input.IsActionPressed(actionName);
         }
 
-        private static float GetBaseCooldown(CharacterClassType classType, string actionName)
+        private static float GetBaseCooldown(CharacterClassType classType, string actionName, int rank = 1)
         {
             if (string.Equals(actionName, "dodge", StringComparison.Ordinal))
             {
                 return DodgeCooldown;
             }
+
+            int extra = Math.Max(0, rank - 1);
 
             if (classType == CharacterClassType.Warrior)
             {
@@ -1524,10 +1577,10 @@ namespace BeyondTheWall.Gameplay.Player
                 {
                     "skill_primary" => 0.45f,
                     "skill_core" => 0.65f,
-                    "skill_1" => 12.0f,
-                    "skill_2" => 14.0f,
-                    "skill_3" => 8.0f,
-                    "skill_4" => 25.0f,
+                    "skill_1" => Mathf.Max(6.0f, 12.0f - (extra * 0.6f)),
+                    "skill_2" => Mathf.Max(7.0f, 14.0f - (extra * 0.6f)),
+                    "skill_3" => Mathf.Max(4.0f, 8.0f - (extra * 0.6f)),
+                    "skill_4" => Mathf.Max(16.0f, 25.0f - (extra * 2.0f)),
                     _ => 1.0f
                 };
             }
@@ -1536,10 +1589,10 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 "skill_primary" => 0.38f,
                 "skill_core" => 0.55f,
-                "skill_1" => 7.0f,
-                "skill_2" => 14.0f,
-                "skill_3" => 10.0f,
-                "skill_4" => 25.0f,
+                "skill_1" => Mathf.Max(4.0f, 7.0f - (extra * 0.5f)),
+                "skill_2" => Mathf.Max(8.0f, 14.0f - (extra * 0.6f)),
+                "skill_3" => Mathf.Max(6.0f, 10.0f - (extra * 0.5f)),
+                "skill_4" => Mathf.Max(16.0f, 25.0f - (extra * 2.0f)),
                 _ => 1.0f
             };
         }

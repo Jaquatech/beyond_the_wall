@@ -208,10 +208,13 @@ internal sealed partial class SkillGraphCanvas : Control
             tierLbl.MouseFilter = MouseFilterEnum.Ignore;
             topRow.AddChild(tierLbl);
 
+            string rankBadgeText = rank == 0 && _character is not null && _character.Level < node.RequiredCharacterLevel
+                ? $"Lv{node.RequiredCharacterLevel} • 0/{node.MaxRank}"
+                : $"{rank}/{node.MaxRank}";
             Label rankLbl = UiThemeHelper.CreateStyledLabel(
-                $"{rank}/{node.MaxRank}",
+                rankBadgeText,
                 rank > 0 ? UiThemeHelper.GoldAccent : UiThemeHelper.MutedText,
-                11);
+                10);
             rankLbl.MouseFilter = MouseFilterEnum.Ignore;
             topRow.AddChild(rankLbl);
 
@@ -392,7 +395,7 @@ public partial class SkillTreePanel : Control
     {
         var scrim = new ColorRect
         {
-            Color = UiThemeHelper.DimScrim,
+            Color = new Color(0.03f, 0.035f, 0.045f, 0.92f),
             MouseFilter = MouseFilterEnum.Stop
         };
         scrim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -568,19 +571,66 @@ public partial class SkillTreePanel : Control
             $"{node.Tier} Cluster  •  Rank {currentRank} / {node.MaxRank}\n" +
             $"Required Level {node.RequiredCharacterLevel}  •  {bindingInfo}";
 
-        string prereqLine = "None (Root Node)";
+        string prereqLine = "None (Starter Basic Skill)";
         if (!string.IsNullOrWhiteSpace(node.PrerequisiteNodeId))
         {
             SkillNodeDefinition? prereq = SkillTreeCatalog.GetNode(node.PrerequisiteNodeId);
             prereqLine = prereq is not null ? prereq.DisplayName : node.PrerequisiteNodeId;
         }
 
-        _nodeDescText.Text =
-            $"[color=#e2ddd2]{UiThemeHelper.EscapeBbcode(node.Description)}[/color]\n\n" +
-            $"[color=#96948c]Prerequisite:[/color] [color=#f0dcad]{UiThemeHelper.EscapeBbcode(prereqLine)}[/color]";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"[color=#e2ddd2]{UiThemeHelper.EscapeBbcode(node.Description)}[/color]");
+        sb.AppendLine($"[color=#96948c]Prerequisite:[/color] [color=#f0dcad]{UiThemeHelper.EscapeBbcode(prereqLine)}[/color]");
+        sb.AppendLine();
+
+        if (currentRank <= 0)
+        {
+            sb.AppendLine($"[b][color=#ff8585]CURRENT STATUS: LOCKED (Rank 0 / {node.MaxRank})[/color][/b]");
+            if (!string.IsNullOrWhiteSpace(node.ActionSlotBinding))
+            {
+                string slotGlyph = InputDeviceManager.Instance?.GetPromptGlyph(node.ActionSlotBinding) ?? node.ActionSlotBinding;
+                sb.AppendLine($"[color=#96948c]Unlocking this node activates {UiThemeHelper.EscapeBbcode(slotGlyph)} on your action bar.[/color]");
+            }
+            sb.AppendLine();
+
+            sb.AppendLine("[b][color=#5ee27a]RANK 1 — UNLOCK PREVIEW:[/color][/b]");
+            foreach (string line in SkillTreeCatalog.GetRankEffectBulletLines(node.NodeId, 1))
+            {
+                sb.AppendLine($"[color=#c2f7cf]• {UiThemeHelper.EscapeBbcode(line)}[/color]");
+            }
+        }
+        else
+        {
+            sb.AppendLine($"[b][color=#f0dcad]CURRENT RANK ({currentRank} / {node.MaxRank}):[/color][/b]");
+            foreach (string line in SkillTreeCatalog.GetRankEffectBulletLines(node.NodeId, currentRank))
+            {
+                sb.AppendLine($"[color=#e8dfc8]• {UiThemeHelper.EscapeBbcode(line)}[/color]");
+            }
+            sb.AppendLine();
+
+            if (currentRank < node.MaxRank)
+            {
+                sb.AppendLine($"[b][color=#5ee27a]NEXT LEVEL (RANK {currentRank + 1}) BRINGS:[/color][/b]");
+                foreach (string nextLine in SkillTreeCatalog.GetRankEffectBulletLines(node.NodeId, currentRank + 1))
+                {
+                    sb.AppendLine($"[color=#9ef5b4]▲ {UiThemeHelper.EscapeBbcode(nextLine)}[/color]");
+                }
+            }
+            else
+            {
+                sb.AppendLine("[b][color=#d8b455]★ MAXIMUM RANK REACHED[/color][/b]");
+            }
+        }
+
+        _nodeDescText.Text = sb.ToString();
 
         bool canAllocate = SkillTreeCatalog.CanAllocateNode(character, node.NodeId, out string reason);
         _allocateButton.Disabled = !canAllocate;
+        _allocateButton.Text = currentRank <= 0
+            ? "Unlock Skill (Rank 1)"
+            : currentRank < node.MaxRank
+                ? $"Upgrade to Rank {currentRank + 1}"
+                : "Maximum Rank Reached";
 
         if (canAllocate)
         {

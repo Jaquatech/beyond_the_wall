@@ -213,6 +213,7 @@ public partial class HudOverlay : Control
             _cachedSkillClass = character.ClassType;
             RefreshSkillNames(character.ClassType);
         }
+        RefreshSkillBarState(character);
 
         RefreshQuestTracker(character);
         UpdateBossBar();
@@ -638,6 +639,18 @@ public partial class HudOverlay : Control
         foreach (string actionName in SkillActions)
         {
             SkillSlotWidget widget = CreateSkillSlotWidget(actionName);
+            string capturedAction = actionName;
+            widget.Frame.GuiInput += (@event) =>
+            {
+                if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+                {
+                    CharacterSaveData? c = GameSession.Instance?.ActiveCharacter;
+                    if (SkillTreeCatalog.GetAllocatedActionSkillRank(c, capturedAction) <= 0)
+                    {
+                        SkillsButtonPressed?.Invoke();
+                    }
+                }
+            };
             _skillSlots.Add(widget);
             skillsRow.AddChild(widget.Frame);
         }
@@ -892,8 +905,6 @@ public partial class HudOverlay : Control
             session.NotificationPosted -= OnNotificationPosted;
         }
 
-        QuestService.QuestsUpdated += RefreshAll;
-
         if (InputDeviceManager.Instance is { } input)
         {
             input.DeviceChanged -= OnDeviceChanged;
@@ -938,6 +949,61 @@ public partial class HudOverlay : Control
         else
         {
             UiThemeHelper.ApplyButtonTheme(_skillsShortcutButton, isPrimary: false, fontSize: 12);
+        }
+    }
+
+    private void RefreshSkillBarState(CharacterSaveData character)
+    {
+        foreach (SkillSlotWidget slot in _skillSlots)
+        {
+            SkillNodeDefinition? node = SkillTreeCatalog.GetNodeForActionSlot(character.ClassType, slot.ActionName);
+            string displayName = node?.DisplayName ?? GetFallbackSkillName(character.ClassType, slot.ActionName);
+            int rank = SkillTreeCatalog.GetAllocatedActionSkillRank(character, slot.ActionName);
+            int maxRank = node?.MaxRank ?? 5;
+            bool isCore = string.Equals(slot.ActionName, "skill_core", StringComparison.Ordinal);
+
+            if (rank > 0)
+            {
+                slot.NameLabel.Text = $"{displayName}\nRk {rank}/{maxRank}";
+                slot.NameLabel.AddThemeColorOverride("font_color", UiThemeHelper.ParchmentText);
+                slot.GlyphLabel.AddThemeColorOverride("font_color", UiThemeHelper.GoldAccent);
+                slot.Frame.TooltipText = $"{displayName} (Rank {rank}/{maxRank})";
+                slot.Frame.AddThemeStyleboxOverride(
+                    "panel",
+                    UiThemeHelper.CreatePanelStyle(
+                        UiThemeHelper.CardBg,
+                        isCore ? UiThemeHelper.GoldAccent : UiThemeHelper.BronzeBorder,
+                        isCore ? 2 : 1,
+                        4,
+                        5,
+                        5));
+            }
+            else
+            {
+                int reqLv = node?.RequiredCharacterLevel ?? 2;
+                bool canUnlockNow = node is not null && SkillTreeCatalog.CanAllocateNode(character, node.NodeId, out _);
+                slot.NameLabel.Text = canUnlockNow
+                    ? $"✨ {displayName}\n[K] Unlock"
+                    : $"🔒 Lv {reqLv}\n{displayName}";
+                slot.NameLabel.AddThemeColorOverride(
+                    "font_color",
+                    canUnlockNow ? UiThemeHelper.CraftedCyan : new Color(0.48f, 0.48f, 0.50f));
+                slot.GlyphLabel.AddThemeColorOverride(
+                    "font_color",
+                    canUnlockNow ? UiThemeHelper.CraftedCyan : new Color(0.44f, 0.44f, 0.46f));
+                slot.Frame.TooltipText = canUnlockNow
+                    ? $"{displayName} is ready to unlock! Click or press [K] to learn."
+                    : $"{displayName} — Unlocks in [K] Skill Tree at Level {reqLv}.";
+                slot.Frame.AddThemeStyleboxOverride(
+                    "panel",
+                    UiThemeHelper.CreatePanelStyle(
+                        UiThemeHelper.SlotEmptyBg,
+                        canUnlockNow ? UiThemeHelper.CraftedCyan : UiThemeHelper.IronBorder,
+                        1,
+                        4,
+                        5,
+                        5));
+            }
         }
     }
 
