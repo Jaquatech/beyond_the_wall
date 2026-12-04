@@ -1,0 +1,28 @@
+# Out-of-repo research, AI worker scratchpad, and portable toolchains
+/research/
+
+# Godot 4+ cache and local editor metadata
+**/.godot/
+**/.import/
+**/export_presets.cfg
+*.translation
+
+# .NET / C# build outputs
+**/[Bb]in/
+**/[Oo]bj/
+**/.vs/
+**/.vscode/
+*.user
+*.suo
+*.DotSettings.user
+
+# Packaged game builds & installer artifacts
+/build/
+/releases/
+/installer/out/
+
+# OS / Environment secrets
+.env
+.env.*
+Thumbs.db
+.DS_Store
