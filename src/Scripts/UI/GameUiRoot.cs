@@ -215,6 +215,13 @@ public partial class GameUiRoot : CanvasLayer
                         return;
                     }
 
+                    if (world.FindNearestClosedCache(player.GlobalPosition) is { } runicCache)
+                    {
+                        runicCache.TryOpen();
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
                     if (world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
                     {
                         world.TeleportPlayerToRovakylaTown(player, signpost);

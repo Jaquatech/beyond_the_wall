@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using Godot;
@@ -104,6 +105,75 @@ public partial class NpcDialoguePanel : Control
                 wrap: true);
             _questCardsContainer.AddChild(doneLbl);
         }
+
+        // Rovakylä Townsfolk Supply Merchant Strip (buy Healing Potions with Gold!)
+        if (npc.NpcId is "npc_aino" or "npc_ilmari" or "npc_joulupukki")
+        {
+            _questCardsContainer.AddChild(BuildPotionMerchantCard(character));
+        }
+    }
+
+    private Control BuildPotionMerchantCard(CharacterSaveData character)
+    {
+        var panel = new PanelContainer();
+        panel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.GoldAccent, 1, 5, 16, 12));
+
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 8);
+        panel.AddChild(vbox);
+
+        vbox.AddChild(UiThemeHelper.CreateStyledLabel(
+            $"🧪 ROVAKYLÄ HERBAL PROVISIONS  •  Gold: {character.Gold:N0}  •  Belt Potions: {character.PotionCount}",
+            UiThemeHelper.GoldAccent,
+            14,
+            wrap: true));
+
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        vbox.AddChild(row);
+
+        var buyOneBtn = new Button
+        {
+            Text = "Buy 1x Healing Potion (35 Gold)",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f),
+            Disabled = character.Gold < 35
+        };
+        UiThemeHelper.ApplyButtonTheme(buyOneBtn, isPrimary: character.Gold >= 35, fontSize: 13);
+        buyOneBtn.Pressed += () => BuyPotions(1, 35);
+        row.AddChild(buyOneBtn);
+
+        var buyFiveBtn = new Button
+        {
+            Text = "Buy 5x Healing Potions (160 Gold)",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f),
+            Disabled = character.Gold < 160
+        };
+        UiThemeHelper.ApplyButtonTheme(buyFiveBtn, isPrimary: false, fontSize: 13);
+        buyFiveBtn.Pressed += () => BuyPotions(5, 160);
+        row.AddChild(buyFiveBtn);
+
+        return panel;
+    }
+
+    private void BuyPotions(int qty, long goldCost)
+    {
+        GameSession? session = GameSession.Instance;
+        CharacterSaveData? character = session?.ActiveCharacter;
+        if (session is null || character is null || character.Gold < goldCost)
+        {
+            return;
+        }
+
+        character.Gold -= goldCost;
+        session.AddPotions(qty);
+        NordicAudioService.Play(NordicSfxKind.GoldCoinChime);
+        session.PostNotification($"🧪 Purchased +{qty} Healing Potion(s) for {goldCost} Gold.");
+        session.SaveActiveCharacter();
+        Refresh();
     }
 
     private void BuildLayout()

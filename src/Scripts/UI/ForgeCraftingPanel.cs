@@ -241,6 +241,32 @@ public partial class ForgeCraftingPanel : Control
         scrollVBox.AddChild(UiThemeHelper.CreateDivider());
         scrollVBox.AddChild(UiThemeHelper.CreateStyledLabel("INVENTORY BAG (SELECT OR SALVAGE)", UiThemeHelper.GoldAccent, 13));
 
+        var bulkRow = new HBoxContainer();
+        bulkRow.AddThemeConstantOverride("separation", 8);
+        scrollVBox.AddChild(bulkRow);
+
+        var salvageCommonBtn = new Button
+        {
+            Text = "Salvage All Common",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 32f),
+            TooltipText = "Salvages all untempered, un-upgraded Common items in your bag."
+        };
+        UiThemeHelper.ApplyButtonTheme(salvageCommonBtn, isDanger: true, fontSize: 12);
+        salvageCommonBtn.Pressed += () => OnBulkSalvagePressed(ItemRarity.Common, "Common");
+        bulkRow.AddChild(salvageCommonBtn);
+
+        var salvageMagicBtn = new Button
+        {
+            Text = "Salvage Common + Magic",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 32f),
+            TooltipText = "Salvages all untempered, un-upgraded Common & Magic items in your bag."
+        };
+        UiThemeHelper.ApplyButtonTheme(salvageMagicBtn, isDanger: true, fontSize: 12);
+        salvageMagicBtn.Pressed += () => OnBulkSalvagePressed(ItemRarity.Magic, "Common & Magic");
+        bulkRow.AddChild(salvageMagicBtn);
+
         _emptyInventoryLabel = UiThemeHelper.CreateStyledLabel(
             "No items in inventory bag to salvage.",
             UiThemeHelper.MutedText,
@@ -847,6 +873,47 @@ public partial class ForgeCraftingPanel : Control
 
         isEquipped = false;
         return null;
+    }
+
+    private void OnBulkSalvagePressed(ItemRarity maxRarity, string label)
+    {
+        GameSession? session = GameSession.Instance;
+        CharacterSaveData? character = session?.ActiveCharacter;
+        if (session is null || character is null)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<string, int> gained = CraftingService.SalvageAllByMaxRarity(character, maxRarity, out int count);
+        if (count <= 0)
+        {
+            _recentActionMessage = $"No untempered {label} bag items to bulk-salvage.";
+            _recentActionColor = UiThemeHelper.MutedText;
+            _statusMessageItemId = _selectedItemId;
+            Refresh();
+            return;
+        }
+
+        _selectedItemId = null;
+        session.SaveActiveCharacter();
+        NordicAudioService.Play(NordicSfxKind.ForgeSalvageCrunch);
+
+        var parts = new List<string>();
+        foreach (KeyValuePair<string, int> kvp in gained)
+        {
+            if (kvp.Value > 0)
+            {
+                parts.Add($"+{kvp.Value} {CraftingService.GetMaterialDisplayName(kvp.Key)}");
+            }
+        }
+
+        string msg = $"Bulk-salvaged {count} {label} item(s): {string.Join(", ", parts)}.";
+        _recentActionMessage = msg;
+        _recentActionColor = UiThemeHelper.GoldAccent;
+        _statusMessageItemId = null;
+        session.PostNotification(msg);
+        GearModified?.Invoke();
+        Refresh();
     }
 
     private void OnSalvageItemPressed(Guid itemId, string itemName)

@@ -508,6 +508,19 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("Rank 20 item did not reach +20% EffectiveBaseStatValue.");
 				}
 
+				// 19. Verify Frontier Runic Treasure Caches & Bulk Salvage
+				var ruskaCache = world.FindNearestClosedCache(new Vector3(121.5f, 0f, -92.5f), 6.0f);
+				if (ruskaCache is null || !ruskaCache.TryOpen() || !ruskaCache.IsOpenedForActiveHero)
+				{
+					throw new InvalidOperationException("RunicCache3D failed to spawn or open cleanly.");
+				}
+				sorcerer.InventoryItems.Add(new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "Test Common Axe", Rarity = ItemRarity.Common, RequiredLevel = 1, Slot = EquipmentSlot.MainHand, ItemPower = 20, BaseStatValue = 10f });
+				CraftingService.SalvageAllByMaxRarity(sorcerer, ItemRarity.Common, out int bulkCount);
+				if (bulkCount < 1)
+				{
+					throw new InvalidOperationException("SalvageAllByMaxRarity failed to salvage Common item.");
+				}
+
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);

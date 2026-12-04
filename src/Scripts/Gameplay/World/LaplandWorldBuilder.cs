@@ -132,6 +132,7 @@ public partial class LaplandWorldBuilder : Node3D
         BuildRoutamuuriWallAndGate();
         BuildWaypointBeacon3D();
         SpawnQuestNpcs();
+        SpawnRunicTreasureCaches();
         SpawnFrontierEnemies();
 
         if (GameSession.Instance is not null)
@@ -271,6 +272,62 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Finds the closest unopened <see cref="RunicCache3D"/> within <paramref name="maxRadius"/> of <paramref name="playerPos"/>.
+    /// </summary>
+    public RunicCache3D? FindNearestClosedCache(Vector3 playerPos, float maxRadius = RunicCache3D.InteractRadius)
+    {
+        if (!IsInsideTree() || GetTree() is not { } tree)
+        {
+            return null;
+        }
+
+        RunicCache3D? best = null;
+        float bestSq = maxRadius * maxRadius;
+        foreach (Node n in tree.GetNodesInGroup("runic_caches"))
+        {
+            if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero)
+            {
+                Vector2 d = new(playerPos.X - cache.GlobalPosition.X, playerPos.Z - cache.GlobalPosition.Z);
+                float dSq = d.LengthSquared();
+                if (dSq <= bestSq)
+                {
+                    bestSq = dSq;
+                    best = cache;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private void SpawnRunicTreasureCaches()
+    {
+        Node3D cacheRoot = new Node3D { Name = "RunicTreasureCaches" };
+        AddChild(cacheRoot);
+
+        (string id, string title, int lvl, float x, float z, float yaw)[] specs =
+        {
+            ("cache_ruska_den", "Ruska Hunter's Cache", 3, 121.5f, -92.5f, -0.6f),
+            ("cache_inarinlampi_pier", "Inarinlampi Angler's Chest", 4, -99.5f, -143.2f, 1.4f),
+            ("cache_korvatunturi_drift", "Korvatunturi Provision Chest", 4, -47.5f, -94.5f, 0.5f),
+            ("cache_kainuu_watchtower", "Kainuu Garrison Strongbox", 7, 125.0f, -285.8f, 0.0f),
+            ("cache_kontio_hollow", "Ancient Kontio Reliquary", 9, -138.0f, -291.5f, 0.8f),
+            ("cache_mustaneva_fen", "Mustaneva Sunken Strongbox", 13, -92.5f, -451.5f, -0.4f),
+            ("cache_seita_sanctum", "Seven Seita Runic Coffer", 15, 110.0f, -475.0f, 0.0f)
+        };
+
+        foreach ((string id, string title, int lvl, float x, float z, float yaw) in specs)
+        {
+            float y = SampleLaplandHeight(x, z);
+            if (id == "cache_mustaneva_fen")
+            {
+                y += 0.66f; // Sit cleanly on top of the raised Mustaneva plank boardwalk!
+            }
+            cacheRoot.AddChild(RunicCache3D.Create(id, title, lvl, new Vector3(x, y, z), yaw));
+        }
     }
 
     private void SpawnQuestNpcs()

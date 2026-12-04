@@ -119,6 +119,11 @@ public class CharacterSaveData
     public List<int> ExploredMapCells { get; set; } = new();
 
     /// <summary>
+    /// Persistent IDs of Frontier Runic Treasure Caches already pried open by this hero.
+    /// </summary>
+    public List<string> OpenedCacheIds { get; set; } = new();
+
+    /// <summary>
     /// UTC timestamp of the most recent save operation.
     /// </summary>
     public DateTime LastSavedUtc { get; set; } = DateTime.UtcNow;

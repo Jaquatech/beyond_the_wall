@@ -191,6 +191,43 @@ public static class CraftingService
     }
 
     /// <summary>
+    /// Bulk-salvages all unequipped bag items up to <paramref name="maxRarity"/> (skipping any upgraded or tempered items so invested gear is safe).
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> SalvageAllByMaxRarity(
+        CharacterSaveData character,
+        ItemRarity maxRarity,
+        out int itemsSalvaged)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        itemsSalvaged = 0;
+        var totalGained = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        var idsToSalvage = new List<Guid>();
+        foreach (ItemData item in character.InventoryItems)
+        {
+            if (item.Rarity <= maxRarity && item.UpgradeRank == 0 && !item.IsTempered)
+            {
+                idsToSalvage.Add(item.InstanceId);
+            }
+        }
+
+        foreach (Guid id in idsToSalvage)
+        {
+            IReadOnlyDictionary<string, int> piece = SalvageItem(character, id);
+            if (piece.Count > 0)
+            {
+                itemsSalvaged++;
+                foreach ((string mat, int amt) in piece)
+                {
+                    totalGained[mat] = totalGained.GetValueOrDefault(mat, 0) + amt;
+                }
+            }
+        }
+
+        return totalGained;
+    }
+
+    /// <summary>
     /// Computes the tiered material and gold cost to upgrade <paramref name="item"/> to its next <c>+1%</c> rank (<c>1..20</c>).
     /// Ranks <c>1..10</c> consume lesser materials (Iron Scraps &amp; Rune Dust); Ranks <c>11..20</c> require rarer materials (Thunder Flint &amp; Heart of Pohjola).
     /// </summary>

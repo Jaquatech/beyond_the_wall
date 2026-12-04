@@ -208,6 +208,7 @@ public partial class HudOverlay : Control
     private PanelContainer _npcPromptPanel = null!;
     private Button _npcPromptButton = null!;
     private NpcDefinition? _nearbyNpc;
+    private RunicCache3D? _nearbyCache;
     private LaplandWorldBuilder.RoadsideSignpostInfo? _nearbySignpost;
     private VBoxContainer _toastContainer = null!;
     private readonly List<ToastEntry> _activeToasts = new();
@@ -1071,6 +1072,10 @@ public partial class HudOverlay : Control
             {
                 NpcInteractPressed?.Invoke(_nearbyNpc);
             }
+            else if (_nearbyCache is not null && IsInstanceValid(_nearbyCache))
+            {
+                _nearbyCache.TryOpen();
+            }
             else if (_nearbySignpost is not null &&
                      PlayerController3D.Instance is { } player &&
                      LaplandWorldBuilder.Instance is { } world)
@@ -1574,6 +1579,7 @@ public partial class HudOverlay : Control
         if (npcNode is not null)
         {
             _nearbyNpc = npcNode.Definition;
+            _nearbyCache = null;
             _nearbySignpost = null;
             NpcQuestMarkerKind marker = npcNode.CurrentMarkerState;
             string badge = marker == NpcQuestMarkerKind.ReadyToTurnIn
@@ -1586,9 +1592,20 @@ public partial class HudOverlay : Control
         }
         else if (player is not null &&
                  world is not null &&
+                 world.FindNearestClosedCache(player.GlobalPosition) is { } runicCache)
+        {
+            _nearbyNpc = null;
+            _nearbyCache = runicCache;
+            _nearbySignpost = null;
+            _npcPromptButton.Text = $"📦 Press [E] — Open {runicCache.DisplayTitle}";
+            _npcPromptPanel.Visible = true;
+        }
+        else if (player is not null &&
+                 world is not null &&
                  world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
         {
             _nearbyNpc = null;
+            _nearbyCache = null;
             _nearbySignpost = signpost;
             _npcPromptButton.Text = $"🪧 Press [E] — Travel to Rovakylä Village ({signpost.Title})";
             _npcPromptPanel.Visible = true;
@@ -1596,6 +1613,7 @@ public partial class HudOverlay : Control
         else
         {
             _nearbyNpc = null;
+            _nearbyCache = null;
             _nearbySignpost = null;
             _npcPromptPanel.Visible = false;
         }
