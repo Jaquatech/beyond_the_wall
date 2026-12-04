@@ -419,7 +419,6 @@ public partial class GameUiRoot : CanvasLayer
 
     private void WireSignals()
     {
-        _hudOverlay.CharacterButtonPressed += ToggleCharacterPanel;
         _hudOverlay.SkillsButtonPressed += ToggleSkillTreePanel;
         _hudOverlay.ForgeButtonPressed += ToggleForgePanel;
         _hudOverlay.MapButtonPressed += ToggleWorldMapPanel;

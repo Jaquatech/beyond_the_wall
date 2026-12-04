@@ -44,7 +44,6 @@ public partial class HudOverlay : Control
     }
 
     // Events for quick-shortcut HUD buttons
-    public event Action? CharacterButtonPressed;
     public event Action? SkillsButtonPressed;
     public event Action? ForgeButtonPressed;
     public event Action? MapButtonPressed;
