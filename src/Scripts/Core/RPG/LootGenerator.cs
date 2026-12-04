@@ -179,7 +179,7 @@ public static class LootGenerator
                 RequiredLevel = clampedLevel,
                 Slot = EquipmentSlot.Relic,
                 ItemPower = itemPower,
-                BaseStatValue = 0f,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Relic, clampedLevel, ItemRarity.Mythic),
                 Affixes = new List<ItemAffix>
                 {
                     new() { StatId = "intelligence", Value = MathF.Round(20f * scale), Tier = 5, IsCrafted = false },
@@ -307,7 +307,7 @@ public static class LootGenerator
                 RequiredLevel = areaLevel,
                 Slot = EquipmentSlot.Relic,
                 ItemPower = itemPower,
-                BaseStatValue = 0f,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Relic, areaLevel, ItemRarity.Unique),
                 Affixes = new List<ItemAffix>
                 {
                     new() { StatId = "intelligence", Value = MathF.Round(15f * scale), Tier = 4, IsCrafted = false },
@@ -345,7 +345,7 @@ public static class LootGenerator
                 RequiredLevel = areaLevel,
                 Slot = EquipmentSlot.Amulet,
                 ItemPower = itemPower,
-                BaseStatValue = 0f,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Amulet, areaLevel, ItemRarity.Unique),
                 Affixes = new List<ItemAffix>
                 {
                     new() { StatId = "move_speed", Value = 0.14f, Tier = 4, IsCrafted = false },
@@ -373,13 +373,43 @@ public static class LootGenerator
         return 10 + areaLevel * 12 + rarityBonus;
     }
 
-    private static float ComputeBaseStatValue(EquipmentSlot slot, int areaLevel, ItemRarity rarity)
+    /// <summary>
+    /// Retroactively upgrades any legacy saved items that had <c>BaseStatValue == 0</c> (such as early Rings, Amulets, and Relics).
+    /// </summary>
+    public static bool RepairZeroStatItems(CharacterSaveData character)
     {
-        if (slot is EquipmentSlot.Amulet or EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Relic)
+        ArgumentNullException.ThrowIfNull(character);
+        bool repairedAny = false;
+
+        if (character.EquippedItems is not null)
         {
-            return 0f;
+            foreach (ItemData item in character.EquippedItems.Values)
+            {
+                if (item is not null && item.BaseStatValue <= 0.01f)
+                {
+                    item.BaseStatValue = ComputeBaseStatValue(item.Slot, Math.Max(1, item.RequiredLevel), item.Rarity);
+                    repairedAny = true;
+                }
+            }
         }
 
+        if (character.InventoryItems is not null)
+        {
+            foreach (ItemData item in character.InventoryItems)
+            {
+                if (item is not null && item.BaseStatValue <= 0.01f)
+                {
+                    item.BaseStatValue = ComputeBaseStatValue(item.Slot, Math.Max(1, item.RequiredLevel), item.Rarity);
+                    repairedAny = true;
+                }
+            }
+        }
+
+        return repairedAny;
+    }
+
+    public static float ComputeBaseStatValue(EquipmentSlot slot, int areaLevel, ItemRarity rarity)
+    {
         float rarityMult = rarity switch
         {
             ItemRarity.Common => 1.0f,
@@ -389,6 +419,21 @@ public static class LootGenerator
             ItemRarity.Mythic => 1.75f,
             _ => 1.0f
         };
+
+        if (slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2)
+        {
+            return MathF.Max(4f, MathF.Round((3.5f + areaLevel * 0.45f) * rarityMult));
+        }
+
+        if (slot == EquipmentSlot.Amulet)
+        {
+            return MathF.Max(6f, MathF.Round((5.5f + areaLevel * 0.65f) * rarityMult));
+        }
+
+        if (slot == EquipmentSlot.Relic)
+        {
+            return MathF.Max(18f, MathF.Round((14f + areaLevel * 4.8f) * rarityMult));
+        }
 
         if (slot == EquipmentSlot.MainHand)
         {

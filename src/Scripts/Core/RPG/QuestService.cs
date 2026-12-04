@@ -482,7 +482,7 @@ public static class QuestService
                 RequiredLevel = Math.Min(reqLvl, 2),
                 Slot = EquipmentSlot.Ring1,
                 ItemPower = 64,
-                BaseStatValue = 12f,
+                BaseStatValue = 7f,
                 Affixes = new List<ItemAffix>
                 {
                     new() { StatId = "cold_resist", Value = 0.12f, Tier = 2 },
@@ -535,7 +535,7 @@ public static class QuestService
                 RequiredLevel = Math.Min(reqLvl, 10),
                 Slot = EquipmentSlot.Amulet,
                 ItemPower = 195,
-                BaseStatValue = 28f,
+                BaseStatValue = 18f,
                 Affixes = new List<ItemAffix>
                 {
                     new() { StatId = "cold_resist", Value = 0.20f, Tier = 3 },
@@ -554,7 +554,7 @@ public static class QuestService
                 RequiredLevel = Math.Min(reqLvl, 15),
                 Slot = EquipmentSlot.Relic,
                 ItemPower = 260,
-                BaseStatValue = 42f,
+                BaseStatValue = 130f,
                 Affixes = new List<ItemAffix>
                 {
                     new() { StatId = "attack_power", Value = 28f, Tier = 3 },

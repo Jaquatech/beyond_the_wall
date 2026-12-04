@@ -192,7 +192,12 @@ public partial class GameSession : Node
         }
 
         ActiveCharacter = character;
+        bool repairedItems = LootGenerator.RepairZeroStatItems(character);
         QuestService.EnsureInitialized(character);
+        if (repairedItems)
+        {
+            SaveActiveCharacter();
+        }
         Stats = StatCalculator.Recalculate(character);
         CurrentHealth = Stats.MaxHealth;
         CurrentResource = character.ClassType == CharacterClassType.Warrior

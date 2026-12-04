@@ -445,7 +445,11 @@ public partial class WorldMapPanel : Control
                     Vector2 textPos = p + new Vector2(10f, 4f);
                     if (poi.WorldXZ.X > 60f)
                     {
-                        textPos = p + new Vector2(-145f, -10f);
+                        textPos = p + new Vector2(-152f, -10f);
+                    }
+                    else if (MathF.Abs(poi.WorldXZ.X) < 30f && poi.WorldXZ.Y < -600f)
+                    {
+                        textPos = p + new Vector2(-95f, 18f);
                     }
                     DrawStringOutline(font, textPos, label, HorizontalAlignment.Left, -1f, 11, 4, new Color(0.03f, 0.04f, 0.06f, 0.95f));
                     DrawString(font, textPos, label, HorizontalAlignment.Left, -1f, 11, UiThemeHelper.PaleGoldText);

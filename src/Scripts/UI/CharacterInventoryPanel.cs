@@ -1039,7 +1039,7 @@ public partial class CharacterInventoryPanel : Control
 
         string hex = UiThemeHelper.GetRarityHex(ring.Rarity);
         sb.AppendLine($"[b][color=#{hex}]{UiThemeHelper.EscapeBbcode(ring.DisplayName)}[/color][/b]  [color=#d8b455](iPwr {ring.ItemPower})[/color]");
-        sb.AppendLine($"[color=#f0dcad]+{ring.BaseStatValue:0.#} Runic Ward[/color]");
+        sb.AppendLine($"[color=#f0dcad]+{ring.BaseStatValue:0.#}% Elemental Resist[/color]");
         if (ring.Affixes is { Count: > 0 })
         {
             foreach (ItemAffix affix in ring.Affixes)

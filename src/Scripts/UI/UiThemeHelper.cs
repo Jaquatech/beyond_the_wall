@@ -412,12 +412,17 @@ public static class UiThemeHelper
         sb.AppendLine($"[color=#d8b455]Item Power {item.ItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]");
         sb.AppendLine();
 
-        string baseStatLabel = item.Slot == EquipmentSlot.MainHand
-            ? $"+{item.BaseStatValue:0.#} Weapon Attack Power"
-            : item.Slot is EquipmentSlot.Amulet or EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Relic
-                ? $"+{item.BaseStatValue:0.#} Runic Ward"
-                : $"+{item.BaseStatValue:0.#} Base Armor";
+        string baseStatLabel = item.Slot switch
+        {
+            EquipmentSlot.MainHand => $"+{item.BaseStatValue:0.#} Weapon Attack Power",
+            EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Amulet =>
+                $"+{item.BaseStatValue:0.#}% Elemental Resist (Cold & Lightning)",
+            EquipmentSlot.Relic =>
+                $"+{item.BaseStatValue:0} Maximum Life & +{MathF.Max(1f, MathF.Round(item.BaseStatValue * 0.25f)):0} Attack Power",
+            _ => $"+{item.BaseStatValue:0.#} Base Armor"
+        };
 
+        string suffixUnit = item.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Amulet ? "%" : "";
         string baseDeltaTag = "";
         if (!isEquipped && compareAgainst is not null)
         {
@@ -425,8 +430,8 @@ public static class UiThemeHelper
             if (MathF.Abs(baseDiff) >= 0.1f)
             {
                 baseDeltaTag = baseDiff > 0f
-                    ? $" [color=#5ee27a](+{baseDiff:0.#})[/color]"
-                    : $" [color=#ff6464]({baseDiff:0.#})[/color]";
+                    ? $" [color=#5ee27a](+{baseDiff:0.#}{suffixUnit})[/color]"
+                    : $" [color=#ff6464]({baseDiff:0.#}{suffixUnit})[/color]";
             }
         }
         sb.AppendLine($"[b][color=#f0dcad]{baseStatLabel}[/color][/b]{baseDeltaTag}");

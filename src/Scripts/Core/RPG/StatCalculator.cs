@@ -61,6 +61,17 @@ public static class StatCalculator
                 {
                     attackPower += item.BaseStatValue;
                 }
+                else if (slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Amulet)
+                {
+                    float resistBonus = item.BaseStatValue * 0.01f;
+                    coldResist += resistBonus;
+                    lightningResist += resistBonus;
+                }
+                else if (slot == EquipmentSlot.Relic)
+                {
+                    maxHealth += item.BaseStatValue;
+                    attackPower += MathF.Max(1f, MathF.Round(item.BaseStatValue * 0.25f));
+                }
                 else if (IsArmorSlot(slot))
                 {
                     armor += item.BaseStatValue;

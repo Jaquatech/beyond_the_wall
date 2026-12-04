@@ -323,6 +323,16 @@ namespace BeyondTheWall.Core.Bootstrap
                     throw new InvalidOperationException("Failed to turn in completed quest 'q_wolves_of_ruska'.");
                 }
 
+                // 11. Verify no slot ever rolls +0 BaseStatValue (including Common Rings, Amulets, and Relics)
+                foreach (EquipmentSlot eqSlot in Enum.GetValues<EquipmentSlot>())
+                {
+                    float baseVal = LootGenerator.ComputeBaseStatValue(eqSlot, 1, ItemRarity.Common);
+                    if (baseVal <= 0f)
+                    {
+                        throw new InvalidOperationException($"Slot {eqSlot} produced non-positive BaseStatValue ({baseVal}).");
+                    }
+                }
+
                 GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
                 GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
                 GetTree().Quit(0);
