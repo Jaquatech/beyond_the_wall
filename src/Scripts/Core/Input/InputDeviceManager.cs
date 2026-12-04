@@ -151,6 +151,7 @@ namespace BeyondTheWall.Core.Input
         /// <inheritdoc />
         public override void _Ready()
         {
+            ProcessMode = ProcessModeEnum.Always;
             RegisterDefaultActions();
         }
 

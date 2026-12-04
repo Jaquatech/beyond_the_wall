@@ -19,8 +19,8 @@ namespace BeyondTheWall.Gameplay.Player
         private const float StickLookSpeed = 2.4f;
         private const float ArrowLookSpeed = 1.9f;
         private const float StickDeadzone = 0.16f;
-        private static readonly float MinPitchRad = Mathf.DegToRad(-72f);
-        private static readonly float MaxPitchRad = Mathf.DegToRad(-10f);
+        private static readonly float MinPitchRad = Mathf.DegToRad(-75f);
+        private static readonly float MaxPitchRad = Mathf.DegToRad(22f);
 
         private Node3D _yawPivot = null!;
         private Node3D _pitchPivot = null!;
@@ -43,7 +43,7 @@ namespace BeyondTheWall.Gameplay.Player
         /// <summary>
         /// Gets or sets the user-configurable multiplier applied to camera mouse look sensitivity.
         /// </summary>
-        public float MouseSensitivityMultiplier { get; set; } = 1.0f;
+        public float MouseSensitivityMultiplier { get; set; } = 0.70f;
 
         /// <summary>
         /// Gets the active <see cref="Camera3D"/> managed by this rig.
@@ -100,6 +100,7 @@ namespace BeyondTheWall.Gameplay.Player
         public override void _Ready()
         {
             Instance = this;
+            ProcessMode = ProcessModeEnum.Always;
             Position = new Vector3(0f, 1.85f, 0f);
             BuildHierarchy();
         }
@@ -204,6 +205,17 @@ namespace BeyondTheWall.Gameplay.Player
 
             _springArm.SpringLength = Mathf.Lerp(_springArm.SpringLength, _targetDistance, Mathf.Min(1f, dt * 12f));
             UpdateCameraShake(dt);
+
+            _camera.Position = Vector3.Zero;
+            if (BeyondTheWall.Gameplay.World.LaplandWorldBuilder.Instance is { } world)
+            {
+                Vector3 camGlobal = _camera.GlobalPosition;
+                float minCamY = world.SampleLaplandHeight(camGlobal.X, camGlobal.Z) + 0.85f;
+                if (camGlobal.Y < minCamY)
+                {
+                    _camera.GlobalPosition = new Vector3(camGlobal.X, minCamY, camGlobal.Z);
+                }
+            }
         }
 
         private void BuildHierarchy()

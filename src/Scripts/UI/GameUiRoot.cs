@@ -27,6 +27,14 @@ public partial class GameUiRoot : CanvasLayer
 
     private bool _isHeadless;
     private bool _isSelfTest;
+    private bool _manualPauseActive;
+    private bool _focusLostPaused;
+
+    /// <summary>
+    /// Gets whether the game world is currently paused by a modal panel, manual <c>[P]</c> pause,
+    /// or OS window focus loss.
+    /// </summary>
+    public bool IsWorldPaused => GetTree().Paused;
 
     /// <inheritdoc />
     public override void _EnterTree()
@@ -87,6 +95,26 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <inheritdoc />
+    public override void _Notification(int what)
+    {
+        if (_titleOverlay is null || !IsInsideTree() || _isSelfTest || _isHeadless)
+        {
+            return;
+        }
+
+        if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut)
+        {
+            _focusLostPaused = true;
+            SyncModalAndMouseState();
+        }
+        else if (what == NotificationApplicationFocusIn || what == NotificationWMWindowFocusIn)
+        {
+            _focusLostPaused = false;
+            SyncModalAndMouseState();
+        }
+    }
+
+    /// <inheritdoc />
     public override void _UnhandledInput(InputEvent @event)
     {
         if (_titleOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
@@ -133,9 +161,25 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
+        if (@event is InputEventKey pauseKey &&
+            pauseKey.Pressed &&
+            !pauseKey.Echo &&
+            pauseKey.Keycode == Key.P &&
+            !pauseKey.CtrlPressed &&
+            !pauseKey.AltPressed &&
+            !pauseKey.MetaPressed &&
+            !HasAnyModalPanelOpen())
+        {
+            ToggleManualPause();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         if (@event is InputEventMouseButton { Pressed: true } mouseBtn &&
             (mouseBtn.ButtonIndex == MouseButton.Left || mouseBtn.ButtonIndex == MouseButton.Right) &&
             !HasAnyModalPanelOpen() &&
+            !_manualPauseActive &&
+            !_focusLostPaused &&
             !_isHeadless &&
             Godot.Input.MouseMode != Godot.Input.MouseModeEnum.Captured)
         {
@@ -220,13 +264,33 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
-    /// Closes all modal gameplay panels (Character, Skill Tree, Forge, and System Menu).
+    /// Toggles manual world pause (<c>[P]</c>) during active gameplay.
+    /// </summary>
+    public void ToggleManualPause()
+    {
+        if (_titleOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
+        {
+            return;
+        }
+
+        _manualPauseActive = !_manualPauseActive;
+        SyncModalAndMouseState();
+        if (!_manualPauseActive && !HasAnyModalPanelOpen() && !_focusLostPaused)
+        {
+            FocusGameWindow();
+        }
+    }
+
+    /// <summary>
+    /// Closes all modal gameplay panels (Character, Skill Tree, Forge, and System Menu)
+    /// and clears any active manual pause.
     /// </summary>
     public void CloseAllModals()
     {
+        _manualPauseActive = false;
         CloseAllModalsInternal();
         SyncModalAndMouseState();
-        if (!_titleOverlay.Visible)
+        if (!_titleOverlay.Visible && !_focusLostPaused)
         {
             FocusGameWindow();
         }
@@ -278,6 +342,7 @@ public partial class GameUiRoot : CanvasLayer
 
     private void OnSessionStarted()
     {
+        _manualPauseActive = false;
         _titleOverlay.Visible = false;
         _hudOverlay.Visible = true;
         CloseAllModalsInternal();
@@ -288,6 +353,7 @@ public partial class GameUiRoot : CanvasLayer
 
     private void OnReturnToCharacterSelect()
     {
+        _manualPauseActive = false;
         CloseAllModalsInternal();
         _hudOverlay.Visible = false;
         _titleOverlay.Visible = true;
@@ -319,10 +385,21 @@ public partial class GameUiRoot : CanvasLayer
 
     private void SyncModalAndMouseState()
     {
+        bool hasSession = GameSession.Instance?.ActiveCharacter is not null;
         bool modalOpen = _titleOverlay.Visible || HasAnyModalPanelOpen();
+        bool shouldPauseWorld = !_isSelfTest
+            && !_titleOverlay.Visible
+            && hasSession
+            && (HasAnyModalPanelOpen() || _manualPauseActive || _focusLostPaused);
+
+        if (!_isSelfTest && GetTree() is { } tree)
+        {
+            tree.Paused = shouldPauseWorld;
+        }
+
         if (GameSession.Instance is { } session)
         {
-            session.IsUiModalOpen = modalOpen;
+            session.IsUiModalOpen = modalOpen || _manualPauseActive || _focusLostPaused;
         }
 
         if (_isHeadless)
@@ -330,7 +407,8 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
-        Godot.Input.MouseMode = modalOpen
+        bool releaseMouse = modalOpen || _manualPauseActive || _focusLostPaused;
+        Godot.Input.MouseMode = releaseMouse
             ? Godot.Input.MouseModeEnum.Visible
             : Godot.Input.MouseModeEnum.Captured;
     }

@@ -46,7 +46,7 @@ public partial class SystemPausePanel : Control
             return;
         }
 
-        float mult = Mathf.Clamp(ThirdPersonCameraRig.Instance?.MouseSensitivityMultiplier ?? 1.0f, 0.4f, 2.2f);
+        float mult = Mathf.Clamp(ThirdPersonCameraRig.Instance?.MouseSensitivityMultiplier ?? 0.70f, 0.4f, 2.2f);
         _sensitivitySlider.SetValueNoSignal(mult);
         _sensitivityValueLabel.Text = $"{mult:0.00}x";
     }
@@ -126,7 +126,7 @@ public partial class SystemPausePanel : Control
         sensLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         sensHeaderRow.AddChild(sensLabel);
 
-        _sensitivityValueLabel = UiThemeHelper.CreateStyledLabel("1.00x", UiThemeHelper.GoldAccent, 13);
+        _sensitivityValueLabel = UiThemeHelper.CreateStyledLabel("0.70x", UiThemeHelper.GoldAccent, 13);
         sensHeaderRow.AddChild(_sensitivityValueLabel);
 
         _sensitivitySlider = new HSlider
@@ -134,7 +134,7 @@ public partial class SystemPausePanel : Control
             MinValue = 0.4,
             MaxValue = 2.2,
             Step = 0.05,
-            Value = 1.0,
+            Value = 0.70,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 22f)
         };

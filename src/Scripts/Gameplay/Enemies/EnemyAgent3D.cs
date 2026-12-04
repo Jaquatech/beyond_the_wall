@@ -31,6 +31,7 @@ public enum EnemyArchetype
 public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 {
     private const float Gravity = 20.0f;
+    private const float MaxPatrolRadius = 5.8f;
 
     private enum BossPhaseKind
     {
@@ -51,6 +52,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private MeshInstance3D? _telegraphMesh;
 
     private Vector3 _homePosition;
+    private Vector3 _patrolOffset;
     private Vector3 _knockbackVelocity;
     private Vector3 _telegraphTargetPos;
 
@@ -70,6 +72,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private float _hitFlashTimer;
     private float _swingAnimTimer;
     private float _idleRegenTimer;
+    private float _patrolTimer;
+    private float _patrolPauseTimer;
     private float _respawnTimer;
     private float _animTime;
 
@@ -143,6 +147,9 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         Archetype = archetype;
         EnemyLevel = Math.Max(1, level);
         _homePosition = spawnPosition;
+        _patrolOffset = Vector3.Zero;
+        _patrolTimer = 0f;
+        _patrolPauseTimer = 0.4f + Random.Shared.NextSingle() * 2.4f;
         _canRespawn = canRespawn;
         _configured = true;
 
@@ -166,11 +173,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         AddToGroup("damageable_enemies");
         CollisionLayer = 1;
         CollisionMask = 1;
+        FloorSnapLength = 0.35f;
         FloorMaxAngle = Mathf.DegToRad(52f);
 
         if (!_configured)
         {
             _homePosition = GlobalPosition;
+            _patrolOffset = Vector3.Zero;
+            _patrolTimer = 0f;
+            _patrolPauseTimer = 0.4f + Random.Shared.NextSingle() * 2.4f;
             ApplyArchetypeProfile();
             _configured = true;
         }
@@ -619,15 +630,55 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private Vector3 ReturnToHome(float dt)
     {
-        Vector3 toHome = _homePosition - GlobalPosition;
-        toHome.Y = 0f;
-        if (toHome.Length() <= 0.6f)
+        if (Archetype == EnemyArchetype.VornaGateWarden)
         {
+            Vector3 toBossHome = _homePosition - GlobalPosition;
+            toBossHome.Y = 0f;
+            if (toBossHome.Length() <= 0.6f)
+            {
+                return Vector3.Zero;
+            }
+
+            FaceTarget(_homePosition, dt);
+            return toBossHome.Normalized() * (_moveSpeed * 0.85f);
+        }
+
+        float distFromHome = FlatDistance(GlobalPosition, _homePosition);
+        if (distFromHome > MaxPatrolRadius + 2.0f)
+        {
+            Vector3 toHome = _homePosition - GlobalPosition;
+            toHome.Y = 0f;
+            FaceTarget(_homePosition, dt);
+            return toHome.Normalized() * (_moveSpeed * 0.85f);
+        }
+
+        if (_patrolPauseTimer > 0f)
+        {
+            _patrolPauseTimer = Mathf.Max(0f, _patrolPauseTimer - dt);
             return Vector3.Zero;
         }
 
-        FaceTarget(_homePosition, dt);
-        return toHome.Normalized() * (_moveSpeed * 0.85f);
+        _patrolTimer -= dt;
+        if (_patrolTimer <= 0f)
+        {
+            float angle = Random.Shared.NextSingle() * Mathf.Tau;
+            float radius = 1.6f + Random.Shared.NextSingle() * (MaxPatrolRadius - 1.6f);
+            _patrolOffset = new Vector3(MathF.Cos(angle) * radius, 0f, MathF.Sin(angle) * radius);
+            _patrolTimer = 4.5f + Random.Shared.NextSingle() * 3.5f;
+        }
+
+        Vector3 patrolTarget = _homePosition + _patrolOffset;
+        Vector3 toPatrol = patrolTarget - GlobalPosition;
+        toPatrol.Y = 0f;
+        if (toPatrol.Length() <= 0.55f)
+        {
+            _patrolPauseTimer = 1.5f + Random.Shared.NextSingle() * 2.5f;
+            _patrolTimer = 0f;
+            return Vector3.Zero;
+        }
+
+        FaceTarget(patrolTarget, dt);
+        return toPatrol.Normalized() * (_moveSpeed * 0.36f);
     }
 
     private void FaceTarget(Vector3 targetPos, float dt)
@@ -961,6 +1012,9 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _slowTimer = 0f;
         _hitFlashTimer = 0f;
         _knockbackVelocity = Vector3.Zero;
+        _patrolOffset = Vector3.Zero;
+        _patrolTimer = 0f;
+        _patrolPauseTimer = 0.6f + Random.Shared.NextSingle() * 2.2f;
         CurrentHealth = MaxHealth;
         GlobalPosition = _homePosition;
         Velocity = Vector3.Zero;

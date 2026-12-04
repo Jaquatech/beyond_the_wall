@@ -16,8 +16,6 @@ namespace BeyondTheWall.UI;
 /// </summary>
 public partial class HudOverlay : Control
 {
-    private static readonly Vector3 RoutamuuriGateRef = new(0f, 4f, -134f);
-
     private static readonly string[] SkillActions =
     {
         "skill_primary",
@@ -62,7 +60,11 @@ public partial class HudOverlay : Control
     private Button _charShortcutButton = null!;
     private Button _skillsShortcutButton = null!;
     private Button _forgeShortcutButton = null!;
+    private Button _pauseShortcutButton = null!;
     private Button _menuShortcutButton = null!;
+
+    // Pause banner
+    private PanelContainer _pauseBannerPanel = null!;
 
     // Bottom Action Bar
     private ProgressBar _xpBar = null!;
@@ -92,6 +94,7 @@ public partial class HudOverlay : Control
     /// <inheritdoc />
     public override void _Ready()
     {
+        ProcessMode = ProcessModeEnum.Always;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
 
@@ -116,6 +119,7 @@ public partial class HudOverlay : Control
         }
 
         float dt = (float)delta;
+        UpdatePauseBanner();
         UpdateZoneAndCompass();
         UpdateBossBar();
         UpdateSkillCooldowns();
@@ -208,10 +212,41 @@ public partial class HudOverlay : Control
     private void BuildLayout()
     {
         BuildBossBar();
+        BuildPauseBanner();
         BuildZoneObjectiveBanner();
         BuildBottomActionBar();
         BuildContextualForgePrompt();
         BuildToastFeed();
+    }
+
+    private void BuildPauseBanner()
+    {
+        var center = new CenterContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        center.SetAnchorsPreset(LayoutPreset.TopWide);
+        center.OffsetTop = 112f;
+        center.OffsetBottom = 160f;
+        AddChild(center);
+
+        _pauseBannerPanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _pauseBannerPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 2, 6, 22, 10));
+        center.AddChild(_pauseBannerPanel);
+
+        Label label = UiThemeHelper.CreateStyledLabel(
+            "⏸ GAME PAUSED — Inspect Gear / Press [P] or Close Menu to Resume",
+            UiThemeHelper.GoldAccent,
+            16);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        label.MouseFilter = MouseFilterEnum.Ignore;
+        _pauseBannerPanel.AddChild(label);
     }
 
     private void BuildBossBar()
@@ -282,7 +317,7 @@ public partial class HudOverlay : Control
             MouseFilter = MouseFilterEnum.Stop
         };
         topRight.SetAnchorsPreset(LayoutPreset.TopRight);
-        topRight.OffsetLeft = -530f;
+        topRight.OffsetLeft = -590f;
         topRight.OffsetRight = -18f;
         topRight.OffsetTop = 18f;
         topRight.OffsetBottom = 156f;
@@ -296,7 +331,7 @@ public partial class HudOverlay : Control
         topRight.AddChild(vbox);
 
         _zoneLocationLabel = UiThemeHelper.CreateStyledLabel(
-            "Rovakylä Frontier Camp  •  Camp 0m  |  Gate 136m",
+            "Rovakylä Frontier Camp  •  Camp 0m  |  Gate 725m",
             UiThemeHelper.GoldAccent,
             13,
             wrap: true);
@@ -339,6 +374,15 @@ public partial class HudOverlay : Control
         UiThemeHelper.ApplyButtonTheme(_forgeShortcutButton, fontSize: 12);
         _forgeShortcutButton.Pressed += () => ForgeButtonPressed?.Invoke();
         shortcutRow.AddChild(_forgeShortcutButton);
+
+        _pauseShortcutButton = new Button
+        {
+            Text = "[P] Pause",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        UiThemeHelper.ApplyButtonTheme(_pauseShortcutButton, fontSize: 12);
+        _pauseShortcutButton.Pressed += () => GameUiRoot.Instance?.ToggleManualPause();
+        shortcutRow.AddChild(_pauseShortcutButton);
 
         _menuShortcutButton = new Button
         {
@@ -796,10 +840,30 @@ public partial class HudOverlay : Control
         Vector3 pos = player.GlobalPosition;
         string subZone = world?.GetSubZoneLabelAt(pos) ?? "Lapland Frontier";
         Vector3 town = world?.TownSpawnPoint ?? new Vector3(0f, 0f, 2f);
+        Vector3 gate = world?.GateWorldPosition ?? new Vector3(0f, 0f, -725f);
         float campDist = new Vector2(pos.X - town.X, pos.Z - town.Z).Length();
-        float gateDist = new Vector2(pos.X - RoutamuuriGateRef.X, pos.Z - RoutamuuriGateRef.Z).Length();
+        float gateDist = new Vector2(pos.X - gate.X, pos.Z - gate.Z).Length();
 
         _zoneLocationLabel.Text = $"{subZone}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m";
+    }
+
+    private void UpdatePauseBanner()
+    {
+        bool paused = GameUiRoot.Instance?.IsWorldPaused == true;
+        if (_pauseBannerPanel is not null)
+        {
+            _pauseBannerPanel.Visible = paused;
+        }
+
+        if (_pauseShortcutButton is not null)
+        {
+            string desiredText = paused ? "[P] Resume" : "[P] Pause";
+            if (!string.Equals(_pauseShortcutButton.Text, desiredText, StringComparison.Ordinal))
+            {
+                _pauseShortcutButton.Text = desiredText;
+                UiThemeHelper.ApplyButtonTheme(_pauseShortcutButton, isPrimary: paused, fontSize: 12);
+            }
+        }
     }
 
     private void UpdateBossBar()

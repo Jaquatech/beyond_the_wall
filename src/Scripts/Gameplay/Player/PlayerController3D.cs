@@ -219,7 +219,7 @@ namespace BeyondTheWall.Gameplay.Player
         /// <inheritdoc />
         public override void _PhysicsProcess(double delta)
         {
-            float dt = (float)delta;
+            float dt = Mathf.Min((float)delta, 0.04f);
             if (dt <= 0f)
             {
                 return;
@@ -244,6 +244,7 @@ namespace BeyondTheWall.Gameplay.Player
                 velocity.Z = Mathf.MoveToward(velocity.Z, 0f, 24f * dt);
                 Velocity = velocity;
                 MoveAndSlide();
+                ClampToTerrainFloor();
                 _visualBuilder.UpdateAnimation(dt, Vector3.Zero, IsOnFloor(), false);
                 return;
             }
@@ -307,6 +308,7 @@ namespace BeyondTheWall.Gameplay.Player
 
             Velocity = velocity;
             MoveAndSlide();
+            ClampToTerrainFloor();
 
             if (IsActionJustPressedSafe("use_potion"))
             {
@@ -926,6 +928,7 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             GlobalPosition = new Vector3(target.X, GlobalPosition.Y + 0.25f, target.Z);
+            ClampToTerrainFloor();
         }
 
         private void RespawnAtCamp()
@@ -1361,8 +1364,47 @@ namespace BeyondTheWall.Gameplay.Player
             _cameraRig.AddExcludedRid(GetRid());
         }
 
-        private static Vector2 GetMoveInputVector()
+        private void ClampToTerrainFloor()
         {
+            if (LaplandWorldBuilder.Instance is not { } world)
+            {
+                return;
+            }
+
+            float groundY = world.SampleLaplandHeight(GlobalPosition.X, GlobalPosition.Z);
+            if (GlobalPosition.Y < groundY)
+            {
+                GlobalPosition = new Vector3(GlobalPosition.X, groundY, GlobalPosition.Z);
+                if (Velocity.Y < 0f)
+                {
+                    Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
+                }
+            }
+        }
+
+        private bool IsWindowFocusedOrHeadless()
+        {
+            if (string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            Window? window = GetWindow();
+            return window == null || window.HasFocus();
+        }
+
+        private static bool IsOsShortcutModifierHeld()
+        {
+            return Input.IsKeyPressed(Key.Meta) || Input.IsKeyPressed(Key.Alt);
+        }
+
+        private Vector2 GetMoveInputVector()
+        {
+            if (!IsWindowFocusedOrHeadless() || IsOsShortcutModifierHeld())
+            {
+                return Vector2.Zero;
+            }
+
             if (!InputMap.HasAction("move_left") ||
                 !InputMap.HasAction("move_right") ||
                 !InputMap.HasAction("move_forward") ||
@@ -1374,9 +1416,9 @@ namespace BeyondTheWall.Gameplay.Player
             return Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         }
 
-        private static bool IsSprinting(Vector2 moveInput)
+        private bool IsSprinting(Vector2 moveInput)
         {
-            if (moveInput.LengthSquared() < 0.04f)
+            if (!IsWindowFocusedOrHeadless() || IsOsShortcutModifierHeld() || moveInput.LengthSquared() < 0.04f)
             {
                 return false;
             }
@@ -1384,13 +1426,23 @@ namespace BeyondTheWall.Gameplay.Player
             return Input.IsKeyPressed(Key.Shift) || Input.IsJoyButtonPressed(0, JoyButton.LeftStick);
         }
 
-        private static bool IsActionJustPressedSafe(string actionName)
+        private bool IsActionJustPressedSafe(string actionName)
         {
+            if (!IsWindowFocusedOrHeadless() || IsOsShortcutModifierHeld())
+            {
+                return false;
+            }
+
             return InputMap.HasAction(actionName) && Input.IsActionJustPressed(actionName);
         }
 
-        private static bool IsActionPressedSafe(string actionName)
+        private bool IsActionPressedSafe(string actionName)
         {
+            if (!IsWindowFocusedOrHeadless() || IsOsShortcutModifierHeld())
+            {
+                return false;
+            }
+
             return InputMap.HasAction(actionName) && Input.IsActionPressed(actionName);
         }
 
