@@ -91,6 +91,7 @@ public partial class LaplandWorldBuilder : Node3D
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
 
         bool hasGpu = RenderingServer.GetRenderingDevice() != null;
+        NordicPbrLibrary.EnsureInitialized();
         bool terrain3DActive = false;
 
         if (hasGpu)
@@ -113,6 +114,10 @@ public partial class LaplandWorldBuilder : Node3D
         BuildKainuuWatchtowerAndBearWoods();
         BuildMustanevaMireAndSeitaCircle();
         BuildNordicForestAndBoulders();
+        if (hasGpu)
+        {
+            BuildInstancedNordicGrass();
+        }
         BuildGateCrucibleArena();
         BuildRoutamuuriWallAndGate();
         SpawnQuestNpcs();
@@ -432,15 +437,27 @@ public partial class LaplandWorldBuilder : Node3D
             AddChild(terrain);
 
             Terrain3DMaterial material = terrain.Material ?? Terrain3DMaterial.Instantiate();
-            material.AutoShaderEnabled = true;
+            material.AutoShaderEnabled = false;
+            material.ProjectionEnabled = true;
             material.MacroVariationEnabled = true;
             material.DualScalingEnabled = true;
             material.WorldBackground = Terrain3DMaterial.WorldBackgroundEnum.Flat;
             terrain.Material = material;
 
             Terrain3DAssets assets = terrain.Assets ?? Terrain3DAssets.Instantiate();
-            ConfigureProceduralTerrainTextures(assets);
+            if (!NordicPbrLibrary.TryConfigureTerrain3DAssets(assets))
+            {
+                ConfigureProceduralTerrainTextures(assets);
+            }
             terrain.Assets = assets;
+
+            // Pre-encode 17-step Terrain3D ControlMap blend LUTs via Terrain3DUtil (0=Forest, 1=Rock, 2=Snow, 3=Trail).
+            const int lutSteps = 16;
+            float[] trailLut = BuildControlBlendLut(0, 3, lutSteps);
+            float[] snowLut = BuildControlBlendLut(0, 2, lutSteps);
+            float[] snowTrailLut = BuildControlBlendLut(3, 2, lutSteps);
+            float[] rockLut = BuildControlBlendLut(0, 1, lutSteps);
+            float[] snowRockLut = BuildControlBlendLut(2, 1, lutSteps);
 
             Terrain3DData data = terrain.Data;
             Vector2I[] regionCoords =
@@ -466,6 +483,7 @@ public partial class LaplandWorldBuilder : Node3D
 
                 Image? heightMap = region.HeightMap;
                 Image? colorMap = region.ColorMap;
+                Image? controlMap = region.ControlMap;
                 int baseX = loc.X * regionSize;
                 int baseZ = loc.Y * regionSize;
 
@@ -484,7 +502,14 @@ public partial class LaplandWorldBuilder : Node3D
                         }
                         if (colorMap is not null)
                         {
-                            colorMap.SetPixel(px, pz, new Color(tint.R, tint.G, tint.B, 0.55f));
+                            colorMap.SetPixel(px, pz, new Color(tint.R, tint.G, tint.B, 0.50f));
+                        }
+                        if (controlMap is not null)
+                        {
+                            float ctrlFloat = SampleTerrainControlPixel(
+                                worldX, worldZ, h,
+                                trailLut, snowLut, snowTrailLut, rockLut, snowRockLut, lutSteps);
+                            controlMap.SetPixel(px, pz, new Color(ctrlFloat, 0f, 0f, 1f));
                         }
                     }
                 }
@@ -496,6 +521,10 @@ public partial class LaplandWorldBuilder : Node3D
                 if (colorMap is not null)
                 {
                     region.SetMap(Terrain3DRegion.MapType.Color, colorMap);
+                }
+                if (controlMap is not null)
+                {
+                    region.SetMap(Terrain3DRegion.MapType.Control, controlMap);
                 }
 
                 region.CalcHeightRange();
@@ -512,6 +541,78 @@ public partial class LaplandWorldBuilder : Node3D
             GD.PushWarning($"[LaplandWorldBuilder] Terrain3D setup fell back to PBR mesh: {ex.Message}");
             return false;
         }
+    }
+
+    private static float[] BuildControlBlendLut(long baseId, long overlayId, int steps)
+    {
+        float[] lut = new float[steps + 1];
+        for (int i = 0; i <= steps; i++)
+        {
+            long blend = (long)Mathf.RoundToInt((i / (float)steps) * 255f);
+            long bits = Terrain3DUtil.EncBase(baseId)
+                | Terrain3DUtil.EncOverlay(overlayId)
+                | Terrain3DUtil.EncBlend(blend)
+                | Terrain3DUtil.EncAuto(false);
+            lut[i] = (float)Terrain3DUtil.AsFloat(bits);
+        }
+        return lut;
+    }
+
+    private float SampleTerrainControlPixel(
+        float x,
+        float z,
+        float h,
+        float[] trailLut,
+        float[] snowLut,
+        float[] snowTrailLut,
+        float[] rockLut,
+        float[] snowRockLut,
+        int steps)
+    {
+        // Steepness check for exposed Lapland granite cliffs & tarn basin rim.
+        Vector3 n = SampleLaplandNormal(x, z);
+        float slope = 1.0f - n.Y;
+        float tarnDist = new Vector2(x, z).DistanceTo(FrozenTarnCenter);
+        float shoreRock = tarnDist > 21f && tarnDist < 31f ? (1.0f - SmoothStep(25f, 31f, tarnDist)) * 0.72f : 0f;
+        float rockWeight = Mathf.Max(SmoothStep(0.065f, 0.22f, slope), shoreRock);
+
+        // Arctic snow weight on high fells & northern tundra.
+        float snowNoise = MathF.Sin(x * 0.055f) * MathF.Cos(z * 0.052f) * 1.4f;
+        float snowWeight = Mathf.Clamp(((h + snowNoise) - 10.6f) / 4.8f, 0f, 1f);
+        if (z < -495f)
+        {
+            snowWeight = Mathf.Max(snowWeight, SmoothStep(-495f, -625f, z));
+        }
+
+        if (rockWeight > 0.15f)
+        {
+            int rIdx = Mathf.Clamp(Mathf.RoundToInt(rockWeight * steps), 0, steps);
+            return snowWeight > 0.52f ? snowRockLut[rIdx] : rockLut[rIdx];
+        }
+
+        // Rutted gravel footpath & Rovakylä village square weight.
+        float campDist = MathF.Sqrt(x * x + z * z);
+        float campGravel = 1.0f - SmoothStep(12f, 22f, campDist);
+        float pathDist = GetNearestFootpathDistance(x, z);
+        float pathGravel = (z < -3f && z > RoutamuuriWallZ + 4f)
+            ? (1.0f - SmoothStep(1.8f, 4.6f, pathDist))
+            : 0f;
+        float trailWeight = Mathf.Max(campGravel, pathGravel);
+
+        if (trailWeight > 0.12f && snowWeight > 0.25f)
+        {
+            int sIdx = Mathf.Clamp(Mathf.RoundToInt(snowWeight * 0.82f * steps), 0, steps);
+            return snowTrailLut[sIdx];
+        }
+
+        if (trailWeight > snowWeight)
+        {
+            int tIdx = Mathf.Clamp(Mathf.RoundToInt(trailWeight * steps), 0, steps);
+            return trailLut[tIdx];
+        }
+
+        int snIdx = Mathf.Clamp(Mathf.RoundToInt(snowWeight * steps), 0, steps);
+        return snowLut[snIdx];
     }
 
     private static void ConfigureProceduralTerrainTextures(Terrain3DAssets assets)
@@ -841,9 +942,9 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D campRoot = new Node3D { Name = "RovakylaFrontierCamp" };
         AddChild(campRoot);
 
-        StandardMaterial3D timberMat = new StandardMaterial3D { AlbedoColor = new Color(0.46f, 0.30f, 0.18f), Roughness = 0.86f };
-        StandardMaterial3D roofMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.22f, 0.17f), Roughness = 0.90f };
-        StandardMaterial3D stoneMat = new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.50f, 0.52f), Roughness = 0.82f };
+        StandardMaterial3D timberMat = NordicPbrLibrary.TimberPlanks;
+        StandardMaterial3D roofMat = NordicPbrLibrary.DarkRoofTimber;
+        StandardMaterial3D stoneMat = NordicPbrLibrary.GraniteRock;
         StandardMaterial3D ironMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.30f, 0.33f), Metallic = 0.85f, Roughness = 0.35f };
         StandardMaterial3D windowGlowMat = new StandardMaterial3D
         {
@@ -1012,8 +1113,8 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D signsRoot = new Node3D { Name = "ZoneSignposts" };
         AddChild(signsRoot);
 
-        StandardMaterial3D postMat = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.25f, 0.15f), Roughness = 0.90f };
-        StandardMaterial3D boardMat = new StandardMaterial3D { AlbedoColor = new Color(0.50f, 0.34f, 0.20f), Roughness = 0.85f };
+        StandardMaterial3D postMat = NordicPbrLibrary.DarkRoofTimber;
+        StandardMaterial3D boardMat = NordicPbrLibrary.TimberPlanks;
 
         (float x, float z, string text, Color tint)[] signposts =
         {
@@ -1060,12 +1161,12 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D groveRoot = new Node3D { Name = "EasternRuskaBirchGrove" };
         AddChild(groveRoot);
 
-        StandardMaterial3D graniteMat = new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.50f, 0.52f), Roughness = 0.86f };
-        StandardMaterial3D darkCaveMat = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.13f, 0.15f), Roughness = 0.96f };
+        StandardMaterial3D graniteMat = NordicPbrLibrary.GraniteRock;
+        StandardMaterial3D darkCaveMat = new StandardMaterial3D { AlbedoColor = new Color(0.08f, 0.08f, 0.10f), Roughness = 0.98f };
         StandardMaterial3D boneMat = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.83f, 0.74f), Roughness = 0.78f };
-        StandardMaterial3D birchBarkMat = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.86f, 0.82f), Roughness = 0.82f };
-        StandardMaterial3D ruskaGoldMat = new StandardMaterial3D { AlbedoColor = new Color(0.92f, 0.66f, 0.16f), Roughness = 0.80f };
-        StandardMaterial3D ruskaOrangeMat = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.38f, 0.14f), Roughness = 0.82f };
+        StandardMaterial3D birchBarkMat = NordicPbrLibrary.BirchWhiteBark;
+        StandardMaterial3D ruskaGoldMat = NordicPbrLibrary.RuskaGoldLeaves;
+        StandardMaterial3D ruskaOrangeMat = NordicPbrLibrary.RuskaCopperLeaves;
 
         // Wolf Den boulder arch at (+120, -100).
         Vector2 denPos = BirchGroveCenter + new Vector2(5f, -5f);
@@ -1142,7 +1243,7 @@ public partial class LaplandWorldBuilder : Node3D
         });
 
         // Wooden fishing pier extending onto the eastern shore of the frozen tarn.
-        StandardMaterial3D pierWoodMat = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.30f, 0.18f), Roughness = 0.88f };
+        StandardMaterial3D pierWoodMat = NordicPbrLibrary.TimberPlanks;
         StandardMaterial3D lanternMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(1.0f, 0.78f, 0.32f),
@@ -1169,8 +1270,8 @@ public partial class LaplandWorldBuilder : Node3D
             new Vector3(pierCenterX - 5.2f, 2.35f, pierZ + 1.1f), withCollider: false);
 
         // Lakeside cabin & two poacher campfires along the shore.
-        StandardMaterial3D roofMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.23f, 0.18f), Roughness = 0.90f };
-        StandardMaterial3D stoneMat = new StandardMaterial3D { AlbedoColor = new Color(0.46f, 0.48f, 0.50f), Roughness = 0.84f };
+        StandardMaterial3D roofMat = NordicPbrLibrary.DarkRoofTimber;
+        StandardMaterial3D stoneMat = NordicPbrLibrary.GraniteRock;
         StandardMaterial3D emberMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(1.0f, 0.42f, 0.10f),
@@ -1212,9 +1313,9 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D midRoot = new Node3D { Name = "KainuuWatchtowerAndBearWoods" };
         AddChild(midRoot);
 
-        StandardMaterial3D stoneMat = new StandardMaterial3D { AlbedoColor = new Color(0.46f, 0.47f, 0.49f), Roughness = 0.85f };
-        StandardMaterial3D mossyStoneMat = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.46f, 0.36f), Roughness = 0.88f };
-        StandardMaterial3D timberMat = new StandardMaterial3D { AlbedoColor = new Color(0.40f, 0.26f, 0.16f), Roughness = 0.88f };
+        StandardMaterial3D stoneMat = NordicPbrLibrary.GraniteRock;
+        StandardMaterial3D mossyStoneMat = NordicPbrLibrary.MossyGraniteRock;
+        StandardMaterial3D timberMat = NordicPbrLibrary.TimberPlanks;
         StandardMaterial3D caveDarkMat = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.13f, 0.14f), Roughness = 0.96f };
         StandardMaterial3D emberMat = new StandardMaterial3D
         {
@@ -1290,7 +1391,7 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D fenRoot = new Node3D { Name = "MustanevaMireAndSeitaCircle" };
         AddChild(fenRoot);
 
-        StandardMaterial3D plankMat = new StandardMaterial3D { AlbedoColor = new Color(0.44f, 0.31f, 0.19f), Roughness = 0.88f };
+        StandardMaterial3D plankMat = NordicPbrLibrary.TimberPlanks;
         StandardMaterial3D mireWaterMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.18f, 0.28f, 0.30f, 0.84f),
@@ -1303,7 +1404,7 @@ public partial class LaplandWorldBuilder : Node3D
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             AlbedoColor = new Color(0.38f, 0.92f, 1.0f)
         };
-        StandardMaterial3D seitaStoneMat = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.48f, 0.52f), Roughness = 0.84f };
+        StandardMaterial3D seitaStoneMat = NordicPbrLibrary.GraniteRock;
         StandardMaterial3D seitaRuneMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.32f, 0.88f, 1.0f),
@@ -1404,15 +1505,16 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D natureRoot = new Node3D { Name = "NordicForestAndBoulders" };
         AddChild(natureRoot);
 
-        StandardMaterial3D barkMat = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.24f, 0.14f), Roughness = 0.90f };
-        StandardMaterial3D birchBarkMat = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.86f, 0.82f), Roughness = 0.82f };
-        StandardMaterial3D pineMat = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.30f, 0.17f), Roughness = 0.84f };
-        StandardMaterial3D frostedPineMat = new StandardMaterial3D { AlbedoColor = new Color(0.26f, 0.39f, 0.36f), Roughness = 0.82f };
-        StandardMaterial3D snowCapMat = new StandardMaterial3D { AlbedoColor = new Color(0.90f, 0.94f, 0.98f), Roughness = 0.70f };
-        StandardMaterial3D ruskaGoldMat = new StandardMaterial3D { AlbedoColor = new Color(0.92f, 0.66f, 0.16f), Roughness = 0.80f };
-        StandardMaterial3D ruskaOrangeMat = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.38f, 0.14f), Roughness = 0.82f };
-        StandardMaterial3D deadBarkMat = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.39f, 0.41f), Roughness = 0.92f };
-        StandardMaterial3D graniteMat = new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.50f, 0.52f), Roughness = 0.85f };
+        StandardMaterial3D barkMat = NordicPbrLibrary.PineBark;
+        StandardMaterial3D birchBarkMat = NordicPbrLibrary.BirchWhiteBark;
+        StandardMaterial3D pineMat = NordicPbrLibrary.PineNeedles;
+        StandardMaterial3D frostedPineMat = NordicPbrLibrary.FrostedPineNeedles;
+        StandardMaterial3D snowCapMat = NordicPbrLibrary.ArcticSnowCap;
+        StandardMaterial3D ruskaGoldMat = NordicPbrLibrary.RuskaGoldLeaves;
+        StandardMaterial3D ruskaOrangeMat = NordicPbrLibrary.RuskaCopperLeaves;
+        StandardMaterial3D deadBarkMat = NordicPbrLibrary.DeadMireBark;
+        StandardMaterial3D graniteMat = NordicPbrLibrary.GraniteRock;
+        StandardMaterial3D mossyGraniteMat = NordicPbrLibrary.MossyGraniteRock;
 
         Random rng = new Random(1939);
 
@@ -1495,16 +1597,191 @@ public partial class LaplandWorldBuilder : Node3D
                 (float)rng.NextDouble() * Mathf.Tau,
                 (float)rng.NextDouble() * 0.35f);
 
-            AddStaticBoxOrMesh(
-                natureRoot,
-                new BoxMesh { Size = new Vector3(sx, sy, sz) },
-                graniteMat,
-                new Vector3(bx, by + sy * 0.35f, bz),
-                rot,
-                withCollider: true);
+            // Organic faceted multi-lobed Lapland granite boulders (replacing blocky rectangular cubes!)
+            Material rockMat = (bz > -380f && rng.NextDouble() < 0.45) ? mossyGraniteMat : graniteMat;
+            float baseRadius = Mathf.Lerp(0.85f, 1.95f, (float)rng.NextDouble());
+            Node3D boulder = new Node3D
+            {
+                Position = new Vector3(bx, by + baseRadius * 0.42f, bz),
+                Rotation = rot
+            };
+            natureRoot.AddChild(boulder);
+
+            MeshInstance3D mainLobe = new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = baseRadius, Height = baseRadius * 1.45f, RadialSegments = 9, Rings = 5 },
+                MaterialOverride = rockMat,
+                Scale = new Vector3(0.75f + sx * 0.16f, 0.58f + sy * 0.14f, 0.75f + sz * 0.15f)
+            };
+            boulder.AddChild(mainLobe);
+
+            MeshInstance3D sideLobe = new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = baseRadius * 0.68f, Height = baseRadius * 1.05f, RadialSegments = 8, Rings = 4 },
+                MaterialOverride = bz < -500f ? snowCapMat : rockMat,
+                Position = new Vector3(baseRadius * 0.55f, -baseRadius * 0.12f, baseRadius * 0.24f),
+                Scale = new Vector3(1.1f, 0.72f, 0.95f)
+            };
+            boulder.AddChild(sideLobe);
+
+            StaticBody3D rockBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1 };
+            boulder.AddChild(rockBody);
+            rockBody.AddChild(new CollisionShape3D
+            {
+                Shape = new SphereShape3D { Radius = baseRadius * 0.92f }
+            });
 
             bouldersPlaced++;
         }
+    }
+
+    private void BuildInstancedNordicGrass()
+    {
+        const int maxInstances = 11000;
+        ArrayMesh tuftMesh = BuildCrossedGrassTuftMesh();
+
+        Shader windShader = new Shader
+        {
+            Code = @"
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque;
+
+void vertex() {
+    float sway = sin(TIME * 1.85 + NODE_POSITION_WORLD.x * 0.35 + INSTANCE_CUSTOM.a * 6.283) * 0.12;
+    float gust = cos(TIME * 1.15 + NODE_POSITION_WORLD.z * 0.28 + INSTANCE_CUSTOM.a * 3.14) * 0.08;
+    float tipWeight = clamp(VERTEX.y / 0.65, 0.0, 1.0);
+    VERTEX.x += (sway + gust) * tipWeight * tipWeight;
+    VERTEX.z += (gust - sway * 0.5) * tipWeight * tipWeight;
+    COLOR.rgb *= INSTANCE_CUSTOM.rgb;
+}
+
+void fragment() {
+    ALBEDO = COLOR.rgb;
+    ROUGHNESS = 0.82;
+    BACKLIGHT = vec3(0.28, 0.32, 0.14);
+}
+"
+        };
+
+        ShaderMaterial grassMaterial = new ShaderMaterial { Shader = windShader };
+
+        MultiMesh multiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseCustomData = true,
+            Mesh = tuftMesh,
+            InstanceCount = maxInstances
+        };
+
+        Random rng = new Random(2026);
+        int count = 0;
+        for (int attempt = 0; attempt < maxInstances * 3 && count < maxInstances; attempt++)
+        {
+            float gx = Mathf.Lerp(-215f, 215f, (float)rng.NextDouble());
+            float gz = Mathf.Lerp(-565f, 55f, (float)rng.NextDouble());
+
+            Vector2 p2 = new(gx, gz);
+            if (p2.DistanceTo(VillageCenter) < 16f ||
+                p2.DistanceTo(FrozenTarnCenter) < 28f ||
+                GetNearestFootpathDistance(gx, gz) < 3.4f)
+            {
+                continue;
+            }
+
+            float gy = SampleLaplandHeight(gx, gz);
+            if (gy > 11.8f)
+            {
+                continue; // Above treeline snow cap
+            }
+
+            Vector3 normal = SampleLaplandNormal(gx, gz);
+            if (normal.Y < 0.84f)
+            {
+                continue; // Skip steep rock cliffs
+            }
+
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            float scaleXZ = Mathf.Lerp(0.75f, 1.38f, (float)rng.NextDouble());
+            float scaleY = Mathf.Lerp(0.65f, 1.35f, (float)rng.NextDouble());
+
+            Basis basis = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(new Vector3(scaleXZ, scaleY, scaleXZ));
+            multiMesh.SetInstanceTransform(count, new Transform3D(basis, new Vector3(gx, gy - 0.03f, gz)));
+
+            // Natural Valheim-style Lapland palette: mossy sedge green, autumn Ruska gold, & heather copper.
+            float roll = (float)rng.NextDouble();
+            float groveBoost = 1.0f - SmoothStep(18f, 58f, p2.DistanceTo(BirchGroveCenter));
+            Color tint;
+            if (roll < 0.25f + groveBoost * 0.40f)
+            {
+                tint = new Color(0.95f, 0.78f, 0.34f, (float)rng.NextDouble()); // Ruska golden sedge
+            }
+            else if (roll < 0.45f)
+            {
+                tint = new Color(0.78f, 0.48f, 0.32f, (float)rng.NextDouble()); // Lapland heather
+            }
+            else
+            {
+                tint = new Color(0.52f, 0.72f, 0.38f, (float)rng.NextDouble()); // Boreal meadow grass
+            }
+
+            if (gz < -440f)
+            {
+                tint = tint.Lerp(new Color(0.76f, 0.84f, 0.86f, tint.A), SmoothStep(-440f, -560f, gz) * 0.65f);
+            }
+
+            multiMesh.SetInstanceCustomData(count, tint);
+            count++;
+        }
+
+        multiMesh.VisibleInstanceCount = count;
+
+        MultiMeshInstance3D grassInstance = new MultiMeshInstance3D
+        {
+            Name = "InstancedNordicTundraGrass",
+            Multimesh = multiMesh,
+            MaterialOverride = grassMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            VisibilityRangeEnd = 86.0f,
+            VisibilityRangeEndMargin = 14.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
+        };
+        AddChild(grassInstance);
+    }
+
+    private static ArrayMesh BuildCrossedGrassTuftMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        Color rootDark = new Color(0.28f, 0.32f, 0.20f);
+        Color tipBright = new Color(1.0f, 1.0f, 1.0f);
+
+        float[] angles = { 0f, Mathf.Pi / 3f, (2f * Mathf.Pi) / 3f };
+        foreach (float a in angles)
+        {
+            float dx = MathF.Cos(a) * 0.26f;
+            float dz = MathF.Sin(a) * 0.26f;
+            float topHalf = 0.055f;
+            float topX = MathF.Cos(a) * topHalf;
+            float topZ = MathF.Sin(a) * topHalf;
+            Vector3 normal = new Vector3(-MathF.Sin(a), 0.35f, MathF.Cos(a)).Normalized();
+
+            Vector3 bl = new(-dx, 0f, -dz);
+            Vector3 br = new(dx, 0f, dz);
+            Vector3 tr = new(topX, 0.62f, topZ);
+            Vector3 tl = new(-topX, 0.62f, -topZ);
+
+            st.SetNormal(normal);
+            st.SetColor(rootDark); st.AddVertex(bl);
+            st.SetColor(rootDark); st.AddVertex(br);
+            st.SetColor(tipBright); st.AddVertex(tr);
+
+            st.SetColor(rootDark); st.AddVertex(bl);
+            st.SetColor(tipBright); st.AddVertex(tr);
+            st.SetColor(tipBright); st.AddVertex(tl);
+        }
+
+        return st.Commit();
     }
 
     private static void BuildBirchTree(
@@ -1546,7 +1823,7 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D arenaRoot = new Node3D { Name = "GateCrucibleArena" };
         AddChild(arenaRoot);
 
-        StandardMaterial3D stoneMat = new StandardMaterial3D { AlbedoColor = new Color(0.26f, 0.28f, 0.32f), Roughness = 0.85f };
+        StandardMaterial3D stoneMat = NordicPbrLibrary.BlackRoutamuuriStone;
         StandardMaterial3D frostRuneMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.28f, 0.84f, 1.0f),
@@ -1581,17 +1858,8 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D wallRoot = new Node3D { Name = "RoutamuuriPermafrostWall" };
         AddChild(wallRoot);
 
-        StandardMaterial3D blackStoneMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.16f, 0.18f, 0.22f),
-            Roughness = 0.78f,
-            Metallic = 0.15f
-        };
-        StandardMaterial3D frostCapMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.84f, 0.90f, 0.96f),
-            Roughness = 0.65f
-        };
+        StandardMaterial3D blackStoneMat = NordicPbrLibrary.BlackRoutamuuriStone;
+        StandardMaterial3D frostCapMat = NordicPbrLibrary.ArcticSnowCap;
         StandardMaterial3D darkIronMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.20f, 0.21f, 0.25f),

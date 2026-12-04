@@ -1,0 +1,7 @@
+﻿All PBR textures in this directory are CC0 1.0 Public Domain from Poly Haven (https://polyhaven.com/):
+- forrest_ground_01 (Forest Ground 01)
+- snow_02 (Snow 02)
+- rock_face_03 (Rock Face 03)
+- gravelly_sand (Gravelly Sand)
+- bark_brown_02 (Bark Brown 02)
+- wood_planks_dirt (Wood Planks Dirt)
