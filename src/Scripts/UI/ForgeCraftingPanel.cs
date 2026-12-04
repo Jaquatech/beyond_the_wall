@@ -272,10 +272,10 @@ public partial class ForgeCraftingPanel : Control
 
         vbox.AddChild(UiThemeHelper.CreateSectionHeader("ANVIL TARGET ITEM & POSSIBLE SLOT STATS", 15));
 
-        // Side-by-side Target Item Card + Possible Stats Reference Box so everything fits without hiding tempered lines!
+        // Side-by-side Target Item Card + Possible Stats Reference Box sized generously so all affixes & Tempered stat fit without scrolling!
         var topSplit = new HBoxContainer
         {
-            CustomMinimumSize = new Vector2(0f, 188f)
+            CustomMinimumSize = new Vector2(0f, 224f)
         };
         topSplit.AddThemeConstantOverride("separation", 10);
         vbox.AddChild(topSplit);

@@ -422,7 +422,6 @@ public static class UiThemeHelper
 
         string levelColor = playerLevel >= item.RequiredLevel ? "e2ddd2" : "df4646";
         sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]");
-        sb.AppendLine();
 
         float effBase = item.EffectiveBaseStatValue;
         string baseStatLabel = item.Slot switch
@@ -449,6 +448,14 @@ public static class UiThemeHelper
         }
         sb.AppendLine($"[b][color=#f0dcad]{baseStatLabel}[/color][/b]{baseDeltaTag}");
 
+        // Place Tempered Mod (1/1) right beneath the Base Stat so you NEVER have to scroll to see it!
+        if (temperedAffix is not null)
+        {
+            float effTemperVal = item.GetEffectiveAffixValue(temperedAffix);
+            string formattedTemper = EscapeBbcode(LootGenerator.FormatStatLabel(temperedAffix.StatId, effTemperVal));
+            sb.AppendLine($"[color=#61dbf5][b]⚒ Tempered: {formattedTemper}[/b] [lb]Tier {temperedAffix.Tier} • 1/1[rb][/color]");
+        }
+
         bool hasNaturalAffixes = false;
         if (item.Affixes is { Count: > 0 })
         {
@@ -459,12 +466,7 @@ public static class UiThemeHelper
                     continue;
                 }
 
-                if (!hasNaturalAffixes)
-                {
-                    sb.AppendLine();
-                    hasNaturalAffixes = true;
-                }
-
+                hasNaturalAffixes = true;
                 float effVal = item.GetEffectiveAffixValue(affix);
                 string formatted = EscapeBbcode(LootGenerator.FormatStatLabel(affix.StatId, effVal));
                 sb.AppendLine($"[color=#c5d4ec]• {formatted} [color=#848a94][lb]T{affix.Tier}[rb][/color][/color]");
@@ -473,16 +475,7 @@ public static class UiThemeHelper
 
         if (!hasNaturalAffixes)
         {
-            sb.AppendLine();
             sb.AppendLine("[color=#8b8981]No natural rolled affixes.[/color]");
-        }
-
-        // Prominently display Tempered Mod (1/1) right below natural affixes so it is ALWAYS visible!
-        if (temperedAffix is not null)
-        {
-            float effTemperVal = item.GetEffectiveAffixValue(temperedAffix);
-            string formattedTemper = EscapeBbcode(LootGenerator.FormatStatLabel(temperedAffix.StatId, effTemperVal));
-            sb.AppendLine($"[color=#61dbf5][b]⚒ Tempered: {formattedTemper}[/b] [lb]Tier {temperedAffix.Tier} • 1/1[rb][/color]");
         }
 
         if (!string.IsNullOrWhiteSpace(item.MythicLoreText))
