@@ -1,5 +1,6 @@
 using System;
 using BeyondTheWall.Core.Models;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.Gameplay.Player
@@ -313,48 +314,50 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void BuildWarriorRig(Node3D root)
         {
-            StandardMaterial3D ironMat = CreatePbrMaterial(new Color(0.32f, 0.35f, 0.39f), 0.86f, 0.36f);
-            StandardMaterial3D darkSteelMat = CreatePbrMaterial(new Color(0.18f, 0.20f, 0.23f), 0.88f, 0.42f);
-            StandardMaterial3D leatherMat = CreatePbrMaterial(new Color(0.24f, 0.16f, 0.11f), 0.08f, 0.82f);
-            StandardMaterial3D furCloakMat = CreatePbrMaterial(new Color(0.16f, 0.14f, 0.13f), 0.02f, 0.92f);
-            StandardMaterial3D skinMat = CreatePbrMaterial(new Color(0.76f, 0.62f, 0.53f), 0.02f, 0.72f);
-            StandardMaterial3D runeGlowMat = CreateEmissiveMaterial(new Color(0.95f, 0.65f, 0.22f), 2.8f);
+            NordicPbrLibrary.EnsureInitialized();
+            StandardMaterial3D ironMat = NordicPbrLibrary.ForgedIronArmor;
+            StandardMaterial3D darkSteelMat = NordicPbrLibrary.DarkSteelPlate;
+            StandardMaterial3D leatherMat = NordicPbrLibrary.WeatheredLeather;
+            StandardMaterial3D furCloakMat = NordicPbrLibrary.NordicWolfPelt;
+            StandardMaterial3D skinMat = CreatePbrMaterial(new Color(0.78f, 0.63f, 0.54f), 0.02f, 0.70f);
+            StandardMaterial3D runeGlowMat = CreateEmissiveMaterial(new Color(0.98f, 0.68f, 0.24f), 2.8f);
 
-            // Legs
-            _leftLegPivot = CreateLimb(root, "LeftLeg", new Vector3(-0.17f, 0.82f, 0f), new Vector3(0.20f, 0.78f, 0.22f), darkSteelMat);
-            _rightLegPivot = CreateLimb(root, "RightLeg", new Vector3(0.17f, 0.82f, 0f), new Vector3(0.20f, 0.78f, 0.22f), darkSteelMat);
+            // Articulated Capsule Legs + Steel Greaves
+            _leftLegPivot = CreateCapsuleLimb(root, "LeftLeg", new Vector3(-0.17f, 0.82f, 0f), 0.105f, 0.78f, darkSteelMat);
+            _rightLegPivot = CreateCapsuleLimb(root, "RightLeg", new Vector3(0.17f, 0.82f, 0f), 0.105f, 0.78f, darkSteelMat);
 
-            // Armored Torso
+            // Armored Nordic Torso
             _torsoPivot = new Node3D { Name = "TorsoPivot", Position = new Vector3(0f, 0.86f, 0f) };
             root.AddChild(_torsoPivot);
 
-            AddBox(_torsoPivot, "ChestArmor", new Vector3(0f, 0.34f, 0f), new Vector3(0.62f, 0.62f, 0.38f), ironMat);
-            AddBox(_torsoPivot, "Belt", new Vector3(0f, 0.04f, 0f), new Vector3(0.56f, 0.14f, 0.36f), leatherMat);
-            AddBox(_torsoPivot, "ChestRune", new Vector3(0f, 0.38f, -0.20f), new Vector3(0.14f, 0.20f, 0.03f), runeGlowMat);
+            AddCapsule(_torsoPivot, "ChestArmor", new Vector3(0f, 0.34f, 0f), 0.27f, 0.68f, new Vector3(1.18f, 1.0f, 0.82f), ironMat);
+            AddCylinder(_torsoPivot, "Belt", new Vector3(0f, 0.05f, 0f), 0.27f, 0.14f, leatherMat);
+            AddBox(_torsoPivot, "ChestRune", new Vector3(0f, 0.38f, -0.22f), new Vector3(0.13f, 0.18f, 0.03f), runeGlowMat);
 
-            // Wolf-pelt Cloak
+            // Thick Wolf-pelt Shoulder Mantle & Cloak
+            AddCapsule(_torsoPivot, "FurCollar", new Vector3(0f, 0.61f, 0.03f), 0.16f, 0.68f, new Vector3(1.0f, 0.72f, 0.92f), furCloakMat, new Vector3(0f, 0f, Mathf.Pi * 0.5f));
             _cloakPivot = new Node3D { Name = "CloakPivot", Position = new Vector3(0f, 0.58f, 0.20f) };
             _torsoPivot.AddChild(_cloakPivot);
-            AddBox(_cloakPivot, "CloakDrape", new Vector3(0f, -0.48f, 0.04f), new Vector3(0.58f, 0.96f, 0.07f), furCloakMat);
+            AddBox(_cloakPivot, "CloakDrape", new Vector3(0f, -0.48f, 0.04f), new Vector3(0.58f, 0.96f, 0.06f), furCloakMat);
 
-            // Head + Horned Bog-Iron Helm
+            // Rounded Head + Horned Bog-Iron Viking Helm
             _headPivot = new Node3D { Name = "HeadPivot", Position = new Vector3(0f, 0.68f, 0f) };
             _torsoPivot.AddChild(_headPivot);
 
-            AddBox(_headPivot, "Face", new Vector3(0f, 0.16f, 0f), new Vector3(0.28f, 0.28f, 0.28f), skinMat);
-            AddBox(_headPivot, "HelmDome", new Vector3(0f, 0.24f, 0f), new Vector3(0.34f, 0.24f, 0.34f), ironMat);
-            AddBox(_headPivot, "HelmNasal", new Vector3(0f, 0.15f, -0.16f), new Vector3(0.08f, 0.16f, 0.05f), darkSteelMat);
-            AddHorn(_headPivot, new Vector3(-0.20f, 0.30f, 0f), 0.45f, darkSteelMat);
-            AddHorn(_headPivot, new Vector3(0.20f, 0.30f, 0f), -0.45f, darkSteelMat);
+            AddSphere(_headPivot, "Face", new Vector3(0f, 0.17f, 0f), 0.145f, new Vector3(0.95f, 1.08f, 0.98f), skinMat);
+            AddSphere(_headPivot, "HelmDome", new Vector3(0f, 0.23f, 0.01f), 0.168f, new Vector3(1.02f, 0.92f, 1.04f), ironMat);
+            AddBox(_headPivot, "HelmNasal", new Vector3(0f, 0.16f, -0.155f), new Vector3(0.05f, 0.15f, 0.04f), darkSteelMat);
+            AddHorn(_headPivot, new Vector3(-0.17f, 0.27f, 0f), 0.52f, darkSteelMat);
+            AddHorn(_headPivot, new Vector3(0.17f, 0.27f, 0f), -0.52f, darkSteelMat);
 
-            // Heavy Pauldrons + Arms
-            _leftArmPivot = CreateLimb(_torsoPivot, "LeftArm", new Vector3(-0.40f, 0.56f, 0f), new Vector3(0.18f, 0.64f, 0.18f), leatherMat);
-            AddBox(_leftArmPivot, "LeftPauldron", new Vector3(-0.04f, 0.04f, 0f), new Vector3(0.28f, 0.22f, 0.28f), ironMat);
+            // Rounded Pauldrons + Capsule Arms
+            _leftArmPivot = CreateCapsuleLimb(_torsoPivot, "LeftArm", new Vector3(-0.38f, 0.56f, 0f), 0.088f, 0.64f, leatherMat);
+            AddSphere(_leftArmPivot, "LeftPauldron", new Vector3(-0.03f, 0.03f, 0f), 0.145f, new Vector3(1.08f, 0.82f, 1.05f), ironMat);
 
-            _rightArmPivot = CreateLimb(_torsoPivot, "RightArm", new Vector3(0.40f, 0.56f, 0f), new Vector3(0.18f, 0.64f, 0.18f), leatherMat);
-            AddBox(_rightArmPivot, "RightPauldron", new Vector3(0.04f, 0.04f, 0f), new Vector3(0.28f, 0.22f, 0.28f), ironMat);
+            _rightArmPivot = CreateCapsuleLimb(_torsoPivot, "RightArm", new Vector3(0.38f, 0.56f, 0f), 0.088f, 0.64f, leatherMat);
+            AddSphere(_rightArmPivot, "RightPauldron", new Vector3(0.03f, 0.03f, 0f), 0.145f, new Vector3(1.08f, 0.82f, 1.05f), ironMat);
 
-            // 2H Bog-Iron Maul in Right Hand
+            // 2H Normal-Mapped Bog-Iron Maul in Right Hand
             _weaponPivot = new Node3D
             {
                 Name = "MaulPivot",
@@ -363,9 +366,9 @@ namespace BeyondTheWall.Gameplay.Player
             };
             _rightArmPivot.AddChild(_weaponPivot);
 
-            StandardMaterial3D woodMat = CreatePbrMaterial(new Color(0.28f, 0.18f, 0.10f), 0.05f, 0.85f);
+            StandardMaterial3D woodMat = NordicPbrLibrary.TimberPlanks;
             AddCylinder(_weaponPivot, "MaulShaft", new Vector3(0f, 0.45f, 0f), 0.042f, 1.65f, woodMat);
-            AddBox(_weaponPivot, "MaulHead", new Vector3(0f, 1.18f, 0f), new Vector3(0.32f, 0.30f, 0.56f), darkSteelMat);
+            AddBox(_weaponPivot, "MaulHead", new Vector3(0f, 1.18f, 0f), new Vector3(0.32f, 0.28f, 0.56f), darkSteelMat);
             AddBox(_weaponPivot, "MaulRuneBand", new Vector3(0f, 1.18f, 0f), new Vector3(0.34f, 0.08f, 0.42f), runeGlowMat);
 
             _weaponTipMarker = new Node3D { Name = "WeaponTip", Position = new Vector3(0f, 1.25f, -0.28f) };
@@ -374,45 +377,47 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void BuildSorcererRig(Node3D root)
         {
-            StandardMaterial3D robeMat = CreatePbrMaterial(new Color(0.10f, 0.17f, 0.28f), 0.08f, 0.86f);
-            StandardMaterial3D trimMat = CreatePbrMaterial(new Color(0.62f, 0.68f, 0.76f), 0.72f, 0.32f);
-            StandardMaterial3D furMantleMat = CreatePbrMaterial(new Color(0.32f, 0.34f, 0.38f), 0.02f, 0.94f);
-            StandardMaterial3D skinMat = CreatePbrMaterial(new Color(0.78f, 0.68f, 0.62f), 0.02f, 0.70f);
+            NordicPbrLibrary.EnsureInitialized();
+            StandardMaterial3D robeMat = NordicPbrLibrary.TietajaRunicCloth;
+            StandardMaterial3D trimMat = NordicPbrLibrary.ForgedIronArmor;
+            StandardMaterial3D furMantleMat = NordicPbrLibrary.NordicWolfPelt;
+            StandardMaterial3D skinMat = CreatePbrMaterial(new Color(0.80f, 0.69f, 0.62f), 0.02f, 0.70f);
             StandardMaterial3D crystalMat = CreateEmissiveMaterial(new Color(0.32f, 0.92f, 1.0f), 3.4f);
 
-            // Legs under layered coat
-            _leftLegPivot = CreateLimb(root, "LeftLeg", new Vector3(-0.14f, 0.80f, 0f), new Vector3(0.17f, 0.76f, 0.18f), robeMat);
-            _rightLegPivot = CreateLimb(root, "RightLeg", new Vector3(0.14f, 0.80f, 0f), new Vector3(0.17f, 0.76f, 0.18f), robeMat);
+            // Capsule Legs under layered wool coat
+            _leftLegPivot = CreateCapsuleLimb(root, "LeftLeg", new Vector3(-0.14f, 0.80f, 0f), 0.088f, 0.76f, robeMat);
+            _rightLegPivot = CreateCapsuleLimb(root, "RightLeg", new Vector3(0.14f, 0.80f, 0f), 0.088f, 0.76f, robeMat);
 
-            // Robed Torso
+            // Robed Tietäjä Torso
             _torsoPivot = new Node3D { Name = "TorsoPivot", Position = new Vector3(0f, 0.84f, 0f) };
             root.AddChild(_torsoPivot);
 
-            AddBox(_torsoPivot, "RobeChest", new Vector3(0f, 0.33f, 0f), new Vector3(0.50f, 0.62f, 0.32f), robeMat);
-            AddBox(_torsoPivot, "RunicSash", new Vector3(0f, 0.05f, 0f), new Vector3(0.52f, 0.12f, 0.34f), trimMat);
-            AddBox(_torsoPivot, "ArcaneSigil", new Vector3(0f, 0.38f, -0.17f), new Vector3(0.12f, 0.16f, 0.02f), crystalMat);
+            AddCapsule(_torsoPivot, "RobeChest", new Vector3(0f, 0.33f, 0f), 0.23f, 0.66f, new Vector3(1.12f, 1.0f, 0.82f), robeMat);
+            AddCylinder(_torsoPivot, "RunicSash", new Vector3(0f, 0.06f, 0f), 0.24f, 0.12f, trimMat);
+            AddBox(_torsoPivot, "ArcaneSigil", new Vector3(0f, 0.38f, -0.19f), new Vector3(0.11f, 0.16f, 0.02f), crystalMat);
 
-            // Flowing Sorcerer Mantle / Cloak
+            // Fur Collar + Flowing Sorcerer Mantle / Cloak
+            AddCapsule(_torsoPivot, "FurCollar", new Vector3(0f, 0.59f, 0.03f), 0.14f, 0.58f, new Vector3(1.0f, 0.70f, 0.90f), furMantleMat, new Vector3(0f, 0f, Mathf.Pi * 0.5f));
             _cloakPivot = new Node3D { Name = "CloakPivot", Position = new Vector3(0f, 0.58f, 0.18f) };
             _torsoPivot.AddChild(_cloakPivot);
-            AddBox(_cloakPivot, "RobeCloak", new Vector3(0f, -0.52f, 0.04f), new Vector3(0.52f, 1.02f, 0.06f), robeMat);
+            AddBox(_cloakPivot, "RobeCloak", new Vector3(0f, -0.52f, 0.04f), new Vector3(0.52f, 1.02f, 0.05f), robeMat);
 
-            // Head + Fur-Lined Hood + Runic Circlet
+            // Rounded Head + Fur-Lined Hood + Runic Circlet
             _headPivot = new Node3D { Name = "HeadPivot", Position = new Vector3(0f, 0.66f, 0f) };
             _torsoPivot.AddChild(_headPivot);
 
-            AddBox(_headPivot, "Face", new Vector3(0f, 0.16f, 0f), new Vector3(0.25f, 0.26f, 0.25f), skinMat);
-            AddBox(_headPivot, "Hood", new Vector3(0f, 0.21f, 0.03f), new Vector3(0.34f, 0.32f, 0.34f), robeMat);
-            AddBox(_headPivot, "CircletGem", new Vector3(0f, 0.28f, -0.15f), new Vector3(0.08f, 0.06f, 0.03f), crystalMat);
+            AddSphere(_headPivot, "Face", new Vector3(0f, 0.16f, -0.02f), 0.135f, new Vector3(0.95f, 1.06f, 0.96f), skinMat);
+            AddSphere(_headPivot, "Hood", new Vector3(0f, 0.20f, 0.03f), 0.172f, new Vector3(1.02f, 1.05f, 1.08f), robeMat);
+            AddBox(_headPivot, "CircletGem", new Vector3(0f, 0.27f, -0.145f), new Vector3(0.07f, 0.06f, 0.03f), crystalMat);
 
-            // Fur Mantles + Arms
-            _leftArmPivot = CreateLimb(_torsoPivot, "LeftArm", new Vector3(-0.33f, 0.54f, 0f), new Vector3(0.15f, 0.60f, 0.15f), robeMat);
-            AddBox(_leftArmPivot, "LeftMantle", new Vector3(-0.02f, 0.03f, 0f), new Vector3(0.24f, 0.16f, 0.24f), furMantleMat);
+            // Fur Mantles + Capsule Arms
+            _leftArmPivot = CreateCapsuleLimb(_torsoPivot, "LeftArm", new Vector3(-0.32f, 0.54f, 0f), 0.076f, 0.60f, robeMat);
+            AddSphere(_leftArmPivot, "LeftMantle", new Vector3(-0.02f, 0.03f, 0f), 0.125f, new Vector3(1.05f, 0.75f, 1.02f), furMantleMat);
 
-            _rightArmPivot = CreateLimb(_torsoPivot, "RightArm", new Vector3(0.33f, 0.54f, 0f), new Vector3(0.15f, 0.60f, 0.15f), robeMat);
-            AddBox(_rightArmPivot, "RightMantle", new Vector3(0.02f, 0.03f, 0f), new Vector3(0.24f, 0.16f, 0.24f), furMantleMat);
+            _rightArmPivot = CreateCapsuleLimb(_torsoPivot, "RightArm", new Vector3(0.32f, 0.54f, 0f), 0.076f, 0.60f, robeMat);
+            AddSphere(_rightArmPivot, "RightMantle", new Vector3(0.02f, 0.03f, 0f), 0.125f, new Vector3(1.05f, 0.75f, 1.02f), furMantleMat);
 
-            // Crystal-Tipped Tietäjä Staff in Right Hand
+            // Crystal-Tipped Birch Staff in Right Hand
             _weaponPivot = new Node3D
             {
                 Name = "StaffPivot",
@@ -421,7 +426,7 @@ namespace BeyondTheWall.Gameplay.Player
             };
             _rightArmPivot.AddChild(_weaponPivot);
 
-            StandardMaterial3D birchStaffMat = CreatePbrMaterial(new Color(0.30f, 0.24f, 0.18f), 0.06f, 0.78f);
+            StandardMaterial3D birchStaffMat = NordicPbrLibrary.BirchWhiteBark;
             AddCylinder(_weaponPivot, "StaffShaft", new Vector3(0f, 0.52f, 0f), 0.034f, 1.85f, birchStaffMat);
             AddCylinder(_weaponPivot, "StaffFerrule", new Vector3(0f, 1.38f, 0f), 0.055f, 0.16f, trimMat);
 
@@ -461,12 +466,54 @@ namespace BeyondTheWall.Gameplay.Player
             root.AddChild(_auraShell);
         }
 
-        private static Node3D CreateLimb(Node parent, string name, Vector3 pivotPos, Vector3 size, StandardMaterial3D mat)
+        private static Node3D CreateCapsuleLimb(Node parent, string name, Vector3 pivotPos, float radius, float height, StandardMaterial3D mat)
         {
             Node3D pivot = new() { Name = name, Position = pivotPos };
             parent.AddChild(pivot);
-            AddBox(pivot, name + "Mesh", new Vector3(0f, -size.Y * 0.45f, 0f), size, mat);
+            MeshInstance3D mesh = new()
+            {
+                Name = name + "Mesh",
+                Mesh = new CapsuleMesh { Radius = radius, Height = height, RadialSegments = 12, Rings = 4 },
+                Position = new Vector3(0f, -height * 0.45f, 0f),
+                MaterialOverride = mat
+            };
+            pivot.AddChild(mesh);
             return pivot;
+        }
+
+        private static void AddCapsule(
+            Node parent,
+            string name,
+            Vector3 pos,
+            float radius,
+            float height,
+            Vector3 scale,
+            StandardMaterial3D mat,
+            Vector3? rotEuler = null)
+        {
+            MeshInstance3D mesh = new()
+            {
+                Name = name,
+                Mesh = new CapsuleMesh { Radius = radius, Height = height, RadialSegments = 14, Rings = 4 },
+                Position = pos,
+                Scale = scale,
+                Rotation = rotEuler ?? Vector3.Zero,
+                MaterialOverride = mat
+            };
+            parent.AddChild(mesh);
+        }
+
+        private static void AddSphere(Node parent, string name, Vector3 pos, float radius, Vector3 scale, StandardMaterial3D mat)
+        {
+            MeshInstance3D mesh = new()
+            {
+                Name = name,
+                Mesh = new SphereMesh { Radius = radius, Height = radius * 2f, RadialSegments = 14, Rings = 8 },
+                Position = pos,
+                Scale = scale,
+                MaterialOverride = mat
+            };
+            parent.AddChild(mesh);
         }
 
         private static void AddBox(Node parent, string name, Vector3 pos, Vector3 size, StandardMaterial3D mat)

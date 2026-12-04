@@ -29,6 +29,11 @@ public static class NordicPbrLibrary
     public static StandardMaterial3D RuskaGoldLeaves { get; private set; } = null!;
     public static StandardMaterial3D RuskaCopperLeaves { get; private set; } = null!;
     public static StandardMaterial3D ArcticSnowCap { get; private set; } = null!;
+    public static StandardMaterial3D ForgedIronArmor { get; private set; } = null!;
+    public static StandardMaterial3D DarkSteelPlate { get; private set; } = null!;
+    public static StandardMaterial3D WeatheredLeather { get; private set; } = null!;
+    public static StandardMaterial3D NordicWolfPelt { get; private set; } = null!;
+    public static StandardMaterial3D TietajaRunicCloth { get; private set; } = null!;
 
     public static void EnsureInitialized()
     {
@@ -120,6 +125,31 @@ public static class NordicPbrLibrary
             new Color(0.94f, 0.97f, 1.00f),
             snowAlb, snowNor, snowRgh,
             uvScale: 0.32f, roughness: 0.62f, normalScale: 0.90f);
+
+        ForgedIronArmor = CreateTriplanarPbr(
+            new Color(0.46f, 0.49f, 0.54f),
+            rockAlb, rockNor, rockRgh,
+            uvScale: 1.45f, roughness: 0.38f, normalScale: 0.65f, metallic: 0.86f);
+
+        DarkSteelPlate = CreateTriplanarPbr(
+            new Color(0.24f, 0.26f, 0.30f),
+            rockAlb, rockNor, rockRgh,
+            uvScale: 1.55f, roughness: 0.42f, normalScale: 0.75f, metallic: 0.88f);
+
+        WeatheredLeather = CreateTriplanarPbr(
+            new Color(0.34f, 0.22f, 0.14f),
+            barkAlb, barkNor, barkRgh,
+            uvScale: 1.20f, roughness: 0.82f, normalScale: 0.70f);
+
+        NordicWolfPelt = CreateTriplanarPbr(
+            new Color(0.32f, 0.31f, 0.30f),
+            mossAlb, mossNor, mossRgh,
+            uvScale: 1.65f, roughness: 0.94f, normalScale: 1.25f);
+
+        TietajaRunicCloth = CreateTriplanarPbr(
+            new Color(0.16f, 0.25f, 0.40f),
+            mossAlb, mossNor, mossRgh,
+            uvScale: 1.80f, roughness: 0.86f, normalScale: 0.60f);
     }
 
     /// <summary>

@@ -122,6 +122,7 @@ namespace BeyondTheWall.Gameplay.Player
             EnsureCollisionShape();
             EnsureVisualBuilder();
             EnsureCameraRig();
+            EnsureSnowfallWeather();
 
             if (GameSession.Instance != null)
             {
@@ -1478,6 +1479,58 @@ namespace BeyondTheWall.Gameplay.Player
             _cameraRig = new ThirdPersonCameraRig { Name = "ThirdPersonCameraRig" };
             AddChild(_cameraRig);
             _cameraRig.AddExcludedRid(GetRid());
+        }
+
+        private void EnsureSnowfallWeather()
+        {
+            if (RenderingServer.GetRenderingDevice() == null || HasNode("LaplandSnowfallParticles"))
+            {
+                return;
+            }
+
+            var procMat = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
+                EmissionBoxExtents = new Vector3(22f, 9f, 22f),
+                Direction = new Vector3(-0.28f, -1.0f, 0.35f),
+                Spread = 18f,
+                InitialVelocityMin = 1.6f,
+                InitialVelocityMax = 3.1f,
+                Gravity = new Vector3(-0.35f, -0.85f, 0.45f),
+                ScaleMin = 0.65f,
+                ScaleMax = 1.45f,
+                TurbulenceEnabled = true,
+                TurbulenceNoiseStrength = 0.55f,
+                TurbulenceNoiseScale = 3.5f
+            };
+
+            var flakeMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                AlbedoColor = new Color(0.95f, 0.98f, 1.0f, 0.82f)
+            };
+
+            var quad = new QuadMesh
+            {
+                Size = new Vector2(0.055f, 0.055f),
+                Material = flakeMat
+            };
+
+            var snowParticles = new GpuParticles3D
+            {
+                Name = "LaplandSnowfallParticles",
+                Amount = 900,
+                Lifetime = 6.5,
+                Preprocess = 3.0,
+                VisibilityAabb = new Aabb(new Vector3(-30f, -16f, -30f), new Vector3(60f, 32f, 60f)),
+                ProcessMaterial = procMat,
+                DrawPass1 = quad,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Position = new Vector3(0f, 8.5f, 0f)
+            };
+            AddChild(snowParticles);
         }
 
         private void ClampToTerrainFloor()

@@ -225,22 +225,21 @@ public static class WorldMapService
                         ? new Color(0.32f, 0.84f, 0.96f) // Iron Gate runes
                         : new Color(0.11f, 0.12f, 0.15f);
                 }
-                else if (wz < -540f || h > 12.0f)
+                else if (wz < -220f || h > 6.5f)
                 {
-                    // Snowy northern tundra & high fells
-                    float snowMix = Mathf.Clamp((-wz - 500f) / 140f, 0f, 1f);
-                    col = new Color(0.34f, 0.39f, 0.32f).Lerp(new Color(0.68f, 0.74f, 0.80f), MathF.Max(snowMix, Mathf.Clamp((h - 10f) / 8f, 0f, 1f)));
-                }
-                else if (wz < -360f && wz > -530f && wx < 20f)
-                {
-                    // Mustaneva dark peat mire
-                    col = new Color(0.20f, 0.25f, 0.22f);
+                    // Snowy Lapland fells & northern permafrost tundra
+                    float snowMix = Mathf.Clamp((-wz - 140f) / 360f, 0f, 1f);
+                    col = new Color(0.32f, 0.38f, 0.34f).Lerp(
+                        new Color(0.76f, 0.82f, 0.88f),
+                        MathF.Max(snowMix, Mathf.Clamp((h - 5.5f) / 6.5f, 0f, 1f)));
                 }
                 else
                 {
-                    // Ruska moss, birch clearings & pine hills
+                    // Frosted early-winter clearings & Ruska birch groves
                     float ruska = Mathf.Clamp((wx + 60f) / 260f, 0f, 1f) * Mathf.Clamp((wz + 220f) / 220f, 0f, 1f);
-                    col = new Color(0.24f, 0.33f, 0.22f).Lerp(new Color(0.42f, 0.36f, 0.21f), ruska * 0.65f);
+                    Color baseMoss = new Color(0.32f, 0.40f, 0.32f).Lerp(new Color(0.46f, 0.40f, 0.26f), ruska * 0.55f);
+                    float southFrost = (MathF.Sin(wx * 0.048f + 0.7f) * MathF.Cos(wz * 0.044f - 0.5f) * 0.5f + 0.5f) * 0.42f;
+                    col = baseMoss.Lerp(new Color(0.70f, 0.76f, 0.82f), southFrost);
                 }
 
                 // Footpaths overlay

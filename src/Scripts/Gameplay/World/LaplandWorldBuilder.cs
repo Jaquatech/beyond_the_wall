@@ -576,22 +576,31 @@ public partial class LaplandWorldBuilder : Node3D
         float shoreRock = tarnDist > 21f && tarnDist < 31f ? (1.0f - SmoothStep(25f, 31f, tarnDist)) * 0.72f : 0f;
         float rockWeight = Mathf.Max(SmoothStep(0.065f, 0.22f, slope), shoreRock);
 
-        // Arctic snow weight on high fells & northern tundra.
-        float snowNoise = MathF.Sin(x * 0.055f) * MathF.Cos(z * 0.052f) * 1.4f;
-        float snowWeight = Mathf.Clamp(((h + snowNoise) - 10.6f) / 4.8f, 0f, 1f);
-        if (z < -495f)
+        // Snowy Lapland winter coverage across all latitudes (patchy drifts in the south -> deep snow north).
+        float driftNoise =
+            MathF.Sin(x * 0.048f + 0.7f) * MathF.Cos(z * 0.044f - 0.5f) * 0.5f +
+            MathF.Sin((x - z) * 0.085f) * 0.25f + 0.35f;
+        float northSnowProgress = SmoothStep(40f, -340f, z);
+        float elevationSnow = Mathf.Clamp((h - 4.8f) / 4.2f, 0f, 1f);
+        float snowWeight = Mathf.Clamp(
+            (driftNoise * 0.58f) + (northSnowProgress * 0.72f) + (elevationSnow * 0.55f) - 0.14f,
+            0f,
+            1f);
+
+        // Keep warm hearth radius right inside Rovakylä square slightly clearer so gravel yard & fire stand out
+        float campDist = MathF.Sqrt(x * x + z * z);
+        if (campDist < 20f)
         {
-            snowWeight = Mathf.Max(snowWeight, SmoothStep(-495f, -625f, z));
+            snowWeight *= SmoothStep(7f, 20f, campDist) * 0.55f;
         }
 
         if (rockWeight > 0.15f)
         {
             int rIdx = Mathf.Clamp(Mathf.RoundToInt(rockWeight * steps), 0, steps);
-            return snowWeight > 0.52f ? snowRockLut[rIdx] : rockLut[rIdx];
+            return snowWeight > 0.42f ? snowRockLut[rIdx] : rockLut[rIdx];
         }
 
         // Rutted gravel footpath & Rovakylä village square weight.
-        float campDist = MathF.Sqrt(x * x + z * z);
         float campGravel = 1.0f - SmoothStep(12f, 22f, campDist);
         float pathDist = GetNearestFootpathDistance(x, z);
         float pathGravel = (z < -3f && z > RoutamuuriWallZ + 4f)
@@ -599,14 +608,16 @@ public partial class LaplandWorldBuilder : Node3D
             : 0f;
         float trailWeight = Mathf.Max(campGravel, pathGravel);
 
-        if (trailWeight > 0.12f && snowWeight > 0.25f)
+        if (trailWeight > 0.18f)
         {
-            int sIdx = Mathf.Clamp(Mathf.RoundToInt(snowWeight * 0.82f * steps), 0, steps);
-            return snowTrailLut[sIdx];
-        }
+            // Keep southern & mid trails readable dark gravel with frosted snow edges; snowier far north
+            float trailSnow = Mathf.Clamp((snowWeight - 0.52f) * 1.15f, 0f, 0.78f) * SmoothStep(-120f, -480f, z);
+            if (trailSnow > 0.15f)
+            {
+                int stIdx = Mathf.Clamp(Mathf.RoundToInt(trailSnow * steps), 0, steps);
+                return snowTrailLut[stIdx];
+            }
 
-        if (trailWeight > snowWeight)
-        {
             int tIdx = Mathf.Clamp(Mathf.RoundToInt(trailWeight * steps), 0, steps);
             return trailLut[tIdx];
         }
@@ -926,14 +937,17 @@ public partial class LaplandWorldBuilder : Node3D
             groundColor = groundColor.Lerp(targetPath, pathMask * 0.86f);
         }
 
-        // Sunlit Arctic Snow on high fell crests and northern tundra approaches.
-        float snowFactor = Mathf.Clamp((height - 11.2f) / 6.0f, 0f, 1f);
-        if (z < -515f)
+        // Sunlit Arctic Snow across fells, drifts, and northern Lapland approaches.
+        float drift = MathF.Sin(x * 0.048f + 0.7f) * MathF.Cos(z * 0.044f - 0.5f) * 0.5f + 0.5f;
+        float snowFactor = Mathf.Clamp((height - 5.2f) / 5.0f, 0f, 1f);
+        snowFactor = MathF.Max(snowFactor, SmoothStep(35f, -340f, z) * 0.78f + drift * 0.34f - 0.12f);
+        if (campDist < 19f)
         {
-            snowFactor = Mathf.Max(snowFactor, SmoothStep(-515f, -645f, z) * 0.92f);
+            snowFactor *= SmoothStep(7f, 19f, campDist) * 0.5f;
         }
+        snowFactor = Mathf.Clamp(snowFactor, 0f, 0.96f);
 
-        Color sunlitSnow = new Color(0.96f, 0.98f, 1.00f);
+        Color sunlitSnow = new Color(0.95f, 0.97f, 1.00f);
         return groundColor.Lerp(sunlitSnow, snowFactor);
     }
 
@@ -1034,6 +1048,8 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.11f, Height = 2.4f }, timberMat, new Vector3(0.85f, 1.2f, 0f), withCollider: true);
         AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.3f, 0.18f, 1.4f) }, roofMat, new Vector3(0f, 2.45f, 0.45f), new Vector3(0.45f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.3f, 0.18f, 1.4f) }, roofMat, new Vector3(0f, 2.45f, -0.45f), new Vector3(-0.45f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.22f, 0.11f, 1.32f) }, NordicPbrLibrary.ArcticSnowCap, new Vector3(0f, 2.55f, 0.44f), new Vector3(0.45f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.22f, 0.11f, 1.32f) }, NordicPbrLibrary.ArcticSnowCap, new Vector3(0f, 2.55f, -0.44f), new Vector3(-0.45f, 0f, 0f), withCollider: false);
 
         // Low rustic wooden homestead fences with wide exits North, East, West & South.
         (float x1, float z1, float x2, float z2)[] fenceSpans =
@@ -1073,11 +1089,15 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.5f, 0.45f, 5.1f) }, stoneMat, new Vector3(0f, 0.22f, 0f), withCollider: true);
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(0.95f, 4.8f, 0.95f) }, stoneMat, new Vector3(2.2f, 2.4f, -1.6f), withCollider: true);
 
-        // Pitched timber roof slopes.
+        // Pitched timber roof slopes + winter snow blanket on top (dark timber eaves visible underneath!).
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.9f, 0.24f, 3.5f) }, roofMat,
             new Vector3(0f, 3.85f, 1.35f), new Vector3(0.55f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.9f, 0.24f, 3.5f) }, roofMat,
             new Vector3(0f, 3.85f, -1.35f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.65f, 0.16f, 3.25f) }, NordicPbrLibrary.ArcticSnowCap,
+            new Vector3(0f, 4.00f, 1.30f), new Vector3(0.55f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.65f, 0.16f, 3.25f) }, NordicPbrLibrary.ArcticSnowCap,
+            new Vector3(0f, 4.00f, -1.30f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
 
         // Warm glowing front & side windows + doorway frame.
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.1f, 0.95f, 0.12f) }, windowGlowMat, new Vector3(-1.6f, 1.75f, 2.42f), withCollider: false);
@@ -1555,7 +1575,7 @@ public partial class LaplandWorldBuilder : Node3D
             }
             else
             {
-                bool isSnowySpruce = tz < -420f || ty > 11.5f;
+                bool isSnowySpruce = tz < -110f || ty > 4.2f || rng.NextDouble() < 0.72;
                 Material foliageMat = isSnowySpruce ? frostedPineMat : pineMat;
                 AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.18f * scale, BottomRadius = 0.32f * scale, Height = 4.6f * scale }, barkMat,
                     new Vector3(0f, 2.3f * scale, 0f), withCollider: true);
@@ -1568,7 +1588,9 @@ public partial class LaplandWorldBuilder : Node3D
 
                 if (isSnowySpruce)
                 {
-                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.92f * scale, Height = 0.85f * scale }, snowCapMat,
+                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.12f, BottomRadius = 1.52f * scale, Height = 0.72f * scale }, snowCapMat,
+                        new Vector3(0f, 6.45f * scale, 0f), withCollider: false);
+                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.96f * scale, Height = 0.92f * scale }, snowCapMat,
                         new Vector3(0f, 7.65f * scale, 0f), withCollider: false);
                 }
             }
@@ -1618,11 +1640,21 @@ public partial class LaplandWorldBuilder : Node3D
             MeshInstance3D sideLobe = new MeshInstance3D
             {
                 Mesh = new SphereMesh { Radius = baseRadius * 0.68f, Height = baseRadius * 1.05f, RadialSegments = 8, Rings = 4 },
-                MaterialOverride = bz < -500f ? snowCapMat : rockMat,
+                MaterialOverride = rockMat,
                 Position = new Vector3(baseRadius * 0.55f, -baseRadius * 0.12f, baseRadius * 0.24f),
                 Scale = new Vector3(1.1f, 0.72f, 0.95f)
             };
             boulder.AddChild(sideLobe);
+
+            // Top snow mantle resting on Lapland boulders
+            MeshInstance3D snowCrown = new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = baseRadius * 0.82f, Height = baseRadius * 0.55f, RadialSegments = 8, Rings = 4 },
+                MaterialOverride = snowCapMat,
+                Position = new Vector3(0f, baseRadius * 0.36f, 0f),
+                Scale = new Vector3(0.72f + sx * 0.14f, 0.48f, 0.72f + sz * 0.14f)
+            };
+            boulder.AddChild(snowCrown);
 
             StaticBody3D rockBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1 };
             boulder.AddChild(rockBody);
@@ -1724,9 +1756,9 @@ void fragment() {
                 tint = new Color(0.52f, 0.72f, 0.38f, (float)rng.NextDouble()); // Boreal meadow grass
             }
 
-            if (gz < -440f)
+            if (gz < -160f)
             {
-                tint = tint.Lerp(new Color(0.76f, 0.84f, 0.86f, tint.A), SmoothStep(-440f, -560f, gz) * 0.65f);
+                tint = tint.Lerp(new Color(0.84f, 0.90f, 0.95f, tint.A), SmoothStep(-160f, -460f, gz) * 0.75f);
             }
 
             multiMesh.SetInstanceCustomData(count, tint);
