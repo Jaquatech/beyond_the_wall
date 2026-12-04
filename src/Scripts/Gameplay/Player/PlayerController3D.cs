@@ -310,6 +310,7 @@ namespace BeyondTheWall.Gameplay.Player
             Velocity = velocity;
             MoveAndSlide();
             ClampToTerrainFloor();
+            QuestService.CheckPlayerLocationObjectives(GlobalPosition);
 
             if (IsActionJustPressedSafe("use_potion"))
             {

@@ -452,7 +452,30 @@ public partial class WorldMapPanel : Control
                 }
             }
 
-            // 5. Active Deathstone Marker
+            // 5. Quest Giver / Turn-In NPC (! / ?) Markers & Active Deathstone
+            CharacterSaveData? activeChar = GameSession.Instance?.ActiveCharacter;
+            foreach (NpcDefinition npc in QuestCatalog.Npcs)
+            {
+                NpcQuestMarkerKind marker = QuestService.GetNpcMarkerState(activeChar, npc.NpcId);
+                Vector2 np = WorldToScreen(mapRect, npc.WorldXZ);
+                string sym = marker == NpcQuestMarkerKind.ReadyToTurnIn ? "?" : marker == NpcQuestMarkerKind.AvailableQuest ? "!" : "•";
+                Color mCol = marker == NpcQuestMarkerKind.ReadyToTurnIn
+                    ? new Color(0.50f, 0.98f, 0.58f)
+                    : marker == NpcQuestMarkerKind.AvailableQuest
+                        ? new Color(1.0f, 0.86f, 0.24f)
+                        : new Color(0.65f, 0.82f, 0.72f);
+
+                DrawCircle(np, 7.5f, new Color(0.04f, 0.05f, 0.08f, 0.95f));
+                DrawArc(np, 7.5f, 0f, Mathf.Tau, 18, mCol, 1.8f);
+                DrawString(font, np + new Vector2(-3.2f, 4.5f), sym, HorizontalAlignment.Left, -1f, 13, mCol);
+            }
+
+            if (QuestService.GetTrackedQuestGuidanceXZ(activeChar) is { } questTargetXZ)
+            {
+                Vector2 qp = WorldToScreen(mapRect, questTargetXZ);
+                DrawArc(qp, 15.0f, 0f, Mathf.Tau, 28, new Color(1.0f, 0.88f, 0.28f, 0.85f), 2.2f);
+            }
+
             if (PlayerDeathstone3D.ActiveDeathstone is { } stone && IsInstanceValid(stone))
             {
                 Vector2 p = WorldToScreen(mapRect, new Vector2(stone.GlobalPosition.X, stone.GlobalPosition.Z));

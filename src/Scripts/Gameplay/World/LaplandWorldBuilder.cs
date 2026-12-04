@@ -115,6 +115,7 @@ public partial class LaplandWorldBuilder : Node3D
         BuildNordicForestAndBoulders();
         BuildGateCrucibleArena();
         BuildRoutamuuriWallAndGate();
+        SpawnQuestNpcs();
         SpawnFrontierEnemies();
 
         if (GameSession.Instance is not null)
@@ -152,6 +153,49 @@ public partial class LaplandWorldBuilder : Node3D
         float dz = playerPos.Z - ForgeWorldPosition.Z;
         float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
         return horizontalDist <= radius && MathF.Abs(playerPos.Y - ForgeWorldPosition.Y) <= 3.0f;
+    }
+
+    /// <summary>
+    /// Finds the closest <see cref="QuestNpc3D"/> within <paramref name="maxRadius"/> of <paramref name="playerPos"/>, if any.
+    /// </summary>
+    public QuestNpc3D? FindNearestNpc(Vector3 playerPos, float maxRadius = QuestNpc3D.InteractRadius)
+    {
+        if (!IsInsideTree() || GetTree() is not { } tree)
+        {
+            return null;
+        }
+
+        QuestNpc3D? best = null;
+        float bestDistSq = maxRadius * maxRadius;
+
+        foreach (Node node in tree.GetNodesInGroup("quest_npcs"))
+        {
+            if (node is QuestNpc3D npc && IsInstanceValid(npc))
+            {
+                Vector2 d = new(playerPos.X - npc.GlobalPosition.X, playerPos.Z - npc.GlobalPosition.Z);
+                float dSq = d.LengthSquared();
+                if (dSq <= bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = npc;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private void SpawnQuestNpcs()
+    {
+        Node3D npcRoot = new Node3D { Name = "FrontierNpcs" };
+        AddChild(npcRoot);
+
+        foreach (NpcDefinition def in QuestCatalog.Npcs)
+        {
+            float y = SampleLaplandHeight(def.WorldXZ.X, def.WorldXZ.Y);
+            QuestNpc3D npc = QuestNpc3D.Create(def, new Vector3(def.WorldXZ.X, y, def.WorldXZ.Y));
+            npcRoot.AddChild(npc);
+        }
     }
 
     /// <summary>

@@ -89,6 +89,26 @@ public class CharacterSaveData
     public List<ItemData> InventoryItems { get; set; } = new();
 
     /// <summary>
+    /// Quest IDs currently accepted and in progress (awaiting completion/turn-in).
+    /// </summary>
+    public List<string> ActiveQuestIds { get; set; } = new();
+
+    /// <summary>
+    /// Quest IDs whose rewards have already been claimed.
+    /// </summary>
+    public List<string> CompletedQuestIds { get; set; } = new();
+
+    /// <summary>
+    /// Objective progress counters keyed by <c>"{questId}:{objectiveIndex}"</c>.
+    /// </summary>
+    public Dictionary<string, int> QuestObjectiveProgress { get; set; } = new();
+
+    /// <summary>
+    /// Currently pinned quest ID shown on the HUD tracker and map guide.
+    /// </summary>
+    public string? TrackedQuestId { get; set; }
+
+    /// <summary>
     /// UTC timestamp of the most recent save operation.
     /// </summary>
     public DateTime LastSavedUtc { get; set; } = DateTime.UtcNow;

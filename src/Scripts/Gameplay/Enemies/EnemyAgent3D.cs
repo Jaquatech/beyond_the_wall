@@ -1011,6 +1011,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         if (Archetype != EnemyArchetype.TrainingDummy)
         {
             AwardXpAndSpawnLoot();
+            QuestService.NotifyEnemyKilled(Archetype.ToString());
         }
 
         if (_canRespawn)

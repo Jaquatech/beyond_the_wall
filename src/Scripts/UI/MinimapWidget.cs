@@ -182,7 +182,7 @@ public partial class MinimapWidget : PanelContainer
                 }
             }
 
-            // 2. POIs within radar view
+            // 2. POIs & Quest NPC (! / ?) Markers within radar view
             foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
             {
                 Vector2 p = centerPx + (poi.WorldXZ - playerXZ) * pxPerMeter;
@@ -190,6 +190,33 @@ public partial class MinimapWidget : PanelContainer
                 {
                     WorldMapService.DrawPoiGlyph(this, p, poi.Kind, poi.MarkerColor, 4.5f);
                 }
+            }
+
+            CharacterSaveData? activeChar = GameSession.Instance?.ActiveCharacter;
+            Font miniFont = ThemeDB.FallbackFont;
+            foreach (NpcDefinition npc in QuestCatalog.Npcs)
+            {
+                NpcQuestMarkerKind marker = QuestService.GetNpcMarkerState(activeChar, npc.NpcId);
+                if (marker == NpcQuestMarkerKind.None)
+                {
+                    continue;
+                }
+
+                Vector2 p = centerPx + (npc.WorldXZ - playerXZ) * pxPerMeter;
+                if (!rect.Grow(-6f).HasPoint(p) && marker != NpcQuestMarkerKind.ReadyToTurnIn)
+                {
+                    continue;
+                }
+
+                Vector2 clamped = ClampToRadarEdge(centerPx, (npc.WorldXZ - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(9f, 9f));
+                string sym = marker == NpcQuestMarkerKind.ReadyToTurnIn ? "?" : marker == NpcQuestMarkerKind.AvailableQuest ? "!" : "…";
+                Color col = marker == NpcQuestMarkerKind.ReadyToTurnIn
+                    ? new Color(0.50f, 0.98f, 0.58f)
+                    : marker == NpcQuestMarkerKind.AvailableQuest
+                        ? new Color(1.0f, 0.86f, 0.24f)
+                        : new Color(0.75f, 0.80f, 0.88f);
+                DrawCircle(clamped, 6.2f, new Color(0.04f, 0.05f, 0.07f, 0.92f));
+                DrawString(miniFont, clamped + new Vector2(-3.2f, 4.2f), sym, HorizontalAlignment.Left, -1f, 12, col);
             }
 
             // 3. Dropped Equipment Stars

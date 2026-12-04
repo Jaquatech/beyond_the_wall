@@ -48,6 +48,8 @@ public partial class HudOverlay : Control
     public event Action? SkillsButtonPressed;
     public event Action? ForgeButtonPressed;
     public event Action? MapButtonPressed;
+    public event Action? QuestsButtonPressed;
+    public event Action<NpcDefinition>? NpcInteractPressed;
 
     // Boss bar
     private PanelContainer _bossPanel = null!;
@@ -84,9 +86,14 @@ public partial class HudOverlay : Control
 
     private readonly List<SkillSlotWidget> _skillSlots = new();
 
-    // Contextual Forge prompt & Toasts
+    // Contextual Forge/NPC prompts, Quest Tracker & Toasts
+    private PanelContainer _questTrackerPanel = null!;
+    private RichTextLabel _questTrackerText = null!;
     private PanelContainer _forgePromptPanel = null!;
     private Button _forgePromptButton = null!;
+    private PanelContainer _npcPromptPanel = null!;
+    private Button _npcPromptButton = null!;
+    private NpcDefinition? _nearbyNpc;
     private VBoxContainer _toastContainer = null!;
     private readonly List<ToastEntry> _activeToasts = new();
 
@@ -207,6 +214,7 @@ public partial class HudOverlay : Control
             RefreshSkillNames(character.ClassType);
         }
 
+        RefreshQuestTracker(character);
         UpdateBossBar();
     }
 
@@ -215,10 +223,112 @@ public partial class HudOverlay : Control
         BuildBossBar();
         BuildPauseBanner();
         BuildZoneObjectiveBanner();
+        BuildQuestTrackerCard();
         BuildMinimapRadar();
         BuildBottomActionBar();
         BuildContextualForgePrompt();
         BuildToastFeed();
+    }
+
+    private void BuildQuestTrackerCard()
+    {
+        _questTrackerPanel = new PanelContainer
+        {
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        _questTrackerPanel.SetAnchorsPreset(LayoutPreset.TopRight);
+        _questTrackerPanel.OffsetLeft = -420f;
+        _questTrackerPanel.OffsetRight = -18f;
+        _questTrackerPanel.OffsetTop = 166f;
+        _questTrackerPanel.OffsetBottom = 310f;
+        _questTrackerPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(new Color(0.05f, 0.055f, 0.07f, 0.86f), UiThemeHelper.IronBorder, 1, 4, 12, 10));
+        AddChild(_questTrackerPanel);
+
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 6);
+        _questTrackerPanel.AddChild(vbox);
+
+        var topRow = new HBoxContainer();
+        vbox.AddChild(topRow);
+
+        Label hdr = UiThemeHelper.CreateStyledLabel("ACTIVE QUEST", UiThemeHelper.GoldAccent, 11);
+        hdr.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        topRow.AddChild(hdr);
+
+        var pinBtn = new Button { Text = "📍 Guide", CustomMinimumSize = new Vector2(68f, 22f) };
+        UiThemeHelper.ApplyButtonTheme(pinBtn, fontSize: 11);
+        pinBtn.Pressed += () =>
+        {
+            CharacterSaveData? c = GameSession.Instance?.ActiveCharacter;
+            if (QuestService.GetTrackedQuestGuidanceXZ(c) is { } gz)
+            {
+                WorldMapService.SetCustomWaypoint(gz);
+                GameSession.Instance?.PostNotification("📍 Quest target pinned on Minimap & World Map!");
+            }
+        };
+        topRow.AddChild(pinBtn);
+
+        var journalBtn = new Button { Text = "[J] Log", CustomMinimumSize = new Vector2(58f, 22f) };
+        UiThemeHelper.ApplyButtonTheme(journalBtn, fontSize: 11);
+        journalBtn.Pressed += () => QuestsButtonPressed?.Invoke();
+        topRow.AddChild(journalBtn);
+
+        _questTrackerText = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ScrollActive = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _questTrackerText.AddThemeFontSizeOverride("normal_font_size", 12);
+        _questTrackerText.AddThemeFontSizeOverride("bold_font_size", 13);
+        vbox.AddChild(_questTrackerText);
+    }
+
+    private void RefreshQuestTracker(CharacterSaveData character)
+    {
+        if (_questTrackerText is null)
+        {
+            return;
+        }
+
+        QuestService.EnsureInitialized(character);
+        QuestDefinition? tracked = !string.IsNullOrWhiteSpace(character.TrackedQuestId)
+            ? QuestCatalog.GetQuest(character.TrackedQuestId)
+            : null;
+
+        if (tracked is null || !QuestService.IsQuestActive(character, tracked.QuestId))
+        {
+            _questTrackerText.Text = "[color=#ffca45]! Speak to villagers in Rovakylä ([lb]E[rb]) or open [lb]J[rb] Quests to take on new tasks.[/color]";
+            return;
+        }
+
+        bool ready = QuestService.AreAllObjectivesComplete(character, tracked);
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"[b][color=#f0dcad]{UiThemeHelper.EscapeBbcode(tracked.Title)}[/color][/b]");
+
+        if (ready)
+        {
+            NpcDefinition? npc = QuestCatalog.GetNpc(tracked.TurnInNpcId);
+            sb.AppendLine($"[color=#5ee27a][b]★ Return to {UiThemeHelper.EscapeBbcode(npc?.DisplayName ?? "Villager")} ([lb]E[rb]) to claim reward![/b][/color]");
+        }
+        else
+        {
+            for (int i = 0; i < tracked.Objectives.Count; i++)
+            {
+                QuestObjectiveDefinition obj = tracked.Objectives[i];
+                int cur = QuestService.GetObjectiveProgress(character, tracked.QuestId, i);
+                bool done = cur >= obj.RequiredCount;
+                string col = done ? "5ee27a" : "d0d8e8";
+                string sym = done ? "✓" : "•";
+                sb.AppendLine($"[color=#{col}]{sym} {UiThemeHelper.EscapeBbcode(obj.Description)} ({cur}/{obj.RequiredCount})[/color]");
+            }
+        }
+
+        _questTrackerText.Text = sb.ToString();
     }
 
     private void BuildMinimapRadar()
@@ -383,6 +493,15 @@ public partial class HudOverlay : Control
         UiThemeHelper.ApplyButtonTheme(_forgeShortcutButton, fontSize: 12);
         _forgeShortcutButton.Pressed += () => ForgeButtonPressed?.Invoke();
         shortcutRow.AddChild(_forgeShortcutButton);
+
+        var questsShortcutBtn = new Button
+        {
+            Text = "[J] Quests",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        UiThemeHelper.ApplyButtonTheme(questsShortcutBtn, fontSize: 12);
+        questsShortcutBtn.Pressed += () => QuestsButtonPressed?.Invoke();
+        shortcutRow.AddChild(questsShortcutBtn);
 
         var mapShortcutBtn = new Button
         {
@@ -674,6 +793,34 @@ public partial class HudOverlay : Control
         promptAnchor.OffsetBottom = -178f;
         AddChild(promptAnchor);
 
+        var promptRow = new HBoxContainer();
+        promptRow.AddThemeConstantOverride("separation", 12);
+        promptAnchor.AddChild(promptRow);
+
+        _npcPromptPanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        _npcPromptPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, new Color(0.50f, 0.94f, 0.58f), 2, 4, 14, 6));
+        promptRow.AddChild(_npcPromptPanel);
+
+        _npcPromptButton = new Button
+        {
+            Text = "Press [E] — Talk to Villager"
+        };
+        UiThemeHelper.ApplyButtonTheme(_npcPromptButton, isPrimary: true, fontSize: 15);
+        _npcPromptButton.Pressed += () =>
+        {
+            if (_nearbyNpc is not null)
+            {
+                NpcInteractPressed?.Invoke(_nearbyNpc);
+            }
+        };
+        _npcPromptPanel.AddChild(_npcPromptButton);
+
         _forgePromptPanel = new PanelContainer
         {
             Visible = false,
@@ -682,7 +829,7 @@ public partial class HudOverlay : Control
         _forgePromptPanel.AddThemeStyleboxOverride(
             "panel",
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 2, 4, 14, 6));
-        promptAnchor.AddChild(_forgePromptPanel);
+        promptRow.AddChild(_forgePromptPanel);
 
         _forgePromptButton = new Button
         {
@@ -724,6 +871,8 @@ public partial class HudOverlay : Control
             session.NotificationPosted += OnNotificationPosted;
         }
 
+        QuestService.QuestsUpdated += RefreshAll;
+
         if (InputDeviceManager.Instance is { } input)
         {
             input.DeviceChanged += OnDeviceChanged;
@@ -732,6 +881,8 @@ public partial class HudOverlay : Control
 
     private void UnsubscribeEvents()
     {
+        QuestService.QuestsUpdated -= RefreshAll;
+
         if (GameSession.Instance is { } session)
         {
             session.SessionStarted -= RefreshAll;
@@ -740,6 +891,8 @@ public partial class HudOverlay : Control
             session.SkillTreeChanged -= RefreshAll;
             session.NotificationPosted -= OnNotificationPosted;
         }
+
+        QuestService.QuestsUpdated += RefreshAll;
 
         if (InputDeviceManager.Instance is { } input)
         {
@@ -942,8 +1095,29 @@ public partial class HudOverlay : Control
         bool nearForge = player is not null
             && world is not null
             && world.IsPlayerNearForge(player.GlobalPosition);
-
         _forgePromptPanel.Visible = nearForge;
+
+        QuestNpc3D? npcNode = player is not null && world is not null
+            ? world.FindNearestNpc(player.GlobalPosition)
+            : null;
+
+        if (npcNode is not null)
+        {
+            _nearbyNpc = npcNode.Definition;
+            NpcQuestMarkerKind marker = npcNode.CurrentMarkerState;
+            string badge = marker == NpcQuestMarkerKind.ReadyToTurnIn
+                ? " ★ Claim Quest Reward!"
+                : marker == NpcQuestMarkerKind.AvailableQuest
+                    ? " ! New Quest"
+                    : "";
+            _npcPromptButton.Text = $"Press [E] — Talk to {npcNode.Definition.DisplayName}{badge}";
+            _npcPromptPanel.Visible = true;
+        }
+        else
+        {
+            _nearbyNpc = null;
+            _npcPromptPanel.Visible = false;
+        }
     }
 
     private void OnNotificationPosted(string text)

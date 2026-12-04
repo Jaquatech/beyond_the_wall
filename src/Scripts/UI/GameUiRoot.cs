@@ -1,6 +1,8 @@
 using System;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Player;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.UI;
@@ -25,6 +27,8 @@ public partial class GameUiRoot : CanvasLayer
     private SkillTreePanel _skillTreePanel = null!;
     private ForgeCraftingPanel _forgePanel = null!;
     private WorldMapPanel _worldMapPanel = null!;
+    private QuestJournalPanel _questJournalPanel = null!;
+    private NpcDialoguePanel _npcDialoguePanel = null!;
     private SystemPausePanel _systemPausePanel = null!;
     private DeathRecapOverlay _deathRecapOverlay = null!;
 
@@ -95,6 +99,8 @@ public partial class GameUiRoot : CanvasLayer
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
         _worldMapPanel.Visible = false;
+        _questJournalPanel.Visible = false;
+        _npcDialoguePanel.Visible = false;
         _systemPausePanel.Visible = false;
         _deathRecapOverlay.Visible = false;
 
@@ -155,7 +161,7 @@ public partial class GameUiRoot : CanvasLayer
 
         if (isEscOrStart)
         {
-            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _worldMapPanel.Visible)
+            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible)
             {
                 CloseAllModals();
             }
@@ -168,11 +174,32 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
-        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && keyEvent.Keycode == Key.F)
+        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
         {
-            ToggleForgePanel();
-            GetViewport().SetInputAsHandled();
-            return;
+            if (keyEvent.Keycode == Key.F)
+            {
+                ToggleForgePanel();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (keyEvent.Keycode == Key.J)
+            {
+                ToggleQuestJournalPanel();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (keyEvent.Keycode == Key.E && !HasAnyModalPanelOpen())
+            {
+                if (PlayerController3D.Instance is { } player &&
+                    LaplandWorldBuilder.Instance?.FindNearestNpc(player.GlobalPosition) is { } nearbyNpc)
+                {
+                    OpenNpcDialogue(nearbyNpc.Definition);
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+            }
         }
 
         if (@event is InputEventKey pauseKey &&
@@ -262,6 +289,32 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
+    /// Toggles the Quest Journal panel (<c>[J]</c>).
+    /// </summary>
+    public void ToggleQuestJournalPanel()
+    {
+        bool nextState = !_questJournalPanel.Visible;
+        CloseAllModalsInternal();
+        _questJournalPanel.Visible = nextState;
+        if (nextState)
+        {
+            _questJournalPanel.Refresh();
+        }
+        SyncModalAndMouseState();
+    }
+
+    /// <summary>
+    /// Opens the NPC Dialogue &amp; Quest Turn-In panel for <paramref name="npc"/>.
+    /// </summary>
+    public void OpenNpcDialogue(NpcDefinition npc)
+    {
+        CloseAllModalsInternal();
+        _npcDialoguePanel.OpenForNpc(npc);
+        _npcDialoguePanel.Visible = true;
+        SyncModalAndMouseState();
+    }
+
+    /// <summary>
     /// Opens the Rovakylä Blacksmith Forge panel with the specified item preselected.
     /// </summary>
     public void OpenForgeForItem(Guid? itemId)
@@ -341,6 +394,12 @@ public partial class GameUiRoot : CanvasLayer
         _worldMapPanel = new WorldMapPanel { Name = "WorldMapPanel" };
         AddChild(_worldMapPanel);
 
+        _questJournalPanel = new QuestJournalPanel { Name = "QuestJournalPanel" };
+        AddChild(_questJournalPanel);
+
+        _npcDialoguePanel = new NpcDialoguePanel { Name = "NpcDialoguePanel" };
+        AddChild(_npcDialoguePanel);
+
         _systemPausePanel = new SystemPausePanel { Name = "SystemPausePanel" };
         AddChild(_systemPausePanel);
 
@@ -357,6 +416,8 @@ public partial class GameUiRoot : CanvasLayer
         _hudOverlay.SkillsButtonPressed += ToggleSkillTreePanel;
         _hudOverlay.ForgeButtonPressed += ToggleForgePanel;
         _hudOverlay.MapButtonPressed += ToggleWorldMapPanel;
+        _hudOverlay.QuestsButtonPressed += ToggleQuestJournalPanel;
+        _hudOverlay.NpcInteractPressed += OpenNpcDialogue;
 
         _characterPanel.CloseRequested += CloseAllModals;
         _characterPanel.OpenForgeRequested += OpenForgeForItem;
@@ -367,6 +428,8 @@ public partial class GameUiRoot : CanvasLayer
         _forgePanel.GearModified += OnForgeGearModified;
 
         _worldMapPanel.CloseRequested += CloseAllModals;
+        _questJournalPanel.CloseRequested += CloseAllModals;
+        _npcDialoguePanel.CloseRequested += CloseAllModals;
 
         _systemPausePanel.ResumeRequested += CloseAllModals;
         _systemPausePanel.ReturnToCharacterSelectRequested += OnReturnToCharacterSelect;
@@ -434,6 +497,8 @@ public partial class GameUiRoot : CanvasLayer
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
         _worldMapPanel.Visible = false;
+        _questJournalPanel.Visible = false;
+        _npcDialoguePanel.Visible = false;
         _systemPausePanel.Visible = false;
         _deathRecapOverlay.Visible = false;
     }
@@ -444,6 +509,8 @@ public partial class GameUiRoot : CanvasLayer
             || _skillTreePanel.Visible
             || _forgePanel.Visible
             || _worldMapPanel.Visible
+            || _questJournalPanel.Visible
+            || _npcDialoguePanel.Visible
             || _systemPausePanel.Visible;
     }
 

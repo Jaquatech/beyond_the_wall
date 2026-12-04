@@ -192,6 +192,7 @@ public partial class GameSession : Node
         }
 
         ActiveCharacter = character;
+        QuestService.EnsureInitialized(character);
         Stats = StatCalculator.Recalculate(character);
         CurrentHealth = Stats.MaxHealth;
         CurrentResource = character.ClassType == CharacterClassType.Warrior

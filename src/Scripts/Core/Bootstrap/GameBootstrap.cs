@@ -308,6 +308,21 @@ namespace BeyondTheWall.Core.Bootstrap
                 }
                 WorldMapService.SetCustomWaypoint(null);
 
+                // 10. Verify End-to-End Quest Flow (Accept -> Scout Den -> Kill 6 Wolves -> Turn In & Claim Bespoke Weapon!)
+                if (!QuestService.AcceptQuest("q_wolves_of_ruska"))
+                {
+                    throw new InvalidOperationException("Failed to accept quest 'q_wolves_of_ruska'.");
+                }
+                QuestService.CheckPlayerLocationObjectives(new Vector3(115f, 4f, -95f));
+                for (int w = 0; w < 6; w++)
+                {
+                    QuestService.NotifyEnemyKilled("RabidTimberWolf");
+                }
+                if (!QuestService.TryTurnInQuest("q_wolves_of_ruska", out ItemData? questReward) || questReward is null)
+                {
+                    throw new InvalidOperationException("Failed to turn in completed quest 'q_wolves_of_ruska'.");
+                }
+
                 GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
                 GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
                 GetTree().Quit(0);
