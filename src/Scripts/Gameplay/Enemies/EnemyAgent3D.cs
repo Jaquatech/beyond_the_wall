@@ -25,6 +25,17 @@ public enum EnemyArchetype
 }
 
 /// <summary>
+/// Diablo-style champion modifier rolled on Frontier pack leaders (Lv 5+).
+/// </summary>
+public enum ChampionAffixKind
+{
+    None = 0,
+    Frostbound = 1,
+    BogIronPlated = 2,
+    Swiftstalker = 3
+}
+
+/// <summary>
 /// 3D enemy actor implementing <see cref="IDamageable"/> with procedural Nordic dark-fantasy visuals,
 /// overhead health/nameplate HUD, aggro/leash AI, telegraphed boss phases, and loot/XP drops.
 /// </summary>
@@ -94,6 +105,9 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     /// <summary>Loot table drop tier for this enemy.</summary>
     public EnemyDropTier DropTier { get; set; } = EnemyDropTier.NormalMob;
 
+    /// <summary>Optional Diablo-style Champion modifier granting bonus combat traits and superior loot.</summary>
+    public ChampionAffixKind ChampionAffix { get; set; } = ChampionAffixKind.None;
+
     /// <summary>Combat level of this enemy.</summary>
     public int EnemyLevel { get; set; } = 1;
 
@@ -128,9 +142,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         EnemyArchetype archetype,
         int level,
         Vector3 spawnPosition,
-        bool canRespawn = true)
+        bool canRespawn = true,
+        ChampionAffixKind championAffix = ChampionAffixKind.None)
     {
-        EnemyAgent3D enemy = new EnemyAgent3D();
+        EnemyAgent3D enemy = new EnemyAgent3D { ChampionAffix = championAffix };
         enemy.Configure(archetype, level, spawnPosition, canRespawn);
         return enemy;
     }
@@ -590,6 +605,27 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 break;
         }
 
+        if (ChampionAffix != ChampionAffixKind.None &&
+            Archetype is not EnemyArchetype.VornaGateWarden and not EnemyArchetype.TrainingDummy)
+        {
+            switch (ChampionAffix)
+            {
+                case ChampionAffixKind.Frostbound:
+                    MaxHealth = MathF.Round(MaxHealth * 1.25f);
+                    _coldMitigation = MathF.Min(0.65f, _coldMitigation + 0.25f);
+                    break;
+                case ChampionAffixKind.BogIronPlated:
+                    MaxHealth = MathF.Round(MaxHealth * 1.32f);
+                    _physicalMitigation = MathF.Min(0.55f, _physicalMitigation + 0.16f);
+                    break;
+                case ChampionAffixKind.Swiftstalker:
+                    MaxHealth = MathF.Round(MaxHealth * 1.18f);
+                    _moveSpeed *= 1.22f;
+                    _attackCooldown *= 0.85f;
+                    break;
+            }
+        }
+
         CurrentHealth = MaxHealth;
     }
 
@@ -786,6 +822,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             EnemyArchetype.KontioBear => 4.2f,
             _ => 2.0f
         };
+
+        if (ChampionAffix == ChampionAffixKind.Frostbound)
+        {
+            slowSeconds = MathF.Max(slowSeconds, 1.35f);
+            element = DamageElement.Cold;
+        }
 
         player.ApplyDamage(new DamageInfo(
             RawDamage: _attackDamage * ComputeOutgoingThreatMultiplier(),
@@ -1118,6 +1160,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             EnemyArchetype.RimeSwornGeneral => (long)MathF.Round((50 + 16 * EnemyLevel) * 2.6f),
             _ => 50L + 16L * EnemyLevel
         };
+        if (ChampionAffix != ChampionAffixKind.None)
+        {
+            xpGain = (long)MathF.Round(xpGain * 1.45f);
+        }
 
         int playerLevel = session?.ActiveCharacter?.Level ?? 1;
         if (playerLevel >= EnemyLevel + 5 && Archetype != EnemyArchetype.VornaGateWarden)
@@ -1195,21 +1241,32 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return;
         }
 
-        // Standard Frontier Mob drops.
-        long mobGold = Random.Shared.Next(12, 26) + EnemyLevel * 4;
+        // Standard Frontier Mob (and Champion Pack Leader) drops.
+        bool isChamp = ChampionAffix != ChampionAffixKind.None;
+        long mobGold = (Random.Shared.Next(12, 26) + EnemyLevel * 4) * (isChamp ? 2 : 1);
         LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), mobGold);
 
-        if (Random.Shared.NextSingle() < 0.24f)
+        if (isChamp && session?.ActiveCharacter is { } champHero)
+        {
+            string bonusMat = EnemyLevel >= 9 && Random.Shared.NextSingle() < 0.45f
+                ? CraftingService.MaterialThunderFlint
+                : ChampionAffix == ChampionAffixKind.Frostbound
+                    ? CraftingService.MaterialRuneDust
+                    : CraftingService.MaterialIronScraps;
+            champHero.CraftingMaterials[bonusMat] = champHero.CraftingMaterials.GetValueOrDefault(bonusMat, 0) + 1;
+        }
+
+        if (Random.Shared.NextSingle() < (isChamp ? 0.55f : 0.24f))
         {
             LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
         }
 
-        if (Random.Shared.NextSingle() < 0.42f)
+        if (isChamp || Random.Shared.NextSingle() < 0.42f)
         {
             ItemData item = LootGenerator.GenerateItem(
                 EnemyLevel,
                 preferredClass,
-                DropTier,
+                isChamp ? EnemyDropTier.EliteGeneral : DropTier,
                 Random.Shared);
             LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(2), item);
         }
@@ -1727,7 +1784,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             _ => new Color(0.60f, 0.64f, 0.70f)
         };
 
-        _nameLabel.Text = $"{prefix}{DisplayName} [Lv {EnemyLevel}]{roleSuffix}";
+        string affixLine = ChampionAffix switch
+        {
+            ChampionAffixKind.Frostbound => "\n<❄ Frostbound>",
+            ChampionAffixKind.BogIronPlated => "\n<🛡 Bog-Iron Plated>",
+            ChampionAffixKind.Swiftstalker => "\n<⚡ Swiftstalker>",
+            _ => string.Empty
+        };
+
+        _nameLabel.Text = $"{prefix}{DisplayName} [Lv {EnemyLevel}]{roleSuffix}{affixLine}";
         _nameLabel.Modulate = threatColor;
     }
 

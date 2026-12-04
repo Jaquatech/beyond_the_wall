@@ -446,6 +446,42 @@ public partial class WorldMapPanel : Control
                         DrawCircle(p, item.Rarity >= ItemRarity.Legendary ? 4.8f : 3.2f, UiThemeHelper.GetRarityColor(item.Rarity));
                     }
                 }
+
+                // Unopened Runic Treasure Caches in explored areas
+                foreach (Node n in tree.GetNodesInGroup("runic_caches"))
+                {
+                    if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero)
+                    {
+                        Vector2 cacheXZ = new(cache.GlobalPosition.X, cache.GlobalPosition.Z);
+                        if (!WorldMapService.IsWorldXZExplored(cacheXZ))
+                        {
+                            continue;
+                        }
+                        Vector2 cp = WorldToScreen(mapRect, cacheXZ);
+                        DrawRect(new Rect2(cp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), new Color(0.05f, 0.08f, 0.12f, 0.95f), true);
+                        DrawRect(new Rect2(cp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), UiThemeHelper.CraftedCyan, false, 1.5f);
+                    }
+                }
+            }
+
+            // Discovered Wilderness Roadside Signpost Waystones ([E] Town Travel)
+            if (LaplandWorldBuilder.Instance is { } worldBuilder)
+            {
+                foreach (LaplandWorldBuilder.RoadsideSignpostInfo sign in worldBuilder.RoadsideSignposts)
+                {
+                    if (sign.IsTownCrossroad)
+                    {
+                        continue;
+                    }
+                    Vector2 signXZ = new(sign.WorldPosition.X, sign.WorldPosition.Z);
+                    if (!WorldMapService.IsWorldXZExplored(signXZ))
+                    {
+                        continue;
+                    }
+                    Vector2 sp = WorldToScreen(mapRect, signXZ);
+                    DrawCircle(sp, 5.2f, new Color(0.08f, 0.06f, 0.02f, 0.92f));
+                    DrawArc(sp, 5.2f, 0f, Mathf.Tau, 14, new Color(1.0f, 0.84f, 0.36f), 1.5f);
+                }
             }
 
             // 4. Named Points of Interest (revealed when explored, plus Town Hub & North Gate landmarks)

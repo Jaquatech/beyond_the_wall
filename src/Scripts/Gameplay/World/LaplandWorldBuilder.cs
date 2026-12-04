@@ -62,6 +62,11 @@ public partial class LaplandWorldBuilder : Node3D
     /// </summary>
     public sealed record RoadsideSignpostInfo(string Title, Vector3 WorldPosition, bool IsTownCrossroad);
 
+    /// <summary>
+    /// Read-only list of all Roadside Signposts placed across Act I.
+    /// </summary>
+    public System.Collections.Generic.IReadOnlyList<RoadsideSignpostInfo> RoadsideSignposts => _roadsideSignposts;
+
     /// <summary>Singleton instance for world queries and gate triggers.</summary>
     public static LaplandWorldBuilder? Instance { get; private set; }
 
@@ -2514,7 +2519,19 @@ void fragment() {
             float dist = packRadius * Mathf.Lerp(0.45f, 1.0f, (float)rng.NextDouble());
             float sx = Mathf.Clamp(center.X + MathF.Cos(angle) * dist, -205f, 205f);
             float sz = Mathf.Clamp(center.Y + MathF.Sin(angle) * dist, -665f, -35f);
-            SpawnEnemyAt(parent, members[i].Type, members[i].Level, sx, sz);
+
+            ChampionAffixKind champ = ChampionAffixKind.None;
+            if (i == members.Length - 1 && members[i].Level >= 5 && members[i].Type != EnemyArchetype.RimeSwornGeneral)
+            {
+                champ = (seed % 3) switch
+                {
+                    0 => ChampionAffixKind.Frostbound,
+                    1 => ChampionAffixKind.BogIronPlated,
+                    _ => ChampionAffixKind.Swiftstalker
+                };
+            }
+
+            SpawnEnemyAt(parent, members[i].Type, members[i].Level, sx, sz, canRespawn: true, champ);
         }
     }
 
@@ -2524,7 +2541,8 @@ void fragment() {
         int level,
         float x,
         float z,
-        bool canRespawn = true)
+        bool canRespawn = true,
+        ChampionAffixKind championAffix = ChampionAffixKind.None)
     {
         float y = SampleLaplandHeight(x, z);
         if (new Vector2(x, z).DistanceTo(FrozenTarnCenter) < 23.5f)
@@ -2532,7 +2550,7 @@ void fragment() {
             y = MathF.Max(y, -0.22f);
         }
 
-        EnemyAgent3D enemy = EnemyAgent3D.Create(archetype, level, new Vector3(x, y, z), canRespawn);
+        EnemyAgent3D enemy = EnemyAgent3D.Create(archetype, level, new Vector3(x, y, z), canRespawn, championAffix);
         parent.AddChild(enemy);
     }
 

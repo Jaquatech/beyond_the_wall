@@ -3,6 +3,7 @@ using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Enemies;
 using BeyondTheWall.Gameplay.Player;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.UI;
@@ -235,9 +236,27 @@ public partial class MinimapWidget : PanelContainer
                 DrawString(miniFont, clamped + new Vector2(-3.2f, 4.2f), sym, HorizontalAlignment.Left, -1f, 12, col);
             }
 
-            // 3. Dropped Equipment Stars
+            // 3. Dropped Equipment Stars & Unopened Runic Treasure Caches
             if (GetTree() is { } tree)
             {
+                foreach (Node n in tree.GetNodesInGroup("runic_caches"))
+                {
+                    if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero)
+                    {
+                        Vector2 cacheXZ = new(cache.GlobalPosition.X, cache.GlobalPosition.Z);
+                        if (!WorldMapService.IsWorldXZExplored(cacheXZ))
+                        {
+                            continue;
+                        }
+                        Vector2 cp = centerPx + (cacheXZ - playerXZ) * pxPerMeter;
+                        if (rect.Grow(-4f).HasPoint(cp))
+                        {
+                            DrawRect(new Rect2(cp - new Vector2(4f, 3f), new Vector2(8f, 6f)), new Color(0.05f, 0.08f, 0.12f, 0.95f), true);
+                            DrawRect(new Rect2(cp - new Vector2(4f, 3f), new Vector2(8f, 6f)), UiThemeHelper.CraftedCyan, false, 1.4f);
+                        }
+                    }
+                }
+
                 foreach (Node n in tree.GetNodesInGroup("world_loot_drops"))
                 {
                     if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop))
