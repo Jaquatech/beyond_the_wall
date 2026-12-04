@@ -47,6 +47,7 @@ public partial class HudOverlay : Control
     public event Action? CharacterButtonPressed;
     public event Action? SkillsButtonPressed;
     public event Action? ForgeButtonPressed;
+    public event Action? MapButtonPressed;
 
     // Boss bar
     private PanelContainer _bossPanel = null!;
@@ -214,9 +215,17 @@ public partial class HudOverlay : Control
         BuildBossBar();
         BuildPauseBanner();
         BuildZoneObjectiveBanner();
+        BuildMinimapRadar();
         BuildBottomActionBar();
         BuildContextualForgePrompt();
         BuildToastFeed();
+    }
+
+    private void BuildMinimapRadar()
+    {
+        var minimap = new MinimapWidget { Name = "MinimapWidget" };
+        minimap.OpenFullMapRequested += () => MapButtonPressed?.Invoke();
+        AddChild(minimap);
     }
 
     private void BuildPauseBanner()
@@ -374,6 +383,15 @@ public partial class HudOverlay : Control
         UiThemeHelper.ApplyButtonTheme(_forgeShortcutButton, fontSize: 12);
         _forgeShortcutButton.Pressed += () => ForgeButtonPressed?.Invoke();
         shortcutRow.AddChild(_forgeShortcutButton);
+
+        var mapShortcutBtn = new Button
+        {
+            Text = "[M] Map",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        UiThemeHelper.ApplyButtonTheme(mapShortcutBtn, fontSize: 12);
+        mapShortcutBtn.Pressed += () => MapButtonPressed?.Invoke();
+        shortcutRow.AddChild(mapShortcutBtn);
 
         _pauseShortcutButton = new Button
         {

@@ -293,6 +293,21 @@ namespace BeyondTheWall.Core.Bootstrap
                     throw new InvalidOperationException("ThirdPersonCameraRig failed 3rd-person boom distance check.");
                 }
 
+                // 9. Verify WorldMapService UV round-trip & custom Waypoint pinning
+                Vector2 testPoi = new(115f, -95f);
+                Vector2 uv = WorldMapService.WorldXZToMapUv(testPoi);
+                Vector2 roundTripXZ = WorldMapService.MapUvToWorldXZ(uv);
+                if (roundTripXZ.DistanceTo(testPoi) > 0.25f || WorldMapService.PointsOfInterest.Count < 8)
+                {
+                    throw new InvalidOperationException("WorldMapService coordinate projection check failed.");
+                }
+                WorldMapService.SetCustomWaypoint(testPoi);
+                if (WorldMapService.CustomWaypointXZ != testPoi)
+                {
+                    throw new InvalidOperationException("WorldMapService custom waypoint check failed.");
+                }
+                WorldMapService.SetCustomWaypoint(null);
+
                 GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
                 GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
                 GetTree().Quit(0);

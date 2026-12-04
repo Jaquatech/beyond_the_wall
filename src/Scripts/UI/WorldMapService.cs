@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using BeyondTheWall.Gameplay.World;
+using Godot;
+
+namespace BeyondTheWall.UI;
+
+/// <summary>
+/// Icon category for major Lapland Frontier Points of Interest shown on the Minimap and World Map.
+/// </summary>
+public enum MapPoiKind
+{
+    TownHub = 0,
+    ForestDen = 1,
+    FrozenLake = 2,
+    Watchtower = 3,
+    BearWoods = 4,
+    Mire = 5,
+    SacredStones = 6,
+    BossGate = 7
+}
+
+/// <summary>
+/// Static metadata describing a named Point of Interest on the Lapland Frontier map.
+/// </summary>
+public sealed record MapPoiDefinition(
+    string Id,
+    string Name,
+    string LevelLabel,
+    string Description,
+    Vector2 WorldXZ,
+    MapPoiKind Kind,
+    Color MarkerColor);
+
+/// <summary>
+/// Shared cartography service generating the cached hillshaded topographic map texture of the
+/// Lapland Frontier, holding POI definitions, and managing the player's custom map waypoint pin.
+/// </summary>
+public static class WorldMapService
+{
+    public const float WorldMinX = -248f;
+    public const float WorldMaxX = 248f;
+    public const float WorldMinZ = -760f;
+    public const float WorldMaxZ = 80f;
+
+    public const float WorldWidth = WorldMaxX - WorldMinX;   // 496m
+    public const float WorldDepth = WorldMaxZ - WorldMinZ;   // 840m
+
+    private static readonly (Vector2 A, Vector2 B)[] Footpaths =
+    {
+        (new Vector2(0f, 0f), new Vector2(0f, -240f)),
+        (new Vector2(0f, -240f), new Vector2(0f, -480f)),
+        (new Vector2(0f, -480f), new Vector2(0f, -685f)),
+        (new Vector2(0f, -18f), new Vector2(115f, -95f)),
+        (new Vector2(115f, -95f), new Vector2(125f, -285f)),
+        (new Vector2(125f, -285f), new Vector2(110f, -475f)),
+        (new Vector2(110f, -475f), new Vector2(0f, -640f)),
+        (new Vector2(0f, -18f), new Vector2(-95f, -135f)),
+        (new Vector2(-95f, -135f), new Vector2(-135f, -295f)),
+        (new Vector2(-135f, -295f), new Vector2(-95f, -455f)),
+        (new Vector2(-95f, -455f), new Vector2(0f, -640f))
+    };
+
+    public static IReadOnlyList<MapPoiDefinition> PointsOfInterest { get; } = new List<MapPoiDefinition>
+    {
+        new(
+            "rovakyla",
+            "Rovakylä Timber Village",
+            "Safe Hub • Forge [F]",
+            "Frontier timber homestead with the Blacksmith Forge (Salvage & Tempering), campfire, and training yard.",
+            new Vector2(0f, 0f),
+            MapPoiKind.TownHub,
+            new Color(0.96f, 0.80f, 0.34f)),
+        new(
+            "ruska_grove",
+            "Ruska Birch Grove & Wolf Den",
+            "Lv 1–4",
+            "Golden-orange autumn birch clearing and boulder den prowled by Rabid Timber Wolves.",
+            new Vector2(115f, -95f),
+            MapPoiKind.ForestDen,
+            new Color(0.55f, 0.86f, 0.48f)),
+        new(
+            "inarinlampi",
+            "Inarinlampi Frozen Tarn",
+            "Lv 2–5",
+            "Ice-sheeted Lapland lake, fishing pier, and lakeside cabin occupied by frontier poachers.",
+            new Vector2(-125f, -145f),
+            MapPoiKind.FrozenLake,
+            new Color(0.48f, 0.86f, 0.98f)),
+        new(
+            "kainuu_tower",
+            "Kainuu Watchtower Ruin",
+            "Lv 5–9",
+            "Crumbling stone watchtower on an eastern fell held by Outlaw Highwaymen and raiders.",
+            new Vector2(125f, -285f),
+            MapPoiKind.Watchtower,
+            new Color(0.95f, 0.68f, 0.28f)),
+        new(
+            "bear_woods",
+            "Western Kontio Bear Woods",
+            "Lv 7–9",
+            "Deep western pine timberland and mossy dens inhabited by massive Kontio Grizzly Bears.",
+            new Vector2(-135f, -295f),
+            MapPoiKind.BearWoods,
+            new Color(0.94f, 0.56f, 0.26f)),
+        new(
+            "mustaneva_mire",
+            "Mustaneva Mire Boardwalks",
+            "Lv 10–15",
+            "Sunken peat bog crossed by wooden plank walkways, haunted by Ahma Wolverines and Virvatuli wisps.",
+            new Vector2(-95f, -455f),
+            MapPoiKind.Mire,
+            new Color(0.68f, 0.58f, 0.96f)),
+        new(
+            "seita_circle",
+            "Ancient Seita Stone Circle",
+            "Lv 10–15",
+            "Ring of seven glowing rune monoliths guarded by Louhi Frost-Cultists and Rime-Sworn Generals.",
+            new Vector2(110f, -475f),
+            MapPoiKind.SacredStones,
+            new Color(0.42f, 0.90f, 0.96f)),
+        new(
+            "gate_crucible",
+            "Routamuuri Gate Crucible",
+            "Lv 16–20 • BOSS",
+            "Permafrost arena before the Iron Gates of the Great Wall. Defeat Vorna, the Iron-Antlered Warden (Lv 20) to unseal the North.",
+            new Vector2(0f, -685f),
+            MapPoiKind.BossGate,
+            new Color(1.0f, 0.32f, 0.34f))
+    };
+
+    private static ImageTexture? _cachedMapTexture;
+
+    /// <summary>
+    /// Player-placed custom navigation waypoint on the XZ plane, or <see langword="null"/> when cleared.
+    /// </summary>
+    public static Vector2? CustomWaypointXZ { get; private set; }
+
+    /// <summary>
+    /// Raised when <see cref="CustomWaypointXZ"/> is placed or cleared.
+    /// </summary>
+    public static event Action? WaypointChanged;
+
+    public static void SetCustomWaypoint(Vector2? worldXZ)
+    {
+        CustomWaypointXZ = worldXZ;
+        WaypointChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Converts 3D world coordinates into normalized <c>[0..1]</c> map UV coordinates
+    /// (<c>U = West..East</c>, <c>V = North(-760)..South(+80)</c>).
+    /// </summary>
+    public static Vector2 WorldToMapUv(Vector3 worldPos)
+    {
+        return WorldXZToMapUv(new Vector2(worldPos.X, worldPos.Z));
+    }
+
+    public static Vector2 WorldXZToMapUv(Vector2 worldXZ)
+    {
+        float u = (worldXZ.X - WorldMinX) / WorldWidth;
+        float v = (worldXZ.Y - WorldMinZ) / WorldDepth;
+        return new Vector2(Mathf.Clamp(u, 0f, 1f), Mathf.Clamp(v, 0f, 1f));
+    }
+
+    /// <summary>
+    /// Converts normalized <c>[0..1]</c> map UV coordinates back into world <c>(X, Z)</c> coordinates.
+    /// </summary>
+    public static Vector2 MapUvToWorldXZ(Vector2 uv)
+    {
+        float x = WorldMinX + Mathf.Clamp(uv.X, 0f, 1f) * WorldWidth;
+        float z = WorldMinZ + Mathf.Clamp(uv.Y, 0f, 1f) * WorldDepth;
+        return new Vector2(x, z);
+    }
+
+    /// <summary>
+    /// Returns (and lazily generates) the shaded topographic map texture for the Lapland Frontier.
+    /// Returns <see langword="null"/> in headless CLI mode when no GPU rendering device exists.
+    /// </summary>
+    public static ImageTexture? GetOrCreateMapTexture()
+    {
+        if (RenderingServer.GetRenderingDevice() is null)
+        {
+            return null;
+        }
+
+        if (_cachedMapTexture is not null && GodotObject.IsInstanceValid(_cachedMapTexture))
+        {
+            return _cachedMapTexture;
+        }
+
+        LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
+        const int texW = 248;
+        const int texH = 420;
+        Image img = Image.CreateEmpty(texW, texH, useMipmaps: false, Image.Format.Rgba8);
+
+        Vector2 sunDir = new Vector2(-0.65f, -0.76f).Normalized();
+
+        for (int py = 0; py < texH; py++)
+        {
+            float v = py / (float)(texH - 1);
+            float wz = WorldMinZ + v * WorldDepth;
+
+            for (int px = 0; px < texW; px++)
+            {
+                float u = px / (float)(texW - 1);
+                float wx = WorldMinX + u * WorldWidth;
+
+                float h = world?.SampleLaplandHeight(wx, wz) ?? 0f;
+                float hx = world?.SampleLaplandHeight(wx + 2.5f, wz) ?? h;
+                float hz = world?.SampleLaplandHeight(wx, wz + 2.5f) ?? h;
+
+                // Biome base palette
+                Color col;
+                float tarnDist = new Vector2(wx + 125f, wz + 145f).Length();
+                if (tarnDist < 25f && h < -0.25f)
+                {
+                    // Frozen Inarinlampi lake ice
+                    col = new Color(0.36f, 0.62f, 0.78f);
+                }
+                else if (wz < -721f && wz > -731f)
+                {
+                    // The Great Routamuuri Wall across the North
+                    col = MathF.Abs(wx) < 9f
+                        ? new Color(0.32f, 0.84f, 0.96f) // Iron Gate runes
+                        : new Color(0.11f, 0.12f, 0.15f);
+                }
+                else if (wz < -540f || h > 12.0f)
+                {
+                    // Snowy northern tundra & high fells
+                    float snowMix = Mathf.Clamp((-wz - 500f) / 140f, 0f, 1f);
+                    col = new Color(0.34f, 0.39f, 0.32f).Lerp(new Color(0.68f, 0.74f, 0.80f), MathF.Max(snowMix, Mathf.Clamp((h - 10f) / 8f, 0f, 1f)));
+                }
+                else if (wz < -360f && wz > -530f && wx < 20f)
+                {
+                    // Mustaneva dark peat mire
+                    col = new Color(0.20f, 0.25f, 0.22f);
+                }
+                else
+                {
+                    // Ruska moss, birch clearings & pine hills
+                    float ruska = Mathf.Clamp((wx + 60f) / 260f, 0f, 1f) * Mathf.Clamp((wz + 220f) / 220f, 0f, 1f);
+                    col = new Color(0.24f, 0.33f, 0.22f).Lerp(new Color(0.42f, 0.36f, 0.21f), ruska * 0.65f);
+                }
+
+                // Footpaths overlay
+                float pathDist = DistanceToFootpath(new Vector2(wx, wz));
+                if (pathDist < 4.5f)
+                {
+                    float pathBlend = 1.0f - (pathDist / 4.5f);
+                    col = col.Lerp(new Color(0.56f, 0.48f, 0.34f), pathBlend * 0.78f);
+                }
+
+                // Directional relief hillshading
+                Vector2 grad = new((hx - h) / 2.5f, (hz - h) / 2.5f);
+                float shade = Mathf.Clamp(1.0f - grad.Dot(sunDir) * 0.38f, 0.68f, 1.28f);
+                col = new Color(
+                    Mathf.Clamp(col.R * shade, 0f, 1f),
+                    Mathf.Clamp(col.G * shade, 0f, 1f),
+                    Mathf.Clamp(col.B * shade, 0f, 1f),
+                    1.0f);
+
+                // Subtle topographic contour lines every 4m
+                float contourMod = MathF.Abs((h + 20f) % 4.0f);
+                if (contourMod < 0.22f && tarnDist >= 25f)
+                {
+                    col = col.Darkened(0.16f);
+                }
+
+                img.SetPixel(px, py, col);
+            }
+        }
+
+        _cachedMapTexture = ImageTexture.CreateFromImage(img);
+        return _cachedMapTexture;
+    }
+
+    public static void DrawPoiGlyph(CanvasItem canvas, Vector2 pos, MapPoiKind kind, Color color, float radius)
+    {
+        Color dark = new(0.05f, 0.06f, 0.08f, 0.92f);
+        canvas.DrawCircle(pos, radius + 2.0f, dark);
+
+        switch (kind)
+        {
+            case MapPoiKind.TownHub:
+                // Golden camp shield/house
+                Vector2[] house =
+                {
+                    pos + new Vector2(0f, -radius),
+                    pos + new Vector2(radius, -radius * 0.1f),
+                    pos + new Vector2(radius * 0.75f, radius * 0.9f),
+                    pos + new Vector2(-radius * 0.75f, radius * 0.9f),
+                    pos + new Vector2(-radius, -radius * 0.1f)
+                };
+                canvas.DrawColoredPolygon(house, color);
+                break;
+
+            case MapPoiKind.BossGate:
+                // Crimson horned boss crown/diamond
+                Vector2[] boss =
+                {
+                    pos + new Vector2(0f, -radius * 1.2f),
+                    pos + new Vector2(radius * 1.1f, 0f),
+                    pos + new Vector2(0f, radius * 1.2f),
+                    pos + new Vector2(-radius * 1.1f, 0f)
+                };
+                canvas.DrawColoredPolygon(boss, color);
+                canvas.DrawCircle(pos, radius * 0.38f, UiThemeHelper.PaleGoldText);
+                break;
+
+            case MapPoiKind.FrozenLake:
+            case MapPoiKind.SacredStones:
+                canvas.DrawCircle(pos, radius * 0.9f, color);
+                canvas.DrawArc(pos, radius * 0.9f, 0f, Mathf.Tau, 16, UiThemeHelper.PaleGoldText, 1.4f);
+                break;
+
+            default:
+                Vector2[] diamond =
+                {
+                    pos + new Vector2(0f, -radius),
+                    pos + new Vector2(radius, 0f),
+                    pos + new Vector2(0f, radius),
+                    pos + new Vector2(-radius, 0f)
+                };
+                canvas.DrawColoredPolygon(diamond, color);
+                break;
+        }
+    }
+
+    private static float DistanceToFootpath(Vector2 p)
+    {
+        float best = float.MaxValue;
+        foreach (var (a, b) in Footpaths)
+        {
+            Vector2 ab = b - a;
+            float lenSq = ab.LengthSquared();
+            float t = lenSq > 0.001f ? Mathf.Clamp((p - a).Dot(ab) / lenSq, 0f, 1f) : 0f;
+            float d = p.DistanceTo(a + ab * t);
+            if (d < best)
+            {
+                best = d;
+            }
+        }
+        return best;
+    }
+}

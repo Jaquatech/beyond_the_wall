@@ -49,6 +49,7 @@ public partial class LootPickup3D : Node3D
     /// <inheritdoc />
     public override void _Ready()
     {
+        AddToGroup("world_loot_drops");
         _bobTime = Random.Shared.NextSingle() * Mathf.Tau;
         RebuildVisuals();
     }

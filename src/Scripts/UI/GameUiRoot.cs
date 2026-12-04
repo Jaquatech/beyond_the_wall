@@ -24,6 +24,7 @@ public partial class GameUiRoot : CanvasLayer
     private CharacterInventoryPanel _characterPanel = null!;
     private SkillTreePanel _skillTreePanel = null!;
     private ForgeCraftingPanel _forgePanel = null!;
+    private WorldMapPanel _worldMapPanel = null!;
     private SystemPausePanel _systemPausePanel = null!;
     private DeathRecapOverlay _deathRecapOverlay = null!;
 
@@ -93,6 +94,7 @@ public partial class GameUiRoot : CanvasLayer
         _characterPanel.Visible = false;
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
+        _worldMapPanel.Visible = false;
         _systemPausePanel.Visible = false;
         _deathRecapOverlay.Visible = false;
 
@@ -141,12 +143,19 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
+        if (@event.IsActionPressed("toggle_map"))
+        {
+            ToggleWorldMapPanel();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         bool isEscOrStart = (@event is InputEventKey escKey && escKey.Pressed && !escKey.Echo && escKey.Keycode == Key.Escape)
             || (@event is InputEventJoypadButton joyBtn && joyBtn.Pressed && joyBtn.ButtonIndex == JoyButton.Start);
 
         if (isEscOrStart)
         {
-            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible)
+            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _worldMapPanel.Visible)
             {
                 CloseAllModals();
             }
@@ -238,6 +247,21 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
+    /// Toggles the full-screen Lapland World Map modal panel (<c>[M]</c>).
+    /// </summary>
+    public void ToggleWorldMapPanel()
+    {
+        bool nextState = !_worldMapPanel.Visible;
+        CloseAllModalsInternal();
+        _worldMapPanel.Visible = nextState;
+        if (nextState)
+        {
+            _worldMapPanel.Refresh();
+        }
+        SyncModalAndMouseState();
+    }
+
+    /// <summary>
     /// Opens the Rovakylä Blacksmith Forge panel with the specified item preselected.
     /// </summary>
     public void OpenForgeForItem(Guid? itemId)
@@ -314,6 +338,9 @@ public partial class GameUiRoot : CanvasLayer
         _forgePanel = new ForgeCraftingPanel { Name = "ForgeCraftingPanel" };
         AddChild(_forgePanel);
 
+        _worldMapPanel = new WorldMapPanel { Name = "WorldMapPanel" };
+        AddChild(_worldMapPanel);
+
         _systemPausePanel = new SystemPausePanel { Name = "SystemPausePanel" };
         AddChild(_systemPausePanel);
 
@@ -329,6 +356,7 @@ public partial class GameUiRoot : CanvasLayer
         _hudOverlay.CharacterButtonPressed += ToggleCharacterPanel;
         _hudOverlay.SkillsButtonPressed += ToggleSkillTreePanel;
         _hudOverlay.ForgeButtonPressed += ToggleForgePanel;
+        _hudOverlay.MapButtonPressed += ToggleWorldMapPanel;
 
         _characterPanel.CloseRequested += CloseAllModals;
         _characterPanel.OpenForgeRequested += OpenForgeForItem;
@@ -337,6 +365,8 @@ public partial class GameUiRoot : CanvasLayer
 
         _forgePanel.CloseRequested += CloseAllModals;
         _forgePanel.GearModified += OnForgeGearModified;
+
+        _worldMapPanel.CloseRequested += CloseAllModals;
 
         _systemPausePanel.ResumeRequested += CloseAllModals;
         _systemPausePanel.ReturnToCharacterSelectRequested += OnReturnToCharacterSelect;
@@ -403,6 +433,7 @@ public partial class GameUiRoot : CanvasLayer
         _characterPanel.Visible = false;
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
+        _worldMapPanel.Visible = false;
         _systemPausePanel.Visible = false;
         _deathRecapOverlay.Visible = false;
     }
@@ -412,6 +443,7 @@ public partial class GameUiRoot : CanvasLayer
         return _characterPanel.Visible
             || _skillTreePanel.Visible
             || _forgePanel.Visible
+            || _worldMapPanel.Visible
             || _systemPausePanel.Visible;
     }
 

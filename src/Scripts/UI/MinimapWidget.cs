@@ -1,0 +1,319 @@
+using System;
+using BeyondTheWall.Core.Models;
+using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Enemies;
+using BeyondTheWall.Gameplay.Player;
+using Godot;
+
+namespace BeyondTheWall.UI;
+
+/// <summary>
+/// Lower-left HUD Minimap Radar displaying local hillshaded terrain, live threat-colored enemies,
+/// Elite/Boss markers, dropped equipment stars, POIs, Deathstone direction, and Custom Waypoint direction.
+/// </summary>
+public partial class MinimapWidget : PanelContainer
+{
+    public event Action? OpenFullMapRequested;
+
+    private static readonly float[] ZoomRangesMeters = { 85f, 135f, 210f };
+
+    private RadarCanvas _canvas = null!;
+    private Label _coordsLabel = null!;
+    private int _zoomIndex = 1; // Default 135m radius
+
+    /// <inheritdoc />
+    public override void _Ready()
+    {
+        ProcessMode = ProcessModeEnum.Always;
+        MouseFilter = MouseFilterEnum.Stop;
+        CustomMinimumSize = new Vector2(222f, 252f);
+
+        SetAnchorsPreset(LayoutPreset.BottomLeft);
+        OffsetLeft = 18f;
+        OffsetRight = 240f;
+        OffsetTop = -270f;
+        OffsetBottom = -18f;
+
+        AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 5, 8, 7));
+
+        BuildLayout();
+    }
+
+    /// <inheritdoc />
+    public override void _Process(double delta)
+    {
+        if (!Visible)
+        {
+            return;
+        }
+
+        if (PlayerController3D.Instance is { } player)
+        {
+            Vector3 p = player.GlobalPosition;
+            string wpSuffix = "";
+            if (WorldMapService.CustomWaypointXZ is { } wp)
+            {
+                float d = new Vector2(p.X - wp.X, p.Z - wp.Y).Length();
+                wpSuffix = $" • Pin {Mathf.RoundToInt(d)}m";
+            }
+            _coordsLabel.Text = $"({Mathf.RoundToInt(p.X)}, {Mathf.RoundToInt(p.Z)}){wpSuffix}";
+        }
+
+        _canvas.QueueRedraw();
+    }
+
+    private void BuildLayout()
+    {
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 4);
+        AddChild(vbox);
+
+        // Top header bar: N/Map button + Zoom -/+
+        var headerRow = new HBoxContainer();
+        headerRow.AddThemeConstantOverride("separation", 4);
+        vbox.AddChild(headerRow);
+
+        var openMapBtn = new Button
+        {
+            Text = "[M] World Map",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 24f)
+        };
+        UiThemeHelper.ApplyButtonTheme(openMapBtn, fontSize: 11);
+        openMapBtn.Pressed += () => OpenFullMapRequested?.Invoke();
+        headerRow.AddChild(openMapBtn);
+
+        var zoomInBtn = new Button { Text = "+", CustomMinimumSize = new Vector2(24f, 24f) };
+        UiThemeHelper.ApplyButtonTheme(zoomInBtn, fontSize: 12);
+        zoomInBtn.Pressed += () => _zoomIndex = Math.Max(0, _zoomIndex - 1);
+        headerRow.AddChild(zoomInBtn);
+
+        var zoomOutBtn = new Button { Text = "-", CustomMinimumSize = new Vector2(24f, 24f) };
+        UiThemeHelper.ApplyButtonTheme(zoomOutBtn, fontSize: 12);
+        zoomOutBtn.Pressed += () => _zoomIndex = Math.Min(ZoomRangesMeters.Length - 1, _zoomIndex + 1);
+        headerRow.AddChild(zoomOutBtn);
+
+        _canvas = new RadarCanvas(this)
+        {
+            CustomMinimumSize = new Vector2(202f, 192f),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            ClipContents = true
+        };
+        vbox.AddChild(_canvas);
+
+        _coordsLabel = UiThemeHelper.CreateStyledLabel("(0, 0)", UiThemeHelper.MutedText, 11);
+        _coordsLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        vbox.AddChild(_coordsLabel);
+    }
+
+    private float CurrentRadiusMeters => ZoomRangesMeters[_zoomIndex];
+
+    private sealed partial class RadarCanvas : Control
+    {
+        private readonly MinimapWidget _owner;
+
+        public RadarCanvas(MinimapWidget owner)
+        {
+            _owner = owner;
+            MouseFilter = MouseFilterEnum.Stop;
+        }
+
+        public override void _GuiInput(InputEvent @event)
+        {
+            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                _owner.OpenFullMapRequested?.Invoke();
+                AcceptEvent();
+            }
+        }
+
+        public override void _Draw()
+        {
+            Rect2 rect = new(Vector2.Zero, Size);
+            DrawRect(rect, new Color(0.06f, 0.08f, 0.09f, 1f), true);
+
+            PlayerController3D? player = PlayerController3D.Instance;
+            Vector2 centerPx = rect.Size * 0.5f;
+            Vector2 playerXZ = player is not null
+                ? new Vector2(player.GlobalPosition.X, player.GlobalPosition.Z)
+                : Vector2.Zero;
+
+            float radiusMeters = _owner.CurrentRadiusMeters;
+            float pxPerMeter = (Mathf.Min(rect.Size.X, rect.Size.Y) * 0.5f) / radiusMeters;
+
+            // 1. Cropped Topographic Terrain Sub-Rect
+            if (WorldMapService.GetOrCreateMapTexture() is { } mapTex)
+            {
+                Vector2 texSize = mapTex.GetSize();
+                Vector2 halfWorldSpan = new(
+                    (rect.Size.X * 0.5f) / pxPerMeter,
+                    (rect.Size.Y * 0.5f) / pxPerMeter);
+
+                Vector2 uvMin = new(
+                    (playerXZ.X - halfWorldSpan.X - WorldMapService.WorldMinX) / WorldMapService.WorldWidth,
+                    (playerXZ.Y - halfWorldSpan.Y - WorldMapService.WorldMinZ) / WorldMapService.WorldDepth);
+                Vector2 uvMax = new(
+                    (playerXZ.X + halfWorldSpan.X - WorldMapService.WorldMinX) / WorldMapService.WorldWidth,
+                    (playerXZ.Y + halfWorldSpan.Y - WorldMapService.WorldMinZ) / WorldMapService.WorldDepth);
+
+                // Clamp source rect safely within texture bounds
+                float dstLeft = 0f;
+                float dstTop = 0f;
+                float dstRight = rect.Size.X;
+                float dstBottom = rect.Size.Y;
+
+                if (uvMin.X < 0f) { dstLeft = (-uvMin.X / (uvMax.X - uvMin.X)) * rect.Size.X; uvMin.X = 0f; }
+                if (uvMax.X > 1f) { dstRight = rect.Size.X - ((uvMax.X - 1f) / (uvMax.X - uvMin.X)) * rect.Size.X; uvMax.X = 1f; }
+                if (uvMin.Y < 0f) { dstTop = (-uvMin.Y / (uvMax.Y - uvMin.Y)) * rect.Size.Y; uvMin.Y = 0f; }
+                if (uvMax.Y > 1f) { dstBottom = rect.Size.Y - ((uvMax.Y - 1f) / (uvMax.Y - uvMin.Y)) * rect.Size.Y; uvMax.Y = 1f; }
+
+                if (dstRight > dstLeft + 1f && dstBottom > dstTop + 1f && uvMax.X > uvMin.X && uvMax.Y > uvMin.Y)
+                {
+                    Rect2 srcRect = new(
+                        uvMin.X * texSize.X,
+                        uvMin.Y * texSize.Y,
+                        (uvMax.X - uvMin.X) * texSize.X,
+                        (uvMax.Y - uvMin.Y) * texSize.Y);
+                    Rect2 dstRect = new(dstLeft, dstTop, dstRight - dstLeft, dstBottom - dstTop);
+                    DrawTextureRectRegion(mapTex, dstRect, srcRect);
+                }
+            }
+
+            // 2. POIs within radar view
+            foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
+            {
+                Vector2 p = centerPx + (poi.WorldXZ - playerXZ) * pxPerMeter;
+                if (rect.Grow(-4f).HasPoint(p))
+                {
+                    WorldMapService.DrawPoiGlyph(this, p, poi.Kind, poi.MarkerColor, 4.5f);
+                }
+            }
+
+            // 3. Dropped Equipment Stars
+            if (GetTree() is { } tree)
+            {
+                foreach (Node n in tree.GetNodesInGroup("world_loot_drops"))
+                {
+                    if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop))
+                    {
+                        Vector2 p = centerPx + (new Vector2(drop.GlobalPosition.X, drop.GlobalPosition.Z) - playerXZ) * pxPerMeter;
+                        if (rect.Grow(-3f).HasPoint(p))
+                        {
+                            Color col = UiThemeHelper.GetRarityColor(item.Rarity);
+                            DrawCircle(p, item.Rarity >= ItemRarity.Legendary ? 4.2f : 2.8f, col);
+                        }
+                    }
+                }
+
+                // 4. Live Enemy Radar Dots (threat-colored)
+                int playerLvl = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
+                foreach (Node n in tree.GetNodesInGroup("damageable_enemies"))
+                {
+                    if (n is EnemyAgent3D enemy && IsInstanceValid(enemy) && enemy.IsAlive && enemy.Archetype != EnemyArchetype.TrainingDummy)
+                    {
+                        Vector2 p = centerPx + (new Vector2(enemy.GlobalPosition.X, enemy.GlobalPosition.Z) - playerXZ) * pxPerMeter;
+                        if (!rect.Grow(-3f).HasPoint(p))
+                        {
+                            continue;
+                        }
+
+                        if (enemy.Archetype == EnemyArchetype.VornaGateWarden)
+                        {
+                            WorldMapService.DrawPoiGlyph(this, p, MapPoiKind.BossGate, new Color(1f, 0.25f, 0.28f), 5.5f);
+                        }
+                        else if (enemy.DropTier == EnemyDropTier.EliteGeneral)
+                        {
+                            WorldMapService.DrawPoiGlyph(this, p, MapPoiKind.SacredStones, new Color(0.45f, 0.90f, 1.0f), 4.0f);
+                        }
+                        else
+                        {
+                            int diff = enemy.EnemyLevel - playerLvl;
+                            Color dotCol = diff >= 4
+                                ? new Color(1.0f, 0.24f, 0.24f)
+                                : diff >= 2
+                                    ? new Color(1.0f, 0.58f, 0.20f)
+                                    : new Color(0.92f, 0.42f, 0.36f);
+                            DrawCircle(p, 2.5f, dotCol);
+                        }
+                    }
+                }
+            }
+
+            // 5. Deathstone Beacon (clamped to radar edge if outside range!)
+            if (PlayerDeathstone3D.ActiveDeathstone is { } stone && IsInstanceValid(stone))
+            {
+                Vector2 stoneXZ = new(stone.GlobalPosition.X, stone.GlobalPosition.Z);
+                Vector2 p = ClampToRadarEdge(centerPx, (stoneXZ - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(8f, 8f));
+                DrawCircle(p, 5.2f, new Color(0.04f, 0.08f, 0.12f, 0.95f));
+                DrawCircle(p, 3.8f, new Color(0.40f, 0.92f, 1.0f));
+            }
+
+            // 6. Custom Golden Waypoint Pin (clamped to radar edge if outside range!)
+            if (WorldMapService.CustomWaypointXZ is { } wp)
+            {
+                Vector2 p = ClampToRadarEdge(centerPx, (wp - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(8f, 8f));
+                Vector2[] pin =
+                {
+                    p + new Vector2(0f, -5.5f),
+                    p + new Vector2(4.5f, 0f),
+                    p + new Vector2(0f, 5.5f),
+                    p + new Vector2(-4.5f, 0f)
+                };
+                DrawCircle(p, 6.2f, new Color(0.06f, 0.05f, 0.02f, 0.92f));
+                DrawColoredPolygon(pin, UiThemeHelper.GoldAccent);
+            }
+
+            // 7. Camera View Cone & Player Directional Arrow at Center
+            if (ThirdPersonCameraRig.Instance is { } camRig)
+            {
+                Vector3 cf = camRig.ForwardFlat;
+                Vector2 camDir2D = new Vector2(cf.X, cf.Z).Normalized();
+                Vector2 leftRay = camDir2D.Rotated(Mathf.DegToRad(-28f)) * 28f;
+                Vector2 rightRay = camDir2D.Rotated(Mathf.DegToRad(28f)) * 28f;
+                DrawColoredPolygon(
+                    new[] { centerPx, centerPx + leftRay, centerPx + rightRay },
+                    new Color(0.95f, 0.88f, 0.62f, 0.14f));
+            }
+
+            Vector2 heroDir = Vector2.Up;
+            if (player is not null)
+            {
+                Vector3 ff = player.FacingForwardFlat;
+                if (new Vector2(ff.X, ff.Z).LengthSquared() > 0.001f)
+                {
+                    heroDir = new Vector2(ff.X, ff.Z).Normalized();
+                }
+            }
+
+            Vector2 perp = new(-heroDir.Y, heroDir.X);
+            Vector2[] arrow =
+            {
+                centerPx + heroDir * 7.5f,
+                centerPx - heroDir * 5.0f + perp * 4.8f,
+                centerPx - heroDir * 2.5f,
+                centerPx - heroDir * 5.0f - perp * 4.8f
+            };
+            DrawCircle(centerPx, 8.2f, new Color(0.05f, 0.05f, 0.07f, 0.85f));
+            DrawColoredPolygon(arrow, new Color(1.0f, 0.92f, 0.45f));
+
+            // 8. Inner Frame & N/E/S/W Cardinal Letters
+            DrawRect(rect, UiThemeHelper.IronBorder, false, 1.5f);
+            Font font = ThemeDB.FallbackFont;
+            DrawString(font, new Vector2(centerPx.X - 4f, 12f), "N", HorizontalAlignment.Left, -1f, 11, UiThemeHelper.GoldAccent);
+            DrawString(font, new Vector2(centerPx.X - 4f, rect.Size.Y - 4f), "S", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.MutedText);
+            DrawString(font, new Vector2(4f, centerPx.Y + 4f), "W", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.MutedText);
+            DrawString(font, new Vector2(rect.Size.X - 12f, centerPx.Y + 4f), "E", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.MutedText);
+        }
+
+        private static Vector2 ClampToRadarEdge(Vector2 center, Vector2 offsetPx, Vector2 halfBounds)
+        {
+            float scaleX = MathF.Abs(offsetPx.X) > halfBounds.X ? halfBounds.X / MathF.Abs(offsetPx.X) : 1f;
+            float scaleY = MathF.Abs(offsetPx.Y) > halfBounds.Y ? halfBounds.Y / MathF.Abs(offsetPx.Y) : 1f;
+            float scale = MathF.Min(scaleX, scaleY);
+            return center + offsetPx * scale;
+        }
+    }
+}
