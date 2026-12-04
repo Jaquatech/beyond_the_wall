@@ -5,9 +5,9 @@ using Godot;
 namespace BeyondTheWall.Gameplay.Player
 {
     /// <summary>
-    /// Smooth third-person trailing camera rig (<c>YawPivot -&gt; PitchPivot -&gt; SpringArm3D -&gt; Camera3D</c>)
-    /// supporting captured or dragged mouse look, arrow-key orbit, gamepad right-stick orbit,
-    /// scroll-wheel zoom (4.5m–20m), and automatic pause when any UI modal is open.
+    /// Smooth third-person trailing camera rig (<c>YawPivot -&gt; PitchPivot -&gt; Camera3D</c>)
+    /// supporting RMB/MMB drag orbit, arrow-key orbit, gamepad right-stick orbit,
+    /// scroll-wheel zoom (4.5m–20m), and terrain ground clearance.
     /// </summary>
     public partial class ThirdPersonCameraRig : Node3D
     {
@@ -24,12 +24,12 @@ namespace BeyondTheWall.Gameplay.Player
 
         private Node3D _yawPivot = null!;
         private Node3D _pitchPivot = null!;
-        private SpringArm3D _springArm = null!;
         private Camera3D _camera = null!;
         private readonly Random _shakeRng = new();
 
         private float _yaw;
         private float _pitch = Mathf.DegToRad(-35f);
+        private float _currentDistance = DefaultDistance;
         private float _targetDistance = DefaultDistance;
         private float _shakeTimeRemaining;
         private float _shakeDuration = 0.25f;
@@ -121,31 +121,31 @@ namespace BeyondTheWall.Gameplay.Player
             ProcessMode = ProcessModeEnum.Always;
             Position = new Vector3(0f, 1.85f, 0f);
             BuildHierarchy();
+            UpdateCameraTransform();
         }
 
         /// <summary>
-        /// Applies a camera pitch angle (in degrees, clamped strictly above ground) and zoom distance preset.
+        /// Applies a camera pitch angle (in degrees) and zoom distance preset immediately.
         /// </summary>
         public void ApplyCameraPreset(float pitchDegrees, float distance)
         {
             _pitch = Mathf.Clamp(Mathf.DegToRad(pitchDegrees), MinPitchRad, MaxPitchRad);
             _targetDistance = Mathf.Clamp(distance, MinDistance, MaxDistance);
+            _currentDistance = _targetDistance;
 
             if (IsInstanceValid(_pitchPivot) && IsInstanceValid(_yawPivot))
             {
                 ApplyPivotAngles();
+                UpdateCameraTransform();
             }
         }
 
         /// <summary>
-        /// Excludes a physics body <see cref="Rid"/> (such as the player collider) from camera spring-arm collision.
+        /// Retained for compatibility with player rig setup.
         /// </summary>
         public void AddExcludedRid(Rid rid)
         {
-            if (IsInstanceValid(_springArm))
-            {
-                _springArm.AddExcludedObject(rid);
-            }
+            _ = rid;
         }
 
         /// <summary>
@@ -238,19 +238,9 @@ namespace BeyondTheWall.Gameplay.Player
                 }
             }
 
-            _springArm.SpringLength = Mathf.Lerp(_springArm.SpringLength, _targetDistance, Mathf.Min(1f, dt * 12f));
+            _currentDistance = Mathf.Lerp(_currentDistance, _targetDistance, Mathf.Min(1f, dt * 12f));
+            UpdateCameraTransform();
             UpdateCameraShake(dt);
-
-            _camera.Position = Vector3.Zero;
-            if (BeyondTheWall.Gameplay.World.LaplandWorldBuilder.Instance is { } world)
-            {
-                Vector3 camGlobal = _camera.GlobalPosition;
-                float minCamY = world.SampleLaplandHeight(camGlobal.X, camGlobal.Z) + 0.85f;
-                if (camGlobal.Y < minCamY)
-                {
-                    _camera.GlobalPosition = new Vector3(camGlobal.X, minCamY, camGlobal.Z);
-                }
-            }
         }
 
         private void BuildHierarchy()
@@ -261,25 +251,16 @@ namespace BeyondTheWall.Gameplay.Player
             _pitchPivot = new Node3D { Name = "PitchPivot" };
             _yawPivot.AddChild(_pitchPivot);
 
-            _springArm = new SpringArm3D
-            {
-                Name = "SpringArm3D",
-                CollisionMask = 16u,
-                SpringLength = DefaultDistance,
-                Margin = 0.25f,
-                Shape = new SphereShape3D { Radius = 0.22f }
-            };
-            _pitchPivot.AddChild(_springArm);
-
             _camera = new Camera3D
             {
                 Name = "PlayerCamera3D",
-                Fov = 68f,
-                Near = 0.1f,
-                Far = 650f,
+                Position = new Vector3(0f, 0f, DefaultDistance),
+                Fov = 66f,
+                Near = 0.15f,
+                Far = 750f,
                 Current = true
             };
-            _springArm.AddChild(_camera);
+            _pitchPivot.AddChild(_camera);
 
             ApplyPivotAngles();
         }
@@ -288,6 +269,32 @@ namespace BeyondTheWall.Gameplay.Player
         {
             _yawPivot.Rotation = new Vector3(0f, _yaw, 0f);
             _pitchPivot.Rotation = new Vector3(_pitch, 0f, 0f);
+        }
+
+        private void UpdateCameraTransform()
+        {
+            if (!IsInsideTree() || !IsInstanceValid(_camera))
+            {
+                return;
+            }
+
+            Vector3 focusPoint = _yawPivot.GlobalPosition;
+            Vector3 desiredGlobal = _pitchPivot.ToGlobal(new Vector3(0f, 0f, _currentDistance));
+
+            if (BeyondTheWall.Gameplay.World.LaplandWorldBuilder.Instance is { } world)
+            {
+                float minCamY = world.SampleLaplandHeight(desiredGlobal.X, desiredGlobal.Z) + 0.95f;
+                if (desiredGlobal.Y < minCamY)
+                {
+                    desiredGlobal.Y = minCamY;
+                }
+            }
+
+            _camera.GlobalPosition = desiredGlobal;
+            if ((desiredGlobal - focusPoint).LengthSquared() > 0.01f)
+            {
+                _camera.LookAt(focusPoint, Vector3.Up);
+            }
         }
 
         private void UpdateCameraShake(float dt)

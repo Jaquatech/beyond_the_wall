@@ -286,6 +286,13 @@ namespace BeyondTheWall.Core.Bootstrap
                     throw new InvalidOperationException("RespawnPlayerInTown failed to revive hero.");
                 }
 
+                // 8. Verify 3rd-person camera boom distance (must stay >= 5m behind/above player, never inside head!)
+                if (ThirdPersonCameraRig.Instance is not { } camRig ||
+                    (camRig.Camera.GlobalPosition - player.GlobalPosition).Length() < 5.0f)
+                {
+                    throw new InvalidOperationException("ThirdPersonCameraRig failed 3rd-person boom distance check.");
+                }
+
                 GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
                 GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
                 GetTree().Quit(0);
