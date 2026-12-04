@@ -844,7 +844,14 @@ public partial class HudOverlay : Control
         float campDist = new Vector2(pos.X - town.X, pos.Z - town.Z).Length();
         float gateDist = new Vector2(pos.X - gate.X, pos.Z - gate.Z).Length();
 
-        _zoneLocationLabel.Text = $"{subZone}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m";
+        string deathstoneSuffix = "";
+        if (PlayerDeathstone3D.ActiveDeathstone is { } stone && IsInstanceValid(stone))
+        {
+            float stoneDist = new Vector2(pos.X - stone.GlobalPosition.X, pos.Z - stone.GlobalPosition.Z).Length();
+            deathstoneSuffix = $"  |  ⚰ Deathstone {Mathf.RoundToInt(stoneDist)}m";
+        }
+
+        _zoneLocationLabel.Text = $"{subZone}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m{deathstoneSuffix}";
     }
 
     private void UpdatePauseBanner()

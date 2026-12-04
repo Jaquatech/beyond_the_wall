@@ -422,7 +422,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 MaxHealth = 120f + EnemyLevel * 45f;
                 _moveSpeed = 6.8f;
                 _attackRange = 2.2f;
-                _attackDamage = 12f + EnemyLevel * 4.5f;
+                _attackDamage = 8f + EnemyLevel * 2.8f;
                 _attackCooldown = 0.95f;
                 _aggroRadius = 16.5f;
                 _leashRadius = 32f;
@@ -439,7 +439,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 MaxHealth = 160f + EnemyLevel * 60f;
                 _moveSpeed = 5.2f;
                 _attackRange = 2.6f;
-                _attackDamage = 15f + EnemyLevel * 5.6f;
+                _attackDamage = 10f + EnemyLevel * 3.4f;
                 _attackCooldown = 1.15f;
                 _aggroRadius = 17.0f;
                 _leashRadius = 34f;
@@ -456,7 +456,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 MaxHealth = 260f + EnemyLevel * 80f;
                 _moveSpeed = 4.9f;
                 _attackRange = 2.8f;
-                _attackDamage = 22f + EnemyLevel * 6.8f;
+                _attackDamage = 14f + EnemyLevel * 4.2f;
                 _attackCooldown = 1.35f;
                 _aggroRadius = 16.5f;
                 _leashRadius = 34f;
@@ -473,7 +473,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 MaxHealth = 145f + EnemyLevel * 54f;
                 _moveSpeed = 6.9f;
                 _attackRange = 2.3f;
-                _attackDamage = 16f + EnemyLevel * 5.8f;
+                _attackDamage = 11f + EnemyLevel * 3.6f;
                 _attackCooldown = 0.90f;
                 _aggroRadius = 17.5f;
                 _leashRadius = 34f;
@@ -490,7 +490,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 MaxHealth = 150f + EnemyLevel * 58f;
                 _moveSpeed = 4.8f;
                 _attackRange = 3.2f;
-                _attackDamage = 18f + EnemyLevel * 6.0f;
+                _attackDamage = 12f + EnemyLevel * 3.8f;
                 _attackCooldown = 1.25f;
                 _aggroRadius = 18.0f;
                 _leashRadius = 35f;
@@ -507,7 +507,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 MaxHealth = 800f + EnemyLevel * 120f;
                 _moveSpeed = 4.6f;
                 _attackRange = 3.2f;
-                _attackDamage = 30f + EnemyLevel * 6.8f;
+                _attackDamage = 20f + EnemyLevel * 4.4f;
                 _attackCooldown = 1.25f;
                 _aggroRadius = 18.5f;
                 _leashRadius = 36f;
@@ -524,7 +524,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 MaxHealth = 7500f;
                 _moveSpeed = 4.4f;
                 _attackRange = 4.2f;
-                _attackDamage = 52f + EnemyLevel * 3.0f;
+                _attackDamage = 36f + EnemyLevel * 2.2f;
                 _attackCooldown = 1.55f;
                 _aggroRadius = 24f;
                 _leashRadius = 40f;
@@ -698,7 +698,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         int playerLevel = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
         int levelAdvantage = EnemyLevel - playerLevel;
-        return levelAdvantage > 2 ? 1.0f + (levelAdvantage - 2) * 0.18f : 1.0f;
+        return levelAdvantage > 2 ? Mathf.Min(1.65f, 1.0f + (levelAdvantage - 2) * 0.10f) : 1.0f;
     }
 
     private void PerformBasicAttack(PlayerController3D player)
@@ -712,6 +712,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             EnemyArchetype.VornaGateWarden => DamageElement.Cold,
             EnemyArchetype.LouhiCultist => DamageElement.Cold,
             _ => DamageElement.Physical
+        };
+
+        string attackName = Archetype switch
+        {
+            EnemyArchetype.RabidTimberWolf => "Savage Wolf Bite",
+            EnemyArchetype.OutlawHighwayman => "Highwayman Cutlass",
+            EnemyArchetype.KontioBear => "Crushing Kontio Maul",
+            EnemyArchetype.AhmaWolverine => "Ahma Frost-Claws",
+            EnemyArchetype.LouhiCultist => "Louhi Frost-Bolt",
+            EnemyArchetype.RimeSwornGeneral => "Rime-General Cleave",
+            EnemyArchetype.VornaGateWarden => "Warden Iron-Maul",
+            _ => "Enemy Strike"
         };
 
         float slowSeconds = Archetype switch
@@ -736,7 +748,9 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             HitOrigin: GlobalPosition,
             KnockbackForce: knockback,
             SlowDurationSeconds: slowSeconds,
-            Attacker: this));
+            Attacker: this,
+            AttackName: attackName,
+            AttackerLevel: EnemyLevel));
     }
 
     private bool HandleVornaBossPhases(float dt, PlayerController3D player, float distToPlayer)
@@ -850,24 +864,28 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             if (executed == BossPhaseKind.GroundSlam)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 95f * threatMult,
+                    RawDamage: 68f * threatMult,
                     Element: DamageElement.Physical,
                     IsCritical: false,
                     HitOrigin: impactCenter,
                     KnockbackForce: 11f,
                     SlowDurationSeconds: 0.6f,
-                    Attacker: this));
+                    Attacker: this,
+                    AttackName: "Crucible Ground Slam",
+                    AttackerLevel: EnemyLevel));
             }
             else if (executed == BossPhaseKind.FrostNova)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 82f * threatMult,
+                    RawDamage: 60f * threatMult,
                     Element: DamageElement.Cold,
                     IsCritical: false,
                     HitOrigin: impactCenter,
                     KnockbackForce: 6f,
                     SlowDurationSeconds: 2.5f,
-                    Attacker: this));
+                    Attacker: this,
+                    AttackName: "Permafrost Nova",
+                    AttackerLevel: EnemyLevel));
             }
         }
 

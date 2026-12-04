@@ -512,21 +512,28 @@ public static class LootGenerator
                 ? (random.Next(2) == 0 ? "Battle Maul" : "Bearded Axe")
                 : (random.Next(2) == 0 ? "Runic Staff" : "Birch Wand"),
             EquipmentSlot.OffHand => preferredClass == CharacterClassType.Warrior ? "Iron Buckler" : "Aurora Focus",
-            EquipmentSlot.Helm => preferredClass == CharacterClassType.Warrior ? "Basalt Greathelm" : "Frost Circlet",
-            EquipmentSlot.Chest => preferredClass == CharacterClassType.Warrior ? "Bog-Iron Cuirass" : "Tietäjä Vestments",
-            EquipmentSlot.Gloves => preferredClass == CharacterClassType.Warrior ? "Reaver Gauntlets" : "Rune-Woven Wraps",
-            EquipmentSlot.Pants => preferredClass == CharacterClassType.Warrior ? "Tundra Greaves" : "Fell Breeches",
+            EquipmentSlot.Helm => preferredClass == CharacterClassType.Warrior ? "Basalt Greathelm" : "Aurora Circlet",
+            EquipmentSlot.Chest => preferredClass == CharacterClassType.Warrior ? "Ironplate Cuirass" : "Tietäjä Vestments",
+            EquipmentSlot.Gloves => preferredClass == CharacterClassType.Warrior ? "Reaver Gauntlets" : "Woven Handwraps",
+            EquipmentSlot.Pants => preferredClass == CharacterClassType.Warrior ? "Highland Greaves" : "Northern Breeches",
             EquipmentSlot.Boots => "Snow-Strider Boots",
-            EquipmentSlot.Amulet => "Kaleva Talisman",
-            EquipmentSlot.Ring1 or EquipmentSlot.Ring2 => "Silver Birch Band",
+            EquipmentSlot.Amulet => "Pohjola Pendant",
+            EquipmentSlot.Ring1 or EquipmentSlot.Ring2 => "Silver Birch Ring",
             EquipmentSlot.Relic => "Spirit Totem",
             _ => "Frontier Gear"
         };
 
+        if (rarity == ItemRarity.Magic)
+        {
+            string prefix = MagicPrefixes[random.Next(MagicPrefixes.Length)];
+            return baseNoun.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                ? $"Tempered {baseNoun}"
+                : $"{prefix} {baseNoun}";
+        }
+
         return rarity switch
         {
             ItemRarity.Common => $"Worn {baseNoun}",
-            ItemRarity.Magic => $"{MagicPrefixes[random.Next(MagicPrefixes.Length)]} {baseNoun}",
             ItemRarity.Legendary => $"{baseNoun} of {LegendaryTitles[random.Next(LegendaryTitles.Length)]}",
             _ => baseNoun
         };

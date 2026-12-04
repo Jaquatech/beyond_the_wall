@@ -77,6 +77,31 @@ namespace BeyondTheWall.Gameplay.Player
             BuildAuraShell(_rigRoot);
             _activeAnim = AnimAction.None;
             _animElapsed = 0f;
+            _rigRoot.Position = Vector3.Zero;
+            _rigRoot.Rotation = Vector3.Zero;
+        }
+
+        /// <summary>
+        /// Tilts or restores the character rig when fallen in combat awaiting town respawn.
+        /// </summary>
+        public void SetFallenPose(bool fallen)
+        {
+            if (_rigRoot == null)
+            {
+                return;
+            }
+
+            if (fallen)
+            {
+                _activeAnim = AnimAction.None;
+                _rigRoot.Position = new Vector3(0f, 0.22f, 0f);
+                _rigRoot.Rotation = new Vector3(Mathf.DegToRad(78f), 0f, Mathf.DegToRad(14f));
+            }
+            else
+            {
+                _rigRoot.Position = Vector3.Zero;
+                _rigRoot.Rotation = Vector3.Zero;
+            }
         }
 
         /// <summary>

@@ -24,4 +24,6 @@ public readonly record struct DamageInfo(
     Vector3 HitOrigin,
     float KnockbackForce = 0f,
     float SlowDurationSeconds = 0f,
-    Node3D? Attacker = null);
+    Node3D? Attacker = null,
+    string AttackName = "",
+    int AttackerLevel = 1);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using Godot;
@@ -7,11 +8,27 @@ using Godot;
 namespace BeyondTheWall.UI;
 
 /// <summary>
-/// Diablo IV / Mobalytics inspired Character Equipment, Computed Stats, and Inventory Bag panel
-/// toggled via the <c>toggle_character</c> (<c>[C]</c>) action.
+/// Diablo IV / Mobalytics inspired Character Equipment, Computed Stats, Inventory Bag (with category filter,
+/// Item Power sorting, and vector gear icons), and Side-by-Side Equipped Comparison panel toggled via <c>[C]</c>.
 /// </summary>
 public partial class CharacterInventoryPanel : Control
 {
+    private enum BagCategoryFilter
+    {
+        All = 0,
+        Weapons = 1,
+        Armor = 2,
+        Jewelry = 3
+    }
+
+    private enum BagSortMode
+    {
+        ItemPowerDesc = 0,
+        RarityDesc = 1,
+        SlotGroup = 2,
+        LevelDesc = 3
+    }
+
     private static readonly EquipmentSlot[] LeftColumnSlots =
     {
         EquipmentSlot.Helm,
@@ -30,14 +47,7 @@ public partial class CharacterInventoryPanel : Control
         EquipmentSlot.OffHand
     };
 
-    /// <summary>
-    /// Raised when the player clicks the Close button on the Character &amp; Inventory panel.
-    /// </summary>
     public event Action? CloseRequested;
-
-    /// <summary>
-    /// Raised when the player clicks the Forge shortcut on a selected item.
-    /// </summary>
     public event Action<Guid?>? OpenForgeRequested;
 
     private Label _headerTitleLabel = null!;
@@ -45,6 +55,9 @@ public partial class CharacterInventoryPanel : Control
     private Label _heroBadgeLabel = null!;
 
     private readonly Dictionary<EquipmentSlot, Button> _slotButtons = new();
+    private readonly Dictionary<BagCategoryFilter, Button> _filterButtons = new();
+    private readonly Dictionary<BagSortMode, Button> _sortButtons = new();
+
     private GridContainer _statsGrid = null!;
     private Label _inventoryCountLabel = null!;
     private GridContainer _inventoryGrid = null!;
@@ -52,10 +65,15 @@ public partial class CharacterInventoryPanel : Control
 
     private PanelContainer _inspectionPanel = null!;
     private RichTextLabel _inspectionText = null!;
+    private PanelContainer _comparePanel = null!;
+    private RichTextLabel _compareText = null!;
     private Label _actionHintLabel = null!;
     private Button _equipUnequipButton = null!;
+    private Button _equipRing2Button = null!;
     private Button _sendToForgeButton = null!;
 
+    private BagCategoryFilter _activeFilter = BagCategoryFilter.All;
+    private BagSortMode _activeSort = BagSortMode.ItemPowerDesc;
     private Guid? _selectedItemId;
     private EquipmentSlot? _selectedEquippedSlot;
 
@@ -77,7 +95,7 @@ public partial class CharacterInventoryPanel : Control
     }
 
     /// <summary>
-    /// Rebuilds the equipment slots, stat readout, inventory bag grid, and selected item tooltip.
+    /// Rebuilds equipment slots, stats readout, filtered/sorted bag grid, and side-by-side item comparison.
     /// </summary>
     public void Refresh()
     {
@@ -92,7 +110,9 @@ public partial class CharacterInventoryPanel : Control
             _headerTitleLabel.Text = "CHARACTER & INVENTORY";
             _headerGoldLabel.Text = "0 Gold";
             _inspectionText.Text = "[color=#96948c]No active character loaded.[/color]";
+            _comparePanel.Visible = false;
             _equipUnequipButton.Disabled = true;
+            _equipRing2Button.Visible = false;
             _sendToForgeButton.Disabled = true;
             return;
         }
@@ -111,10 +131,11 @@ public partial class CharacterInventoryPanel : Control
             $"HP {stats.MaxHealth:0}\n" +
             $"{resLabel} {stats.MaxResource:0}";
 
+        RefreshFilterAndSortStyles();
         RefreshEquipmentSlots(character);
         RefreshStatsReadout(character, stats);
         RefreshInventoryBag(character);
-        RefreshInspectionCard(character);
+        RefreshInspectionAndCompare(character);
     }
 
     private void BuildLayout()
@@ -129,10 +150,10 @@ public partial class CharacterInventoryPanel : Control
 
         var outerMargin = new MarginContainer();
         outerMargin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        outerMargin.AddThemeConstantOverride("margin_left", 96);
-        outerMargin.AddThemeConstantOverride("margin_right", 96);
-        outerMargin.AddThemeConstantOverride("margin_top", 56);
-        outerMargin.AddThemeConstantOverride("margin_bottom", 56);
+        outerMargin.AddThemeConstantOverride("margin_left", 72);
+        outerMargin.AddThemeConstantOverride("margin_right", 72);
+        outerMargin.AddThemeConstantOverride("margin_top", 44);
+        outerMargin.AddThemeConstantOverride("margin_bottom", 44);
         AddChild(outerMargin);
 
         var masterPanel = new PanelContainer
@@ -142,14 +163,13 @@ public partial class CharacterInventoryPanel : Control
         };
         masterPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 20, 18));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 20, 16));
         outerMargin.AddChild(masterPanel);
 
         var rootVBox = new VBoxContainer();
-        rootVBox.AddThemeConstantOverride("separation", 12);
+        rootVBox.AddThemeConstantOverride("separation", 10);
         masterPanel.AddChild(rootVBox);
 
-        // Header bar
         var headerRow = new HBoxContainer();
         headerRow.AddThemeConstantOverride("separation", 14);
         rootVBox.AddChild(headerRow);
@@ -168,12 +188,11 @@ public partial class CharacterInventoryPanel : Control
 
         rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
 
-        // Main Split Columns
         var split = new HBoxContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        split.AddThemeConstantOverride("separation", 20);
+        split.AddThemeConstantOverride("separation", 18);
         rootVBox.AddChild(split);
 
         split.AddChild(BuildLeftCharacterColumn());
@@ -186,32 +205,28 @@ public partial class CharacterInventoryPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.95f
+            SizeFlagsStretchRatio = 0.88f
         };
         leftPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 14));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 12);
+        vbox.AddThemeConstantOverride("separation", 10);
         leftPanel.AddChild(vbox);
 
         vbox.AddChild(UiThemeHelper.CreateSectionHeader("EQUIPMENT & ATTRIBUTES", 16));
 
-        // Paperdoll layout: Left 5 slots | Center Hero Emblem + MainHand | Right 5 slots
         var paperdollRow = new HBoxContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
             SizeFlagsStretchRatio = 1.15f
         };
-        paperdollRow.AddThemeConstantOverride("separation", 12);
+        paperdollRow.AddThemeConstantOverride("separation", 10);
         vbox.AddChild(paperdollRow);
 
-        var leftCol = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        leftCol.AddThemeConstantOverride("separation", 8);
+        var leftCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        leftCol.AddThemeConstantOverride("separation", 7);
         paperdollRow.AddChild(leftCol);
 
         foreach (EquipmentSlot slot in LeftColumnSlots)
@@ -221,39 +236,32 @@ public partial class CharacterInventoryPanel : Control
             leftCol.AddChild(slotBtn);
         }
 
-        // Center column: Nordic crest + MainHand weapon slot
         var centerCol = new VBoxContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.85f
+            SizeFlagsStretchRatio = 0.78f
         };
-        centerCol.AddThemeConstantOverride("separation", 10);
+        centerCol.AddThemeConstantOverride("separation", 8);
         paperdollRow.AddChild(centerCol);
 
-        var emblemCard = new PanelContainer
-        {
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
+        var emblemCard = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         emblemCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.BronzeBorder, 1, 4, 10, 10));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.BronzeBorder, 1, 4, 8, 8));
         centerCol.AddChild(emblemCard);
 
-        _heroBadgeLabel = UiThemeHelper.CreateStyledLabel("HERO", UiThemeHelper.PaleGoldText, 14, wrap: true);
+        _heroBadgeLabel = UiThemeHelper.CreateStyledLabel("HERO", UiThemeHelper.PaleGoldText, 13, wrap: true);
         _heroBadgeLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _heroBadgeLabel.VerticalAlignment = VerticalAlignment.Center;
         emblemCard.AddChild(_heroBadgeLabel);
 
         Button mainHandBtn = CreateEquipmentSlotButton(EquipmentSlot.MainHand);
-        mainHandBtn.CustomMinimumSize = new Vector2(0f, 84f);
+        mainHandBtn.CustomMinimumSize = new Vector2(0f, 82f);
         _slotButtons[EquipmentSlot.MainHand] = mainHandBtn;
         centerCol.AddChild(mainHandBtn);
 
-        var rightCol = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        rightCol.AddThemeConstantOverride("separation", 8);
+        var rightCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        rightCol.AddThemeConstantOverride("separation", 7);
         paperdollRow.AddChild(rightCol);
 
         foreach (EquipmentSlot slot in RightColumnSlots)
@@ -269,11 +277,11 @@ public partial class CharacterInventoryPanel : Control
         var statsPanel = new PanelContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.72f
+            SizeFlagsStretchRatio = 0.70f
         };
         statsPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 12, 8));
         vbox.AddChild(statsPanel);
 
         var statsScroll = new ScrollContainer
@@ -289,8 +297,8 @@ public partial class CharacterInventoryPanel : Control
             Columns = 2,
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
-        _statsGrid.AddThemeConstantOverride("h_separation", 18);
-        _statsGrid.AddThemeConstantOverride("v_separation", 6);
+        _statsGrid.AddThemeConstantOverride("h_separation", 16);
+        _statsGrid.AddThemeConstantOverride("v_separation", 5);
         statsScroll.AddChild(_statsGrid);
 
         return leftPanel;
@@ -302,22 +310,40 @@ public partial class CharacterInventoryPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 64f)
+            CustomMinimumSize = new Vector2(0f, 62f)
         };
-        UiThemeHelper.ApplyCardButtonTheme(button, UiThemeHelper.IronBorder, isSelected: false, paddingH: 8, paddingV: 6);
+        UiThemeHelper.ApplyCardButtonTheme(button, UiThemeHelper.IronBorder, isSelected: false, paddingH: 8, paddingV: 5);
         button.Pressed += () => OnEquippedSlotClicked(slot);
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 8);
-        margin.AddThemeConstantOverride("margin_right", 8);
+        margin.AddThemeConstantOverride("margin_left", 7);
+        margin.AddThemeConstantOverride("margin_right", 7);
         margin.AddThemeConstantOverride("margin_top", 5);
         margin.AddThemeConstantOverride("margin_bottom", 5);
         button.AddChild(margin);
 
-        var inner = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        var row = new HBoxContainer { Name = "Row", MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 8);
+        margin.AddChild(row);
+
+        var icon = new ItemSlotIconControl
+        {
+            Name = "SlotIcon",
+            CustomMinimumSize = new Vector2(38f, 38f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter
+        };
+        icon.Configure(slot, null);
+        row.AddChild(icon);
+
+        var inner = new VBoxContainer
+        {
+            Name = "TextBox",
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
         inner.AddThemeConstantOverride("separation", 2);
-        margin.AddChild(inner);
+        row.AddChild(inner);
 
         Label slotTag = UiThemeHelper.CreateStyledLabel(UiThemeHelper.FormatSlotName(slot).ToUpperInvariant(), UiThemeHelper.MutedText, 10);
         slotTag.MouseFilter = MouseFilterEnum.Ignore;
@@ -339,14 +365,14 @@ public partial class CharacterInventoryPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.08f
+            SizeFlagsStretchRatio = 1.18f
         };
         rightPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 14));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 10);
+        vbox.AddThemeConstantOverride("separation", 8);
         rightPanel.AddChild(vbox);
 
         var invHeaderRow = new HBoxContainer();
@@ -359,21 +385,42 @@ public partial class CharacterInventoryPanel : Control
         _inventoryCountLabel = UiThemeHelper.CreateStyledLabel("0 items", UiThemeHelper.MutedText, 13);
         invHeaderRow.AddChild(_inventoryCountLabel);
 
+        // Category Filter + Sort Bar
+        var controlsRow = new HBoxContainer();
+        controlsRow.AddThemeConstantOverride("separation", 6);
+        vbox.AddChild(controlsRow);
+
+        AddFilterButton(controlsRow, BagCategoryFilter.All, "All");
+        AddFilterButton(controlsRow, BagCategoryFilter.Weapons, "Weapons");
+        AddFilterButton(controlsRow, BagCategoryFilter.Armor, "Armor");
+        AddFilterButton(controlsRow, BagCategoryFilter.Jewelry, "Rings & Relics");
+
+        var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        controlsRow.AddChild(spacer);
+
+        Label sortLbl = UiThemeHelper.CreateStyledLabel("Sort:", UiThemeHelper.MutedText, 12);
+        controlsRow.AddChild(sortLbl);
+
+        AddSortButton(controlsRow, BagSortMode.ItemPowerDesc, "Power ▼");
+        AddSortButton(controlsRow, BagSortMode.RarityDesc, "Rarity ▼");
+        AddSortButton(controlsRow, BagSortMode.SlotGroup, "Type");
+        AddSortButton(controlsRow, BagSortMode.LevelDesc, "Lv ▼");
+
         var bagFrame = new PanelContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.0f
+            SizeFlagsStretchRatio = 0.95f
         };
         bagFrame.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 10, 10));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 10, 8));
         vbox.AddChild(bagFrame);
 
         var bagVBox = new VBoxContainer();
         bagFrame.AddChild(bagVBox);
 
         _emptyBagLabel = UiThemeHelper.CreateStyledLabel(
-            "Your pack is empty. Defeat enemies across the Lapland Frontier to claim loot.",
+            "No matching items in pack.",
             UiThemeHelper.MutedText,
             13,
             wrap: true);
@@ -396,22 +443,26 @@ public partial class CharacterInventoryPanel : Control
         _inventoryGrid.AddThemeConstantOverride("v_separation", 8);
         bagScroll.AddChild(_inventoryGrid);
 
-        // Selected Item Inspection Card
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("ITEM INSPECTION", 16));
+        // Side-by-Side Inspection & Equipped Comparison
+        vbox.AddChild(UiThemeHelper.CreateSectionHeader("ITEM INSPECTION & COMPARISON", 15));
+
+        var compareSplit = new HBoxContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 0.92f
+        };
+        compareSplit.AddThemeConstantOverride("separation", 10);
+        vbox.AddChild(compareSplit);
 
         _inspectionPanel = new PanelContainer
         {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.85f
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
         };
         _inspectionPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 2, 4, 14, 12));
-        vbox.AddChild(_inspectionPanel);
-
-        var inspectVBox = new VBoxContainer();
-        inspectVBox.AddThemeConstantOverride("separation", 10);
-        _inspectionPanel.AddChild(inspectVBox);
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 2, 4, 12, 10));
+        compareSplit.AddChild(_inspectionPanel);
 
         var inspectScroll = new ScrollContainer
         {
@@ -419,27 +470,40 @@ public partial class CharacterInventoryPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        inspectVBox.AddChild(inspectScroll);
+        _inspectionPanel.AddChild(inspectScroll);
 
-        _inspectionText = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            ScrollActive = false
-        };
-        _inspectionText.AddThemeFontSizeOverride("normal_font_size", 14);
-        _inspectionText.AddThemeFontSizeOverride("bold_font_size", 15);
-        _inspectionText.AddThemeFontSizeOverride("italics_font_size", 14);
+        _inspectionText = CreateBbcodeBox();
         inspectScroll.AddChild(_inspectionText);
+
+        _comparePanel = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        _comparePanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
+        compareSplit.AddChild(_comparePanel);
+
+        var compareScroll = new ScrollContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        _comparePanel.AddChild(compareScroll);
+
+        _compareText = CreateBbcodeBox();
+        compareScroll.AddChild(_compareText);
 
         _actionHintLabel = UiThemeHelper.CreateStyledLabel(string.Empty, UiThemeHelper.DangerRed, 12, wrap: true);
         _actionHintLabel.Visible = false;
-        inspectVBox.AddChild(_actionHintLabel);
+        vbox.AddChild(_actionHintLabel);
 
         var actionRow = new HBoxContainer();
         actionRow.AddThemeConstantOverride("separation", 10);
-        inspectVBox.AddChild(actionRow);
+        vbox.AddChild(actionRow);
 
         _equipUnequipButton = new Button
         {
@@ -448,8 +512,18 @@ public partial class CharacterInventoryPanel : Control
             Disabled = true
         };
         UiThemeHelper.ApplyButtonTheme(_equipUnequipButton, isPrimary: true, fontSize: 15);
-        _equipUnequipButton.Pressed += OnEquipOrUnequipPressed;
+        _equipUnequipButton.Pressed += () => OnEquipOrUnequipPressed(null);
         actionRow.AddChild(_equipUnequipButton);
+
+        _equipRing2Button = new Button
+        {
+            Text = "Equip to Ring 2",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        UiThemeHelper.ApplyButtonTheme(_equipRing2Button, isPrimary: false, fontSize: 14);
+        _equipRing2Button.Pressed += () => OnEquipOrUnequipPressed(EquipmentSlot.Ring2);
+        actionRow.AddChild(_equipRing2Button);
 
         _sendToForgeButton = new Button
         {
@@ -463,6 +537,60 @@ public partial class CharacterInventoryPanel : Control
         return rightPanel;
     }
 
+    private static RichTextLabel CreateBbcodeBox()
+    {
+        var rtl = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ScrollActive = false
+        };
+        rtl.AddThemeFontSizeOverride("normal_font_size", 13);
+        rtl.AddThemeFontSizeOverride("bold_font_size", 14);
+        rtl.AddThemeFontSizeOverride("italics_font_size", 13);
+        return rtl;
+    }
+
+    private void AddFilterButton(HBoxContainer parent, BagCategoryFilter filter, string label)
+    {
+        var btn = new Button { Text = label };
+        UiThemeHelper.ApplyButtonTheme(btn, fontSize: 12);
+        btn.Pressed += () =>
+        {
+            _activeFilter = filter;
+            Refresh();
+        };
+        _filterButtons[filter] = btn;
+        parent.AddChild(btn);
+    }
+
+    private void AddSortButton(HBoxContainer parent, BagSortMode mode, string label)
+    {
+        var btn = new Button { Text = label };
+        UiThemeHelper.ApplyButtonTheme(btn, fontSize: 12);
+        btn.Pressed += () =>
+        {
+            _activeSort = mode;
+            Refresh();
+        };
+        _sortButtons[mode] = btn;
+        parent.AddChild(btn);
+    }
+
+    private void RefreshFilterAndSortStyles()
+    {
+        foreach (var kvp in _filterButtons)
+        {
+            UiThemeHelper.ApplyButtonTheme(kvp.Value, isPrimary: kvp.Key == _activeFilter, fontSize: 12);
+        }
+
+        foreach (var kvp in _sortButtons)
+        {
+            UiThemeHelper.ApplyButtonTheme(kvp.Value, isPrimary: kvp.Key == _activeSort, fontSize: 12);
+        }
+    }
+
     private void RefreshEquipmentSlots(CharacterSaveData character)
     {
         foreach (KeyValuePair<EquipmentSlot, Button> kvp in _slotButtons)
@@ -471,35 +599,63 @@ public partial class CharacterInventoryPanel : Control
             Button btn = kvp.Value;
 
             bool isSelected = _selectedEquippedSlot == slot;
-            if (character.EquippedItems.TryGetValue(slot, out ItemData? item))
+            if (character.EquippedItems.TryGetValue(slot, out ItemData? item) && item is not null)
             {
                 Color rarityBorder = UiThemeHelper.GetRarityBorderColor(item.Rarity);
                 Color rarityColor = UiThemeHelper.GetRarityColor(item.Rarity);
-                UiThemeHelper.ApplyCardButtonTheme(btn, rarityBorder, isSelected: isSelected, paddingH: 8, paddingV: 6);
-                SetSlotButtonText(btn, $"{UiThemeHelper.FormatSlotName(slot).ToUpperInvariant()}  •  iPwr {item.ItemPower}", item.DisplayName, rarityColor);
+                UiThemeHelper.ApplyCardButtonTheme(btn, rarityBorder, isSelected: isSelected, paddingH: 7, paddingV: 5);
+                UpdateSlotButtonContent(
+                    btn,
+                    slot,
+                    item.Rarity,
+                    $"{UiThemeHelper.FormatSlotName(slot).ToUpperInvariant()}  •  iPwr {item.ItemPower}",
+                    item.DisplayName,
+                    rarityColor);
             }
             else
             {
-                UiThemeHelper.ApplyCardButtonTheme(btn, UiThemeHelper.IronBorder, isSelected: isSelected, paddingH: 8, paddingV: 6);
-                SetSlotButtonText(btn, UiThemeHelper.FormatSlotName(slot).ToUpperInvariant(), "Empty", UiThemeHelper.MutedText);
+                UiThemeHelper.ApplyCardButtonTheme(btn, UiThemeHelper.IronBorder, isSelected: isSelected, paddingH: 7, paddingV: 5);
+                UpdateSlotButtonContent(
+                    btn,
+                    slot,
+                    null,
+                    UiThemeHelper.FormatSlotName(slot).ToUpperInvariant(),
+                    "Empty",
+                    UiThemeHelper.MutedText);
             }
         }
     }
 
-    private static void SetSlotButtonText(Button button, string tagText, string nameText, Color nameColor)
+    private static void UpdateSlotButtonContent(
+        Button button,
+        EquipmentSlot slot,
+        ItemRarity? rarity,
+        string tagText,
+        string nameText,
+        Color nameColor)
     {
-        if (button.GetChildCount() == 0)
+        if (button.GetChildCount() == 0 || button.GetChild(0) is not MarginContainer margin)
         {
             return;
         }
 
-        if (button.GetChild(0) is MarginContainer margin && margin.GetChildCount() > 0 && margin.GetChild(0) is VBoxContainer inner)
+        if (margin.GetNodeOrNull<HBoxContainer>("Row") is not { } row)
         {
-            if (inner.GetNodeOrNull<Label>("SlotTag") is { } tagLabel)
+            return;
+        }
+
+        if (row.GetNodeOrNull<ItemSlotIconControl>("SlotIcon") is { } icon)
+        {
+            icon.Configure(slot, rarity);
+        }
+
+        if (row.GetNodeOrNull<VBoxContainer>("TextBox") is { } textBox)
+        {
+            if (textBox.GetNodeOrNull<Label>("SlotTag") is { } tagLabel)
             {
                 tagLabel.Text = tagText;
             }
-            if (inner.GetNodeOrNull<Label>("ItemName") is { } itemLabel)
+            if (textBox.GetNodeOrNull<Label>("ItemName") is { } itemLabel)
             {
                 itemLabel.Text = nameText;
                 itemLabel.AddThemeColorOverride("font_color", nameColor);
@@ -533,10 +689,7 @@ public partial class CharacterInventoryPanel : Control
 
     private void AddStatRow(string labelText, string valueText, Color valueColor)
     {
-        var row = new HBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
+        var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _statsGrid.AddChild(row);
 
         Label nameLbl = UiThemeHelper.CreateStyledLabel(labelText, UiThemeHelper.MutedText, 13);
@@ -555,33 +708,56 @@ public partial class CharacterInventoryPanel : Control
             child.QueueFree();
         }
 
-        _inventoryCountLabel.Text = $"{character.InventoryItems.Count} items";
-        _emptyBagLabel.Visible = character.InventoryItems.Count == 0;
+        List<ItemData> filtered = ApplyFilterAndSort(character.InventoryItems);
+        _inventoryCountLabel.Text = _activeFilter == BagCategoryFilter.All
+            ? $"{character.InventoryItems.Count} items"
+            : $"{filtered.Count} / {character.InventoryItems.Count} items";
 
-        foreach (ItemData item in character.InventoryItems)
+        _emptyBagLabel.Visible = filtered.Count == 0;
+        _emptyBagLabel.Text = character.InventoryItems.Count == 0
+            ? "Your pack is empty. Defeat enemies across the Lapland Frontier to claim loot."
+            : "No items in your bag match this category filter.";
+
+        foreach (ItemData item in filtered)
         {
             bool isSelected = _selectedEquippedSlot is null && _selectedItemId == item.InstanceId;
             var btn = new Button
             {
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(0f, 76f)
+                CustomMinimumSize = new Vector2(0f, 74f)
             };
             Color borderColor = UiThemeHelper.GetRarityBorderColor(item.Rarity);
-            UiThemeHelper.ApplyCardButtonTheme(btn, borderColor, isSelected: isSelected, paddingH: 8, paddingV: 6);
+            UiThemeHelper.ApplyCardButtonTheme(btn, borderColor, isSelected: isSelected, paddingH: 7, paddingV: 5);
             Guid itemId = item.InstanceId;
             btn.Pressed += () => OnInventoryItemClicked(itemId);
 
             var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
             margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            margin.AddThemeConstantOverride("margin_left", 8);
-            margin.AddThemeConstantOverride("margin_right", 8);
-            margin.AddThemeConstantOverride("margin_top", 6);
-            margin.AddThemeConstantOverride("margin_bottom", 6);
+            margin.AddThemeConstantOverride("margin_left", 7);
+            margin.AddThemeConstantOverride("margin_right", 7);
+            margin.AddThemeConstantOverride("margin_top", 5);
+            margin.AddThemeConstantOverride("margin_bottom", 5);
             btn.AddChild(margin);
 
-            var inner = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            row.AddThemeConstantOverride("separation", 8);
+            margin.AddChild(row);
+
+            var icon = new ItemSlotIconControl
+            {
+                CustomMinimumSize = new Vector2(40f, 40f),
+                SizeFlagsVertical = SizeFlags.ShrinkCenter
+            };
+            icon.Configure(item.Slot, item.Rarity);
+            row.AddChild(icon);
+
+            var inner = new VBoxContainer
+            {
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
+            };
             inner.AddThemeConstantOverride("separation", 2);
-            margin.AddChild(inner);
+            row.AddChild(inner);
 
             Label nameLbl = UiThemeHelper.CreateStyledLabel(
                 item.DisplayName,
@@ -592,10 +768,21 @@ public partial class CharacterInventoryPanel : Control
             nameLbl.SizeFlagsVertical = SizeFlags.ExpandFill;
             inner.AddChild(nameLbl);
 
-            string reqColorHex = character.Level >= item.RequiredLevel ? "" : " (Locked)";
+            ItemData? baseline = GetComparisonEquippedItem(character, item);
+            int pwrDelta = baseline is null ? item.ItemPower : item.ItemPower - baseline.ItemPower;
+            string deltaBadge = pwrDelta > 0 ? $" ▲+{pwrDelta}" : pwrDelta < 0 ? $" ▼{pwrDelta}" : "";
+            string lockTag = character.Level >= item.RequiredLevel ? "" : " (Locked)";
+            string slotTypeLabel = UiThemeHelper.FormatItemSlotCategory(item.Slot, isEquippedSlotLabel: false);
+
+            Color subColor = character.Level < item.RequiredLevel
+                ? UiThemeHelper.DangerRed
+                : pwrDelta > 0
+                    ? new Color(0.42f, 0.88f, 0.52f)
+                    : UiThemeHelper.MutedText;
+
             Label subLbl = UiThemeHelper.CreateStyledLabel(
-                $"{UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower} • Lv {item.RequiredLevel}{reqColorHex}",
-                character.Level >= item.RequiredLevel ? UiThemeHelper.MutedText : UiThemeHelper.DangerRed,
+                $"{slotTypeLabel} • iPwr {item.ItemPower}{deltaBadge} • Lv {item.RequiredLevel}{lockTag}",
+                subColor,
                 11);
             subLbl.MouseFilter = MouseFilterEnum.Ignore;
             inner.AddChild(subLbl);
@@ -604,7 +791,74 @@ public partial class CharacterInventoryPanel : Control
         }
     }
 
-    private void RefreshInspectionCard(CharacterSaveData character)
+    private List<ItemData> ApplyFilterAndSort(List<ItemData> source)
+    {
+        IEnumerable<ItemData> query = source.Where(item => _activeFilter switch
+        {
+            BagCategoryFilter.Weapons => item.Slot is EquipmentSlot.MainHand or EquipmentSlot.OffHand,
+            BagCategoryFilter.Armor => item.Slot is EquipmentSlot.Helm or EquipmentSlot.Chest or EquipmentSlot.Gloves or EquipmentSlot.Pants or EquipmentSlot.Boots,
+            BagCategoryFilter.Jewelry => item.Slot is EquipmentSlot.Amulet or EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Relic,
+            _ => true
+        });
+
+        query = _activeSort switch
+        {
+            BagSortMode.RarityDesc => query
+                .OrderByDescending(i => i.Rarity)
+                .ThenByDescending(i => i.ItemPower)
+                .ThenBy(i => NormalizeSlotGroupOrder(i.Slot)),
+            BagSortMode.SlotGroup => query
+                .OrderBy(i => NormalizeSlotGroupOrder(i.Slot))
+                .ThenByDescending(i => i.ItemPower)
+                .ThenByDescending(i => i.Rarity),
+            BagSortMode.LevelDesc => query
+                .OrderByDescending(i => i.RequiredLevel)
+                .ThenByDescending(i => i.ItemPower),
+            _ => query
+                .OrderByDescending(i => i.ItemPower)
+                .ThenByDescending(i => i.Rarity)
+                .ThenBy(i => NormalizeSlotGroupOrder(i.Slot))
+        };
+
+        return query.ToList();
+    }
+
+    private static int NormalizeSlotGroupOrder(EquipmentSlot slot)
+    {
+        return slot switch
+        {
+            EquipmentSlot.MainHand => 0,
+            EquipmentSlot.OffHand => 1,
+            EquipmentSlot.Helm => 2,
+            EquipmentSlot.Chest => 3,
+            EquipmentSlot.Gloves => 4,
+            EquipmentSlot.Pants => 5,
+            EquipmentSlot.Boots => 6,
+            EquipmentSlot.Amulet => 7,
+            EquipmentSlot.Ring1 or EquipmentSlot.Ring2 => 8,
+            EquipmentSlot.Relic => 9,
+            _ => 10
+        };
+    }
+
+    private static ItemData? GetComparisonEquippedItem(CharacterSaveData character, ItemData bagItem)
+    {
+        if (bagItem.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2)
+        {
+            character.EquippedItems.TryGetValue(EquipmentSlot.Ring1, out ItemData? r1);
+            character.EquippedItems.TryGetValue(EquipmentSlot.Ring2, out ItemData? r2);
+            if (r1 is null || r2 is null)
+            {
+                return null;
+            }
+            return r2.ItemPower < r1.ItemPower ? r2 : r1;
+        }
+
+        character.EquippedItems.TryGetValue(bagItem.Slot, out ItemData? equipped);
+        return equipped;
+    }
+
+    private void RefreshInspectionAndCompare(CharacterSaveData character)
     {
         ItemData? item = ResolveSelectedItem(character, out bool isEquipped);
 
@@ -612,35 +866,115 @@ public partial class CharacterInventoryPanel : Control
         {
             _inspectionPanel.AddThemeStyleboxOverride(
                 "panel",
-                UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 14, 12));
-            _inspectionText.Text = "[color=#96948c]Select an equipped slot or an item from your bag to inspect its stats, affixes, and mythic lore.[/color]";
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 12, 10));
+            _inspectionText.Text = "[color=#96948c]Select an equipped slot or an item from your bag to inspect stats and compare against your equipped gear.[/color]";
+            _comparePanel.Visible = false;
             _equipUnequipButton.Text = "Equip";
             _equipUnequipButton.Disabled = true;
+            _equipRing2Button.Visible = false;
             _sendToForgeButton.Disabled = true;
             _actionHintLabel.Visible = false;
             return;
         }
 
+        ItemData? compareTarget = isEquipped ? null : GetComparisonEquippedItem(character, item);
+
         _inspectionPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(item.Rarity), 2, 4, 14, 12));
-        _inspectionText.Text = UiThemeHelper.BuildItemRichBbcode(item, character.Level, isEquipped);
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(item.Rarity), 2, 4, 12, 10));
+        _inspectionText.Text = UiThemeHelper.BuildItemRichBbcode(item, character.Level, isEquipped, compareTarget);
 
         _sendToForgeButton.Disabled = false;
 
         if (isEquipped)
         {
+            _comparePanel.Visible = false;
             _equipUnequipButton.Text = "Unequip";
             _equipUnequipButton.Disabled = false;
+            _equipRing2Button.Visible = false;
             _actionHintLabel.Visible = false;
+            return;
+        }
+
+        // Side-by-side comparison card for Bag items!
+        _comparePanel.Visible = true;
+        bool isRing = item.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2;
+
+        if (isRing)
+        {
+            character.EquippedItems.TryGetValue(EquipmentSlot.Ring1, out ItemData? r1);
+            character.EquippedItems.TryGetValue(EquipmentSlot.Ring2, out ItemData? r2);
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("[b][color=#d8b455]CURRENTLY EQUIPPED RINGS (FITS EITHER FINGER)[/color][/b]");
+            sb.AppendLine();
+            AppendCompactRingSummary(sb, "Ring 1 (Left Finger)", r1, character.Level);
+            sb.AppendLine();
+            AppendCompactRingSummary(sb, "Ring 2 (Right Finger)", r2, character.Level);
+            _compareText.Text = sb.ToString();
+        }
+        else if (compareTarget is not null)
+        {
+            _comparePanel.AddThemeStyleboxOverride(
+                "panel",
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GetRarityBorderColor(compareTarget.Rarity), 1, 4, 12, 10));
+            _compareText.Text =
+                "[b][color=#d8b455]CURRENTLY EQUIPPED IN SLOT[/color][/b]\n" +
+                UiThemeHelper.BuildItemRichBbcode(compareTarget, character.Level, isEquipped: true);
         }
         else
         {
-            bool meetsLevel = character.Level >= item.RequiredLevel;
+            _comparePanel.AddThemeStyleboxOverride(
+                "panel",
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
+            _compareText.Text =
+                $"[b][color=#d8b455]CURRENTLY EQUIPPED ({UiThemeHelper.FormatSlotName(item.Slot).ToUpperInvariant()})[/color][/b]\n\n" +
+                "[color=#5ee27a][b]Slot is currently Empty![/b][/color]\n" +
+                "[color=#96948c]Equipping this item grants 100% of its power with no lost stats.[/color]";
+        }
+
+        bool meetsLevel = character.Level >= item.RequiredLevel;
+        if (isRing)
+        {
+            _equipUnequipButton.Text = "Equip to Ring 1";
+            _equipUnequipButton.Disabled = !meetsLevel;
+            _equipRing2Button.Visible = true;
+            _equipRing2Button.Text = "Equip to Ring 2";
+            _equipRing2Button.Disabled = !meetsLevel;
+        }
+        else
+        {
             _equipUnequipButton.Text = "Equip";
             _equipUnequipButton.Disabled = !meetsLevel;
-            _actionHintLabel.Visible = !meetsLevel;
-            _actionHintLabel.Text = $"Requires Level {item.RequiredLevel} to equip.";
+            _equipRing2Button.Visible = false;
+        }
+
+        _actionHintLabel.Visible = !meetsLevel;
+        _actionHintLabel.Text = $"Requires Level {item.RequiredLevel} to equip.";
+    }
+
+    private static void AppendCompactRingSummary(
+        System.Text.StringBuilder sb,
+        string slotHeading,
+        ItemData? ring,
+        int playerLevel)
+    {
+        sb.AppendLine($"[b][color=#96948c]{slotHeading}:[/color][/b]");
+        if (ring is null)
+        {
+            sb.AppendLine("[color=#5ee27a]• Empty Finger Slot[/color]");
+            return;
+        }
+
+        string hex = UiThemeHelper.GetRarityHex(ring.Rarity);
+        sb.AppendLine($"[b][color=#{hex}]{UiThemeHelper.EscapeBbcode(ring.DisplayName)}[/color][/b]  [color=#d8b455](iPwr {ring.ItemPower})[/color]");
+        sb.AppendLine($"[color=#f0dcad]+{ring.BaseStatValue:0.#} Runic Ward[/color]");
+        if (ring.Affixes is { Count: > 0 })
+        {
+            foreach (ItemAffix affix in ring.Affixes)
+            {
+                sb.AppendLine($"[color=#c5d4ec]• {UiThemeHelper.EscapeBbcode(LootGenerator.FormatStatLabel(affix.StatId, affix.Value))}[/color]");
+            }
         }
     }
 
@@ -664,13 +998,13 @@ public partial class CharacterInventoryPanel : Control
             }
         }
 
-        // Auto-select MainHand or first item if nothing valid is currently selected
-        if (character.InventoryItems.Count > 0)
+        List<ItemData> visibleBag = ApplyFilterAndSort(character.InventoryItems);
+        if (visibleBag.Count > 0)
         {
             _selectedEquippedSlot = null;
-            _selectedItemId = character.InventoryItems[0].InstanceId;
+            _selectedItemId = visibleBag[0].InstanceId;
             isEquipped = false;
-            return character.InventoryItems[0];
+            return visibleBag[0];
         }
 
         if (character.EquippedItems.TryGetValue(EquipmentSlot.MainHand, out ItemData? mainHand))
@@ -708,7 +1042,7 @@ public partial class CharacterInventoryPanel : Control
         Refresh();
     }
 
-    private void OnEquipOrUnequipPressed()
+    private void OnEquipOrUnequipPressed(EquipmentSlot? preferredRingSlot)
     {
         GameSession? session = GameSession.Instance;
         CharacterSaveData? character = session?.ActiveCharacter;
@@ -733,9 +1067,13 @@ public partial class CharacterInventoryPanel : Control
         }
         else
         {
-            if (session.TryEquipInventoryItem(selected.InstanceId))
+            EquipmentSlot? ringTarget = selected.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2
+                ? (preferredRingSlot ?? EquipmentSlot.Ring1)
+                : null;
+
+            if (session.TryEquipInventoryItem(selected.InstanceId, out EquipmentSlot actualSlot, ringTarget))
             {
-                _selectedEquippedSlot = selected.Slot;
+                _selectedEquippedSlot = actualSlot;
                 _selectedItemId = selected.InstanceId;
             }
         }

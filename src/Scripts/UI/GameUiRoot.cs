@@ -1,4 +1,5 @@
 using System;
+using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using Godot;
 
@@ -24,6 +25,7 @@ public partial class GameUiRoot : CanvasLayer
     private SkillTreePanel _skillTreePanel = null!;
     private ForgeCraftingPanel _forgePanel = null!;
     private SystemPausePanel _systemPausePanel = null!;
+    private DeathRecapOverlay _deathRecapOverlay = null!;
 
     private bool _isHeadless;
     private bool _isSelfTest;
@@ -54,6 +56,8 @@ public partial class GameUiRoot : CanvasLayer
         if (GameSession.Instance is { } session)
         {
             session.SessionStarted -= OnSessionStarted;
+            session.PlayerDied -= OnPlayerDied;
+            session.PlayerRespawned -= OnPlayerRespawned;
         }
 
         if (Instance == this)
@@ -90,6 +94,7 @@ public partial class GameUiRoot : CanvasLayer
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _deathRecapOverlay.Visible = false;
 
         SyncModalAndMouseState();
     }
@@ -117,7 +122,7 @@ public partial class GameUiRoot : CanvasLayer
     /// <inheritdoc />
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (_titleOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
+        if (_titleOverlay.Visible || _deathRecapOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
         {
             return;
         }
@@ -268,7 +273,7 @@ public partial class GameUiRoot : CanvasLayer
     /// </summary>
     public void ToggleManualPause()
     {
-        if (_titleOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
+        if (_titleOverlay.Visible || _deathRecapOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
         {
             return;
         }
@@ -313,6 +318,9 @@ public partial class GameUiRoot : CanvasLayer
         _systemPausePanel = new SystemPausePanel { Name = "SystemPausePanel" };
         AddChild(_systemPausePanel);
 
+        _deathRecapOverlay = new DeathRecapOverlay { Name = "DeathRecapOverlay" };
+        AddChild(_deathRecapOverlay);
+
         _titleOverlay = new TitleAndIntroOverlay { Name = "TitleAndIntroOverlay" };
         AddChild(_titleOverlay);
     }
@@ -334,9 +342,14 @@ public partial class GameUiRoot : CanvasLayer
         _systemPausePanel.ResumeRequested += CloseAllModals;
         _systemPausePanel.ReturnToCharacterSelectRequested += OnReturnToCharacterSelect;
 
+        _deathRecapOverlay.RespawnInTownRequested += () => GameSession.Instance?.RespawnPlayerInTown();
+        _deathRecapOverlay.ReturnToTitleRequested += OnReturnToCharacterSelect;
+
         if (GameSession.Instance is { } session)
         {
             session.SessionStarted += OnSessionStarted;
+            session.PlayerDied += OnPlayerDied;
+            session.PlayerRespawned += OnPlayerRespawned;
         }
     }
 
@@ -344,6 +357,7 @@ public partial class GameUiRoot : CanvasLayer
     {
         _manualPauseActive = false;
         _titleOverlay.Visible = false;
+        _deathRecapOverlay.Visible = false;
         _hudOverlay.Visible = true;
         CloseAllModalsInternal();
         _hudOverlay.RefreshAll();
@@ -353,12 +367,30 @@ public partial class GameUiRoot : CanvasLayer
 
     private void OnReturnToCharacterSelect()
     {
+        GameSession.Instance?.SaveActiveCharacter();
         _manualPauseActive = false;
         CloseAllModalsInternal();
+        _deathRecapOverlay.Visible = false;
         _hudOverlay.Visible = false;
         _titleOverlay.Visible = true;
         _titleOverlay.RefreshCharacters();
         SyncModalAndMouseState();
+    }
+
+    private void OnPlayerDied(PlayerDeathReport report)
+    {
+        _manualPauseActive = false;
+        CloseAllModalsInternal();
+        _deathRecapOverlay.ShowReport(report);
+        _deathRecapOverlay.Visible = true;
+        SyncModalAndMouseState();
+    }
+
+    private void OnPlayerRespawned()
+    {
+        _deathRecapOverlay.Visible = false;
+        SyncModalAndMouseState();
+        FocusGameWindow();
     }
 
     private void OnForgeGearModified()
@@ -373,6 +405,7 @@ public partial class GameUiRoot : CanvasLayer
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _deathRecapOverlay.Visible = false;
     }
 
     private bool HasAnyModalPanelOpen()
@@ -386,9 +419,11 @@ public partial class GameUiRoot : CanvasLayer
     private void SyncModalAndMouseState()
     {
         bool hasSession = GameSession.Instance?.ActiveCharacter is not null;
-        bool modalOpen = _titleOverlay.Visible || HasAnyModalPanelOpen();
+        bool deathOpen = _deathRecapOverlay.Visible;
+        bool modalOpen = _titleOverlay.Visible || deathOpen || HasAnyModalPanelOpen();
         bool shouldPauseWorld = !_isSelfTest
             && !_titleOverlay.Visible
+            && !deathOpen
             && hasSession
             && (HasAnyModalPanelOpen() || _manualPauseActive || _focusLostPaused);
 

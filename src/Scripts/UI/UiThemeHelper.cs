@@ -367,20 +367,49 @@ public static class UiThemeHelper
     }
 
     /// <summary>
+    /// Formats an item's general category type (treating both Ring1 and Ring2 items simply as "Ring" when in a bag).
+    /// </summary>
+    public static string FormatItemSlotCategory(EquipmentSlot slot, bool isEquippedSlotLabel = false)
+    {
+        if (!isEquippedSlotLabel && slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2)
+        {
+            return "Ring";
+        }
+
+        return FormatSlotName(slot);
+    }
+
+    /// <summary>
     /// Builds rich BBCode text describing an <see cref="ItemData"/> instance for tooltips and inspection cards,
     /// highlighting <see cref="ItemAffix.IsCrafted"/> affixes in cyan and displaying Mythic/Unique lore flavor text.
     /// </summary>
-    public static string BuildItemRichBbcode(ItemData item, int playerLevel, bool isEquipped)
+    public static string BuildItemRichBbcode(ItemData item, int playerLevel, bool isEquipped, ItemData? compareAgainst = null)
     {
         var sb = new StringBuilder();
         string rarityHex = GetRarityHex(item.Rarity);
         string statusTag = isEquipped ? "[color=#f0dcad][EQUIPPED][/color]" : "[color=#96948c][IN BAG][/color]";
+        string slotLabel = FormatItemSlotCategory(item.Slot, isEquippedSlotLabel: isEquipped);
 
-        sb.AppendLine($"[font_size=20][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]");
-        sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {FormatSlotName(item.Slot)}[/color]  {statusTag}");
+        sb.AppendLine($"[font_size=19][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]");
+        sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {slotLabel}[/color]  {statusTag}");
+
+        string deltaPwrTag = "";
+        if (!isEquipped && compareAgainst is not null)
+        {
+            int pwrDiff = item.ItemPower - compareAgainst.ItemPower;
+            deltaPwrTag = pwrDiff > 0
+                ? $"  [color=#5ee27a][b](▲ +{pwrDiff} iPwr)[/b][/color]"
+                : pwrDiff < 0
+                    ? $"  [color=#ff6464](▼ {pwrDiff} iPwr)[/color]"
+                    : "  [color=#96948c](= Same iPwr)[/color]";
+        }
+        else if (!isEquipped && compareAgainst is null)
+        {
+            deltaPwrTag = $"  [color=#5ee27a][b](▲ +{item.ItemPower} iPwr — Empty Slot!)[/b][/color]";
+        }
 
         string levelColor = playerLevel >= item.RequiredLevel ? "e2ddd2" : "df4646";
-        sb.AppendLine($"[color=#d8b455]Item Power {item.ItemPower}[/color]   |   [color=#{levelColor}]Requires Level {item.RequiredLevel}[/color]");
+        sb.AppendLine($"[color=#d8b455]Item Power {item.ItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]");
         sb.AppendLine();
 
         string baseStatLabel = item.Slot == EquipmentSlot.MainHand
@@ -388,7 +417,19 @@ public static class UiThemeHelper
             : item.Slot is EquipmentSlot.Amulet or EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Relic
                 ? $"+{item.BaseStatValue:0.#} Runic Ward"
                 : $"+{item.BaseStatValue:0.#} Base Armor";
-        sb.AppendLine($"[b][color=#f0dcad]{baseStatLabel}[/color][/b]");
+
+        string baseDeltaTag = "";
+        if (!isEquipped && compareAgainst is not null)
+        {
+            float baseDiff = item.BaseStatValue - compareAgainst.BaseStatValue;
+            if (MathF.Abs(baseDiff) >= 0.1f)
+            {
+                baseDeltaTag = baseDiff > 0f
+                    ? $" [color=#5ee27a](+{baseDiff:0.#})[/color]"
+                    : $" [color=#ff6464]({baseDiff:0.#})[/color]";
+            }
+        }
+        sb.AppendLine($"[b][color=#f0dcad]{baseStatLabel}[/color][/b]{baseDeltaTag}");
 
         if (item.Affixes is { Count: > 0 })
         {

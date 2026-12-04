@@ -15,8 +15,13 @@ public partial class GameSession : Node
 {
     private const int MaxCharacterLevel = 60;
     private const int MaxInventoryCapacity = 48;
+    private const int MaxDamageLogEntries = 5;
     private const float WarriorStartingFury = 25f;
     private const float PotionHealFraction = 0.45f;
+    private const float SisuLastStandCooldownSeconds = 18f;
+
+    private readonly List<DamageLogEntry> _recentHits = new();
+    private float _sisuCooldownTimer;
 
     /// <summary>
     /// Active singleton instance registered in <see cref="_EnterTree"/>.
@@ -58,6 +63,31 @@ public partial class GameSession : Node
     /// Normalized remaining health ratio (0..1) of the active boss HUD target.
     /// </summary>
     public float CurrentBossHealthRatio { get; private set; }
+
+    /// <summary>
+    /// True after the player falls in battle until <see cref="RespawnPlayerInTown"/> is triggered.
+    /// </summary>
+    public bool IsPlayerDead { get; private set; }
+
+    /// <summary>
+    /// Enables Sisu Last Stand anti-one-shot health gating when taking a sudden lethal hit from healthy HP.
+    /// </summary>
+    public bool AllowSisuProtection { get; set; } = true;
+
+    /// <summary>
+    /// Details of the most recent player death while awaiting town respawn.
+    /// </summary>
+    public PlayerDeathReport? LastDeathReport { get; private set; }
+
+    /// <summary>
+    /// Raised when the player falls in battle with a full <see cref="PlayerDeathReport"/>.
+    /// </summary>
+    public event Action<PlayerDeathReport>? PlayerDied;
+
+    /// <summary>
+    /// Raised when the player clicks Respawn in Rovakylä Town on the Death Recap screen.
+    /// </summary>
+    public event Action? PlayerRespawned;
 
     /// <summary>
     /// Raised when a character session is initialized via <see cref="StartWithCharacter"/>.
@@ -113,6 +143,16 @@ public partial class GameSession : Node
             return;
         }
 
+        if (_sisuCooldownTimer > 0f)
+        {
+            _sisuCooldownTimer = Math.Max(0f, _sisuCooldownTimer - (float)delta);
+        }
+
+        if (IsPlayerDead)
+        {
+            return;
+        }
+
         if (Stats.ResourceRegenPerSec > 0f && CurrentResource < Stats.MaxResource)
         {
             float nextResource = Math.Min(Stats.MaxResource, CurrentResource + Stats.ResourceRegenPerSec * (float)delta);
@@ -160,6 +200,10 @@ public partial class GameSession : Node
 
         CurrentBossName = "";
         CurrentBossHealthRatio = 0f;
+        IsPlayerDead = false;
+        LastDeathReport = null;
+        _sisuCooldownTimer = 0f;
+        _recentHits.Clear();
 
         SessionStarted?.Invoke();
         StatsOrVitalsChanged?.Invoke();
@@ -325,7 +369,7 @@ public partial class GameSession : Node
     /// </summary>
     public float TakePlayerDamage(DamageInfo damage)
     {
-        if (ActiveCharacter is null || damage.RawDamage <= 0f)
+        if (ActiveCharacter is null || IsPlayerDead || damage.RawDamage <= 0f)
         {
             return 0f;
         }
@@ -340,10 +384,172 @@ public partial class GameSession : Node
             _ => (Stats.ColdResistance + Stats.LightningResistance) * 0.15f
         };
 
-        float finalDamage = Math.Max(1f, damage.RawDamage * (1f - Math.Clamp(mitigation, 0f, 0.85f)));
+        float clampedMitigation = Math.Clamp(mitigation, 0f, 0.85f);
+        float finalDamage = Math.Max(1f, damage.RawDamage * (1f - clampedMitigation));
+
+        // Sisu Last Stand anti-one-shot protection when healthy (>= 60% MaxHealth)
+        if (AllowSisuProtection
+            && _sisuCooldownTimer <= 0f
+            && CurrentHealth >= Stats.MaxHealth * 0.60f
+            && finalDamage >= CurrentHealth)
+        {
+            float floorHp = Math.Max(1f, Stats.MaxHealth * 0.12f);
+            finalDamage = Math.Max(1f, CurrentHealth - floorHp);
+            _sisuCooldownTimer = SisuLastStandCooldownSeconds;
+            PostNotification("⚡ SISU LAST STAND! Survived a lethal blow with 12% Life!");
+        }
+
+        string attackerName = (damage.Attacker as IDamageable)?.DisplayName
+            ?? damage.Attacker?.Name.ToString()
+            ?? "Frontier Hazard";
+        int attackerLevel = Math.Max(1, damage.AttackerLevel);
+        string attackName = string.IsNullOrWhiteSpace(damage.AttackName)
+            ? $"{damage.Element} Strike"
+            : damage.AttackName;
+
+        _recentHits.Add(new DamageLogEntry(
+            attackerName,
+            attackerLevel,
+            attackName,
+            damage.Element,
+            damage.RawDamage,
+            finalDamage,
+            clampedMitigation * 100f));
+        while (_recentHits.Count > MaxDamageLogEntries)
+        {
+            _recentHits.RemoveAt(0);
+        }
+
         CurrentHealth = Math.Max(0f, CurrentHealth - finalDamage);
         StatsOrVitalsChanged?.Invoke();
+
+        if (CurrentHealth <= 0f)
+        {
+            IsPlayerDead = true;
+            Vector3 deathPos = BeyondTheWall.Gameplay.Player.PlayerController3D.Instance?.GlobalPosition ?? Vector3.Zero;
+            string subZone = BeyondTheWall.Gameplay.World.LaplandWorldBuilder.Instance?.GetSubZoneLabelAt(deathPos) ?? "Lapland Frontier";
+            PlayerDeathReport report = BuildDeathReport(
+                ActiveCharacter,
+                Stats,
+                attackerName,
+                attackerLevel,
+                attackName,
+                damage.Element,
+                damage.RawDamage,
+                finalDamage,
+                clampedMitigation * 100f,
+                deathPos,
+                subZone);
+            LastDeathReport = report;
+            PlayerDied?.Invoke(report);
+        }
+
         return finalDamage;
+    }
+
+    /// <summary>
+    /// Revives a fallen hero at full Life in Rovakylä Town after inspecting the Death Recap screen.
+    /// </summary>
+    public void RespawnPlayerInTown()
+    {
+        if (ActiveCharacter is null)
+        {
+            return;
+        }
+
+        IsPlayerDead = false;
+        LastDeathReport = null;
+        _sisuCooldownTimer = 0f;
+        _recentHits.Clear();
+
+        CurrentHealth = Stats.MaxHealth;
+        CurrentResource = ActiveCharacter.ClassType == CharacterClassType.Warrior
+            ? Math.Max(CurrentResource, WarriorStartingFury)
+            : Stats.MaxResource;
+        ClearBossHudTarget();
+
+        PlayerRespawned?.Invoke();
+        StatsOrVitalsChanged?.Invoke();
+        SaveActiveCharacter();
+    }
+
+    private PlayerDeathReport BuildDeathReport(
+        CharacterSaveData character,
+        ComputedCharacterStats stats,
+        string killerName,
+        int killerLevel,
+        string attackName,
+        DamageElement element,
+        float rawDamage,
+        float finalDamage,
+        float mitigationPercent,
+        Vector3 deathPos,
+        string subZone)
+    {
+        int levelDiff = killerLevel - character.Level;
+        string cause;
+        if (levelDiff >= 4)
+        {
+            cause = $"{killerName} was {levelDiff} levels above you — Deadly red-con foes deal heavier blows and resist lower-level strikes.";
+        }
+        else if (element == DamageElement.Cold && stats.ColdResistance < 0.22f)
+        {
+            cause = $"Piercing Pakkanen (Cold) damage overwhelmed your low Cold Resistance ({stats.ColdResistance * 100f:0}%).";
+        }
+        else if (element == DamageElement.Physical && mitigationPercent < 22f)
+        {
+            cause = $"Heavy physical blows broke through light Armor ({mitigationPercent:0}% Physical mitigation).";
+        }
+        else
+        {
+            cause = $"Sustained combat pressure from {killerName}'s {attackName} depleted your remaining Life.";
+        }
+
+        var tips = new List<string>();
+        if (levelDiff >= 3)
+        {
+            tips.Add($"Hunt even-level foes in earlier Lapland clearings before pushing into Lv {killerLevel} territory");
+        }
+        if (character.UnspentSkillPoints > 0)
+        {
+            tips.Add($"spend your {character.UnspentSkillPoints} unspent Skill Point(s) in [K] Skills");
+        }
+        if (character.EquippedItems.Count < 6)
+        {
+            tips.Add("equip empty gear slots in [C] Character");
+        }
+        if (element == DamageElement.Cold && stats.ColdResistance < 0.30f)
+        {
+            tips.Add("craft Cold Resistance at Rovakylä Forge [F]");
+        }
+        else
+        {
+            tips.Add("temper +Max Life or +Armor at Rovakylä Forge [F] and use [Q] Potions early");
+        }
+
+        string advice = string.Join("; ", tips) + ".";
+        if (advice.Length > 1)
+        {
+            advice = char.ToUpperInvariant(advice[0]) + advice[1..];
+        }
+
+        return new PlayerDeathReport
+        {
+            KillerName = killerName,
+            KillerLevel = killerLevel,
+            PlayerLevelAtDeath = character.Level,
+            KillingAttackName = attackName,
+            KillingElement = element,
+            KillingRawDamage = rawDamage,
+            KillingFinalDamage = finalDamage,
+            MitigationPercent = mitigationPercent,
+            PlayerMaxHealth = stats.MaxHealth,
+            DeathWorldPosition = deathPos,
+            DeathSubZoneName = subZone,
+            PrimaryCauseSummary = cause,
+            SurvivalAdvice = advice,
+            RecentHits = new List<DamageLogEntry>(_recentHits)
+        };
     }
 
     /// <summary>
@@ -369,11 +575,21 @@ public partial class GameSession : Node
     }
 
     /// <summary>
-    /// Equips an item from the backpack inventory into its matching <see cref="EquipmentSlot"/>,
+    /// Equips an item from the backpack inventory into its matching <see cref="EquipmentSlot"/>
+    /// (allowing any Ring to equip into either <see cref="EquipmentSlot.Ring1"/> or <see cref="EquipmentSlot.Ring2"/>),
     /// swapping any previously equipped item back into the backpack and persisting the change.
     /// </summary>
-    public bool TryEquipInventoryItem(Guid instanceId)
+    public bool TryEquipInventoryItem(Guid instanceId, EquipmentSlot? preferredTargetSlot = null)
     {
+        return TryEquipInventoryItem(instanceId, out _, preferredTargetSlot);
+    }
+
+    /// <summary>
+    /// Equips an item from the backpack inventory and outputs the actual <paramref name="equippedToSlot"/> used.
+    /// </summary>
+    public bool TryEquipInventoryItem(Guid instanceId, out EquipmentSlot equippedToSlot, EquipmentSlot? preferredTargetSlot = null)
+    {
+        equippedToSlot = EquipmentSlot.MainHand;
         if (ActiveCharacter is null || instanceId == Guid.Empty)
         {
             return false;
@@ -392,21 +608,55 @@ public partial class GameSession : Node
             return false;
         }
 
+        EquipmentSlot targetSlot = ResolveTargetEquipSlot(ActiveCharacter, itemToEquip, preferredTargetSlot);
+        itemToEquip.Slot = targetSlot;
+        equippedToSlot = targetSlot;
+
         ActiveCharacter.InventoryItems.RemoveAt(index);
 
-        if (ActiveCharacter.EquippedItems.TryGetValue(itemToEquip.Slot, out ItemData? previousItem) &&
+        if (ActiveCharacter.EquippedItems.TryGetValue(targetSlot, out ItemData? previousItem) &&
             previousItem is not null)
         {
             ActiveCharacter.InventoryItems.Add(previousItem);
         }
 
-        ActiveCharacter.EquippedItems[itemToEquip.Slot] = itemToEquip;
+        ActiveCharacter.EquippedItems[targetSlot] = itemToEquip;
         RecalculateAndClampVitals();
 
         InventoryOrEquipmentChanged?.Invoke();
         StatsOrVitalsChanged?.Invoke();
         SaveActiveCharacter();
         return true;
+    }
+
+    private static EquipmentSlot ResolveTargetEquipSlot(
+        CharacterSaveData character,
+        ItemData item,
+        EquipmentSlot? preferredTargetSlot)
+    {
+        if (item.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2)
+        {
+            if (preferredTargetSlot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2)
+            {
+                return preferredTargetSlot.Value;
+            }
+
+            bool hasRing1 = character.EquippedItems.TryGetValue(EquipmentSlot.Ring1, out ItemData? r1) && r1 is not null;
+            bool hasRing2 = character.EquippedItems.TryGetValue(EquipmentSlot.Ring2, out ItemData? r2) && r2 is not null;
+
+            if (!hasRing1)
+            {
+                return EquipmentSlot.Ring1;
+            }
+            if (!hasRing2)
+            {
+                return EquipmentSlot.Ring2;
+            }
+
+            return r2!.ItemPower < r1!.ItemPower ? EquipmentSlot.Ring2 : EquipmentSlot.Ring1;
+        }
+
+        return item.Slot;
     }
 
     /// <summary>

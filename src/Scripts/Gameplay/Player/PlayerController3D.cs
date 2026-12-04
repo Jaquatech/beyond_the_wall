@@ -71,7 +71,9 @@ namespace BeyondTheWall.Gameplay.Player
         public bool IsEnemy => false;
 
         /// <inheritdoc />
-        public bool IsAlive => (GameSession.Instance?.CurrentHealth ?? 1f) > 0f && !_isRespawning;
+        public bool IsAlive => (GameSession.Instance?.CurrentHealth ?? 1f) > 0f
+            && GameSession.Instance?.IsPlayerDead != true
+            && !_isRespawning;
 
         /// <inheritdoc />
         public Vector3 TargetCenterGlobal => GlobalPosition + new Vector3(0f, 1.05f, 0f);
@@ -98,6 +100,8 @@ namespace BeyondTheWall.Gameplay.Player
             if (GameSession.Instance != null)
             {
                 GameSession.Instance.SessionStarted -= OnSessionStarted;
+                GameSession.Instance.PlayerDied -= OnPlayerDied;
+                GameSession.Instance.PlayerRespawned -= OnPlayerRespawned;
             }
 
             if (Instance == this)
@@ -121,6 +125,8 @@ namespace BeyondTheWall.Gameplay.Player
             if (GameSession.Instance != null)
             {
                 GameSession.Instance.SessionStarted += OnSessionStarted;
+                GameSession.Instance.PlayerDied += OnPlayerDied;
+                GameSession.Instance.PlayerRespawned += OnPlayerRespawned;
             }
 
             CharacterClassType initialClass = GameSession.Instance?.ActiveCharacter?.ClassType
@@ -206,11 +212,6 @@ namespace BeyondTheWall.Gameplay.Player
             if (_permafrostBarrierTimer > 0f && adjusted.Attacker is IDamageable attacker && attacker.IsEnemy && attacker.IsAlive)
             {
                 attacker.ApplyDamage(BuildDamageInfo(0.35f, DamageElement.Cold, 0f, 2.0f));
-            }
-
-            if (GameSession.Instance != null && GameSession.Instance.CurrentHealth <= 0f)
-            {
-                RespawnAtCamp();
             }
 
             return healthLost;
@@ -334,10 +335,29 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnSessionStarted()
         {
+            _visualBuilder.SetFallenPose(false);
             if (GameSession.Instance?.ActiveCharacter is CharacterSaveData character)
             {
                 RebuildClassVisuals(character.ClassType);
             }
+        }
+
+        private void OnPlayerDied(PlayerDeathReport report)
+        {
+            _dodgeTimer = 0f;
+            _isFellLeaping = false;
+            Velocity = Vector3.Zero;
+            _visualBuilder.SetFallenPose(true);
+            if (GetParent() is Node parentNode)
+            {
+                PlayerDeathstone3D.SpawnAt(parentNode, GlobalPosition, DisplayName, report.PlayerLevelAtDeath);
+            }
+        }
+
+        private void OnPlayerRespawned()
+        {
+            _visualBuilder.SetFallenPose(false);
+            RespawnAtCamp();
         }
 
         private void HandleCombatInputs()

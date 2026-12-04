@@ -235,7 +235,42 @@ namespace BeyondTheWall.Core.Bootstrap
                     throw new InvalidOperationException("OpenRoutamuuriGate did not open the gate.");
                 }
 
-                GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Warrior Mythic Ukon Vasara slam, Sorcerer Chain Lightning, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
+                // 6. Verify Universal Ring Equipping (two Ring1 items automatically fill Ring1 then Ring2)
+                var ringA = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "First Birch Ring", Rarity = ItemRarity.Magic, RequiredLevel = 1, Slot = EquipmentSlot.Ring1, ItemPower = 50, BaseStatValue = 8f };
+                var ringB = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "Second Birch Ring", Rarity = ItemRarity.Magic, RequiredLevel = 1, Slot = EquipmentSlot.Ring1, ItemPower = 70, BaseStatValue = 12f };
+                session.TryPickupItem(ringA);
+                session.TryPickupItem(ringB);
+                if (!session.TryEquipInventoryItem(ringA.InstanceId, out EquipmentSlot slotA) || slotA != EquipmentSlot.Ring1)
+                {
+                    throw new InvalidOperationException("First ring did not equip to Ring1.");
+                }
+                if (!session.TryEquipInventoryItem(ringB.InstanceId, out EquipmentSlot slotB) || slotB != EquipmentSlot.Ring2)
+                {
+                    throw new InvalidOperationException("Second Ring1 item did not auto-equip to empty Ring2 slot.");
+                }
+
+                // 7. Verify Sisu Anti-One-Shot Gate, PlayerDeathReport, 3D Deathstone & Town Respawn
+                session.Heal(session.Stats.MaxHealth);
+                player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rime-General Cleave", 18));
+                if (session.IsPlayerDead || session.CurrentHealth <= 0f)
+                {
+                    throw new InvalidOperationException("Sisu Last Stand failed to prevent one-shot from full HP.");
+                }
+
+                // Second lethal blow while Sisu is on cooldown triggers Death Recap + Deathstone
+                player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rime-General Cleave", 18));
+                if (!session.IsPlayerDead || session.LastDeathReport is null || PlayerDeathstone3D.ActiveDeathstone is null)
+                {
+                    throw new InvalidOperationException("Lethal hit did not produce PlayerDeathReport and ActiveDeathstone.");
+                }
+
+                session.RespawnPlayerInTown();
+                if (session.IsPlayerDead || session.CurrentHealth < session.Stats.MaxHealth * 0.99f)
+                {
+                    throw new InvalidOperationException("RespawnPlayerInTown failed to revive hero.");
+                }
+
+                GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Sisu gate, Deathstone/DeathRecap, Universal Rings, Salvage/Crafting, Skill Tree, and Routamuuri Gate.");
                 GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
                 GetTree().Quit(0);
             }
