@@ -1,0 +1,427 @@
+using System;
+using BeyondTheWall.Core.Models;
+using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Player;
+using BeyondTheWall.Gameplay.World;
+using Godot;
+
+namespace BeyondTheWall.Gameplay.Enemies;
+
+/// <summary>
+/// Categorizes the payload type of a 3D world loot drop.
+/// </summary>
+public enum LootDropKind
+{
+    Equipment = 0,
+    Gold = 1,
+    HealthPotion = 2
+}
+
+/// <summary>
+/// 3D world loot drop rendering a glowing vertical rarity beam and floating billboard nameplate.
+/// Automatically collects Gold and Potions within 3.0m and Equipment within 2.2m of the player.
+/// </summary>
+public partial class LootPickup3D : Node3D
+{
+    private const float GoldPotionCollectRadius = 3.0f;
+    private const float EquipmentCollectRadius = 2.2f;
+    private const float InteractPickupRadius = 3.4f;
+
+    private Node3D? _visualRoot;
+    private Node3D? _propPivot;
+    private Label3D? _nameplate;
+    private float _bobTime;
+    private float _pickupBlockCooldown;
+    private bool _collected;
+
+    /// <summary>Type of loot carried by this world pickup.</summary>
+    public LootDropKind Kind { get; private set; } = LootDropKind.Gold;
+
+    /// <summary>Equipment item payload when <see cref="Kind"/> is <see cref="LootDropKind.Equipment"/>.</summary>
+    public ItemData? Item { get; private set; }
+
+    /// <summary>Gold amount when <see cref="Kind"/> is <see cref="LootDropKind.Gold"/>.</summary>
+    public long GoldAmount { get; private set; }
+
+    /// <summary>Potion count when <see cref="Kind"/> is <see cref="LootDropKind.HealthPotion"/>.</summary>
+    public int PotionCount { get; private set; } = 1;
+
+    /// <inheritdoc />
+    public override void _Ready()
+    {
+        _bobTime = Random.Shared.NextSingle() * Mathf.Tau;
+        RebuildVisuals();
+    }
+
+    /// <inheritdoc />
+    public override void _Process(double delta)
+    {
+        if (_collected)
+        {
+            return;
+        }
+
+        float dt = (float)delta;
+        _bobTime += dt;
+        if (_pickupBlockCooldown > 0f)
+        {
+            _pickupBlockCooldown = Mathf.Max(0f, _pickupBlockCooldown - dt);
+        }
+
+        if (_propPivot is not null)
+        {
+            _propPivot.Rotation = new Vector3(0f, _bobTime * 1.4f, 0f);
+            _propPivot.Position = new Vector3(0f, 0.35f + Mathf.Sin(_bobTime * 2.6f) * 0.08f, 0f);
+        }
+
+        PlayerController3D? player = PlayerController3D.Instance;
+        GameSession? session = GameSession.Instance;
+        if (player is null || !IsInstanceValid(player) || !player.IsAlive || session is null)
+        {
+            return;
+        }
+
+        Vector3 playerPos = player.GlobalPosition;
+        Vector3 deltaPos = playerPos - GlobalPosition;
+        float horizontalDist = new Vector2(deltaPos.X, deltaPos.Z).Length();
+        float verticalDiff = Mathf.Abs(deltaPos.Y);
+        if (verticalDiff > 3.5f)
+        {
+            return;
+        }
+
+        if (Kind == LootDropKind.Gold || Kind == LootDropKind.HealthPotion)
+        {
+            if (horizontalDist <= GoldPotionCollectRadius)
+            {
+                CollectConsumableOrGold(session, player.TargetCenterGlobal);
+            }
+            return;
+        }
+
+        if (Kind == LootDropKind.Equipment && Item is not null)
+        {
+            bool interactPressed = !session.IsUiModalOpen && Input.IsActionJustPressed("jump_interact");
+            if (horizontalDist <= EquipmentCollectRadius || (interactPressed && horizontalDist <= InteractPickupRadius))
+            {
+                CollectEquipment(session, player.TargetCenterGlobal);
+            }
+        }
+    }
+
+    /// <summary>Configures this pickup to hold an equipment <see cref="ItemData"/>.</summary>
+    public void SetupItem(ItemData item)
+    {
+        Kind = LootDropKind.Equipment;
+        Item = item;
+        GoldAmount = 0;
+        PotionCount = 0;
+        if (IsInsideTree())
+        {
+            RebuildVisuals();
+        }
+    }
+
+    /// <summary>Configures this pickup to hold a Gold pile.</summary>
+    public void SetupGold(long amount)
+    {
+        Kind = LootDropKind.Gold;
+        Item = null;
+        GoldAmount = Math.Max(1, amount);
+        PotionCount = 0;
+        if (IsInsideTree())
+        {
+            RebuildVisuals();
+        }
+    }
+
+    /// <summary>Configures this pickup to hold one or more Health Potions.</summary>
+    public void SetupPotion(int count = 1)
+    {
+        Kind = LootDropKind.HealthPotion;
+        Item = null;
+        GoldAmount = 0;
+        PotionCount = Math.Max(1, count);
+        if (IsInsideTree())
+        {
+            RebuildVisuals();
+        }
+    }
+
+    /// <summary>Spawns an equipment drop on the terrain near <paramref name="worldPosition"/>.</summary>
+    public static LootPickup3D SpawnItemDrop(Node parent, Vector3 worldPosition, ItemData item)
+    {
+        LootPickup3D pickup = new LootPickup3D();
+        pickup.SetupItem(item);
+        AttachAtGroundPosition(parent, pickup, worldPosition);
+        return pickup;
+    }
+
+    /// <summary>Spawns a Gold drop on the terrain near <paramref name="worldPosition"/>.</summary>
+    public static LootPickup3D SpawnGoldDrop(Node parent, Vector3 worldPosition, long amount)
+    {
+        LootPickup3D pickup = new LootPickup3D();
+        pickup.SetupGold(amount);
+        AttachAtGroundPosition(parent, pickup, worldPosition);
+        return pickup;
+    }
+
+    /// <summary>Spawns a Health Potion drop on the terrain near <paramref name="worldPosition"/>.</summary>
+    public static LootPickup3D SpawnPotionDrop(Node parent, Vector3 worldPosition, int count = 1)
+    {
+        LootPickup3D pickup = new LootPickup3D();
+        pickup.SetupPotion(count);
+        AttachAtGroundPosition(parent, pickup, worldPosition);
+        return pickup;
+    }
+
+    /// <summary>Returns the canonical display color for a given <see cref="ItemRarity"/>.</summary>
+    public static Color GetRarityColor(ItemRarity rarity) => rarity switch
+    {
+        ItemRarity.Common => new Color(0.92f, 0.94f, 0.98f),
+        ItemRarity.Magic => new Color(0.26f, 0.62f, 1.0f),
+        ItemRarity.Legendary => new Color(1.0f, 0.52f, 0.12f),
+        ItemRarity.Unique => new Color(1.0f, 0.84f, 0.20f),
+        ItemRarity.Mythic => new Color(0.88f, 0.14f, 0.62f),
+        _ => Colors.White
+    };
+
+    private static void AttachAtGroundPosition(Node parent, LootPickup3D pickup, Vector3 worldPosition)
+    {
+        float groundY = LaplandWorldBuilder.Instance?.SampleLaplandHeight(worldPosition.X, worldPosition.Z)
+            ?? worldPosition.Y;
+        Vector3 grounded = new Vector3(worldPosition.X, groundY, worldPosition.Z);
+
+        parent.AddChild(pickup);
+        if (parent.IsInsideTree())
+        {
+            pickup.GlobalPosition = grounded;
+        }
+        else
+        {
+            pickup.Position = grounded;
+        }
+    }
+
+    private void CollectConsumableOrGold(GameSession session, Vector3 feedbackOrigin)
+    {
+        _collected = true;
+        Node popupHost = GetParent() ?? this;
+
+        if (Kind == LootDropKind.Gold)
+        {
+            session.AddGold(GoldAmount);
+            FloatingText3D.Spawn(
+                popupHost,
+                feedbackOrigin + new Vector3(0f, 0.5f, 0f),
+                $"+{GoldAmount} Gold",
+                new Color(1.0f, 0.84f, 0.22f),
+                1.05f,
+                1.0f);
+        }
+        else if (Kind == LootDropKind.HealthPotion)
+        {
+            session.AddPotions(PotionCount);
+            FloatingText3D.Spawn(
+                popupHost,
+                feedbackOrigin + new Vector3(0f, 0.5f, 0f),
+                $"+{PotionCount} Potion",
+                new Color(0.98f, 0.34f, 0.42f),
+                1.05f,
+                1.0f);
+        }
+
+        QueueFree();
+    }
+
+    private void CollectEquipment(GameSession session, Vector3 feedbackOrigin)
+    {
+        if (Item is null)
+        {
+            QueueFree();
+            return;
+        }
+
+        if (session.TryPickupItem(Item))
+        {
+            _collected = true;
+            Node popupHost = GetParent() ?? this;
+            Color color = GetRarityColor(Item.Rarity);
+            FloatingText3D.Spawn(
+                popupHost,
+                feedbackOrigin + new Vector3(0f, 0.7f, 0f),
+                Item.DisplayName,
+                color,
+                1.08f,
+                1.2f);
+            session.PostNotification($"Looted [{Item.Rarity}] {Item.DisplayName}");
+            QueueFree();
+        }
+        else if (_pickupBlockCooldown <= 0f)
+        {
+            _pickupBlockCooldown = 3.0f;
+            session.PostNotification("Backpack full! Salvage gear at Rovakylä Forge.");
+        }
+    }
+
+    private void RebuildVisuals()
+    {
+        if (_visualRoot is not null && IsInstanceValid(_visualRoot))
+        {
+            _visualRoot.QueueFree();
+        }
+
+        _visualRoot = new Node3D { Name = "LootVisuals" };
+        AddChild(_visualRoot);
+
+        Color accentColor;
+        string labelText;
+        float beamHeight;
+        float beamRadius;
+
+        if (Kind == LootDropKind.Equipment && Item is not null)
+        {
+            accentColor = GetRarityColor(Item.Rarity);
+            labelText = Item.Rarity >= ItemRarity.Unique
+                ? $"[{Item.Rarity}] {Item.DisplayName}"
+                : Item.DisplayName;
+            (beamHeight, beamRadius) = Item.Rarity switch
+            {
+                ItemRarity.Mythic => (5.2f, 0.22f),
+                ItemRarity.Unique => (4.2f, 0.18f),
+                ItemRarity.Legendary => (3.5f, 0.15f),
+                ItemRarity.Magic => (2.5f, 0.11f),
+                _ => (1.7f, 0.08f)
+            };
+        }
+        else if (Kind == LootDropKind.HealthPotion)
+        {
+            accentColor = new Color(0.95f, 0.18f, 0.28f);
+            labelText = PotionCount > 1 ? $"Health Potion x{PotionCount}" : "Health Potion";
+            beamHeight = 1.4f;
+            beamRadius = 0.07f;
+        }
+        else
+        {
+            accentColor = new Color(1.0f, 0.82f, 0.18f);
+            labelText = $"{GoldAmount} Gold";
+            beamHeight = 1.25f;
+            beamRadius = 0.065f;
+        }
+
+        // Additive unshaded vertical rarity beam.
+        StandardMaterial3D beamMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = new Color(accentColor.R, accentColor.G, accentColor.B, 0.42f),
+            DisableReceiveShadows = true
+        };
+
+        MeshInstance3D beamMesh = new MeshInstance3D
+        {
+            Name = "RarityBeam",
+            Mesh = new CylinderMesh
+            {
+                TopRadius = beamRadius * 0.28f,
+                BottomRadius = beamRadius,
+                Height = beamHeight,
+                RadialSegments = 14
+            },
+            MaterialOverride = beamMaterial,
+            Position = new Vector3(0f, beamHeight * 0.5f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _visualRoot.AddChild(beamMesh);
+
+        // Ground halo ring under drop.
+        StandardMaterial3D haloMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(accentColor.R, accentColor.G, accentColor.B, 0.55f)
+        };
+        MeshInstance3D haloRing = new MeshInstance3D
+        {
+            Name = "GroundHalo",
+            Mesh = new TorusMesh
+            {
+                InnerRadius = beamRadius * 1.4f,
+                OuterRadius = beamRadius * 2.2f,
+                Rings = 16,
+                RingSegments = 8
+            },
+            MaterialOverride = haloMaterial,
+            Position = new Vector3(0f, 0.04f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _visualRoot.AddChild(haloRing);
+
+        // Rotating 3D drop prop at base.
+        _propPivot = new Node3D
+        {
+            Name = "DropPropPivot",
+            Position = new Vector3(0f, 0.35f, 0f)
+        };
+        _visualRoot.AddChild(_propPivot);
+
+        StandardMaterial3D propMaterial = new StandardMaterial3D
+        {
+            AlbedoColor = accentColor,
+            Metallic = Kind == LootDropKind.HealthPotion ? 0.15f : 0.72f,
+            Roughness = Kind == LootDropKind.HealthPotion ? 0.18f : 0.32f,
+            EmissionEnabled = true,
+            Emission = accentColor,
+            EmissionEnergyMultiplier = 0.85f
+        };
+
+        Mesh propMesh = Kind switch
+        {
+            LootDropKind.Gold => new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.24f, Height = 0.12f, RadialSegments = 12 },
+            LootDropKind.HealthPotion => new CapsuleMesh { Radius = 0.13f, Height = 0.36f },
+            _ => new BoxMesh { Size = new Vector3(0.36f, 0.28f, 0.26f) }
+        };
+
+        MeshInstance3D propInstance = new MeshInstance3D
+        {
+            Name = "DropMesh",
+            Mesh = propMesh,
+            MaterialOverride = propMaterial
+        };
+        _propPivot.AddChild(propInstance);
+
+        if (Kind == LootDropKind.Equipment && Item is not null && Item.Rarity >= ItemRarity.Legendary)
+        {
+            OmniLight3D glowLight = new OmniLight3D
+            {
+                Name = "RarityLight",
+                LightColor = accentColor,
+                LightEnergy = Item.Rarity == ItemRarity.Mythic ? 2.4f : 1.5f,
+                OmniRange = 4.5f,
+                Position = new Vector3(0f, 0.8f, 0f)
+            };
+            _visualRoot.AddChild(glowLight);
+        }
+
+        // Floating billboard item nameplate.
+        _nameplate = new Label3D
+        {
+            Name = "Nameplate",
+            Text = labelText,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            NoDepthTest = true,
+            RenderPriority = 8,
+            OutlineRenderPriority = 7,
+            FontSize = Kind == LootDropKind.Equipment && Item?.Rarity >= ItemRarity.Unique ? 30 : 24,
+            OutlineSize = 6,
+            PixelSize = 0.007f,
+            Modulate = accentColor,
+            OutlineModulate = new Color(0.03f, 0.03f, 0.05f, 0.95f),
+            Position = new Vector3(0f, MathF.Min(beamHeight * 0.55f + 0.55f, 2.35f), 0f)
+        };
+        _visualRoot.AddChild(_nameplate);
+    }
+}

@@ -1,0 +1,505 @@
+using System;
+using BeyondTheWall.Core.Models;
+using Godot;
+
+namespace BeyondTheWall.Gameplay.Player
+{
+    /// <summary>
+    /// Builds and procedurally animates the articulated 3D character rig for either the
+    /// armored <b>Warrior (Soturi)</b> wielding a rune-etched 2H Bog-Iron Maul or the
+    /// robed <b>Sorcerer (Tietäjä)</b> wielding a crystal-tipped Runic Staff.
+    /// </summary>
+    public partial class PlayerVisualBuilder : Node3D
+    {
+        private enum AnimAction
+        {
+            None = 0,
+            Swing = 1,
+            Slam = 2,
+            Cast = 3,
+            Dodge = 4
+        }
+
+        private Node3D? _rigRoot;
+        private Node3D? _torsoPivot;
+        private Node3D? _headPivot;
+        private Node3D? _cloakPivot;
+        private Node3D? _leftArmPivot;
+        private Node3D? _rightArmPivot;
+        private Node3D? _leftLegPivot;
+        private Node3D? _rightLegPivot;
+        private Node3D? _weaponPivot;
+        private Node3D? _weaponTipMarker;
+        private MeshInstance3D? _auraShell;
+        private StandardMaterial3D? _auraMaterial;
+
+        private CharacterClassType _currentClass = CharacterClassType.Warrior;
+        private AnimAction _activeAnim = AnimAction.None;
+        private float _animElapsed;
+        private float _animDuration = 0.35f;
+        private float _walkPhase;
+        private float _idleBreathPhase;
+
+        /// <summary>
+        /// Gets the world-space position of the equipped weapon tip (staff crystal or maul head)
+        /// for spawning ranged projectiles and lightning arcs.
+        /// </summary>
+        public Vector3 WeaponTipGlobalPosition =>
+            _weaponTipMarker != null && IsInstanceValid(_weaponTipMarker)
+                ? _weaponTipMarker.GlobalPosition
+                : GlobalPosition + new Vector3(0f, 1.35f, 0f) - (GlobalTransform.Basis.Z * 0.7f);
+
+        /// <summary>
+        /// Rebuilds the entire 3D character rig for the specified class archetype.
+        /// </summary>
+        public void Rebuild(CharacterClassType classType)
+        {
+            _currentClass = classType;
+
+            if (_rigRoot != null && IsInstanceValid(_rigRoot))
+            {
+                RemoveChild(_rigRoot);
+                _rigRoot.QueueFree();
+            }
+
+            _rigRoot = new Node3D { Name = "CharacterRig" };
+            AddChild(_rigRoot);
+
+            if (classType == CharacterClassType.Warrior)
+            {
+                BuildWarriorRig(_rigRoot);
+            }
+            else
+            {
+                BuildSorcererRig(_rigRoot);
+            }
+
+            BuildAuraShell(_rigRoot);
+            _activeAnim = AnimAction.None;
+            _animElapsed = 0f;
+        }
+
+        /// <summary>
+        /// Triggers a horizontal cleave / cast flick animation.
+        /// </summary>
+        public void PlayAttackSwing()
+        {
+            _activeAnim = AnimAction.Swing;
+            _animElapsed = 0f;
+            _animDuration = _currentClass == CharacterClassType.Warrior ? 0.36f : 0.28f;
+        }
+
+        /// <summary>
+        /// Triggers a heavy overhead two-handed smash animation.
+        /// </summary>
+        public void PlayOverheadSlam()
+        {
+            _activeAnim = AnimAction.Slam;
+            _animElapsed = 0f;
+            _animDuration = 0.52f;
+        }
+
+        /// <summary>
+        /// Triggers an arcane spell-channel or warcry gesture.
+        /// </summary>
+        public void PlaySpellCast(bool isUltimate = false)
+        {
+            _activeAnim = AnimAction.Cast;
+            _animElapsed = 0f;
+            _animDuration = isUltimate ? 0.65f : 0.42f;
+        }
+
+        /// <summary>
+        /// Triggers a forward-leaning evasive dodge-roll animation.
+        /// </summary>
+        public void PlayDodgeRoll()
+        {
+            _activeAnim = AnimAction.Dodge;
+            _animElapsed = 0f;
+            _animDuration = 0.45f;
+        }
+
+        /// <summary>
+        /// Toggles a glowing defensive/ultimate aura shell around the character torso.
+        /// </summary>
+        public void SetAuraActive(bool active, Color color)
+        {
+            if (_auraShell == null || _auraMaterial == null)
+            {
+                return;
+            }
+
+            _auraShell.Visible = active;
+            if (active)
+            {
+                _auraMaterial.AlbedoColor = new Color(color.R, color.G, color.B, 0.22f);
+                _auraMaterial.Emission = color;
+            }
+        }
+
+        /// <summary>
+        /// Advances procedural locomotion, cloak sway, and combat swing/cast animations each frame.
+        /// </summary>
+        public void UpdateAnimation(float delta, Vector3 horizontalVelocity, bool isGrounded, bool isDodging)
+        {
+            if (_rigRoot == null || _torsoPivot == null)
+            {
+                return;
+            }
+
+            _idleBreathPhase += delta * 2.4f;
+            float speed = new Vector2(horizontalVelocity.X, horizontalVelocity.Z).Length();
+            float moveBlend = Mathf.Clamp(speed / 6.8f, 0f, 1.35f);
+
+            if (isGrounded && speed > 0.25f)
+            {
+                _walkPhase += delta * (6.2f + (moveBlend * 3.2f));
+            }
+            else
+            {
+                _walkPhase = Mathf.Lerp(_walkPhase, 0f, Mathf.Min(1f, delta * 6f));
+            }
+
+            float legSwing = isGrounded ? Mathf.Sin(_walkPhase) * 0.55f * Mathf.Min(1f, moveBlend) : 0.35f;
+            if (_leftLegPivot != null)
+            {
+                _leftLegPivot.Rotation = new Vector3(legSwing, 0f, 0f);
+            }
+
+            if (_rightLegPivot != null)
+            {
+                _rightLegPivot.Rotation = new Vector3(-legSwing, 0f, 0f);
+            }
+
+            if (_cloakPivot != null)
+            {
+                float cloakLift = -0.14f - (moveBlend * 0.45f) - (Mathf.Sin(_walkPhase * 2f) * 0.06f * moveBlend);
+                _cloakPivot.Rotation = new Vector3(cloakLift, 0f, 0f);
+            }
+
+            if (isDodging && _activeAnim != AnimAction.Dodge)
+            {
+                PlayDodgeRoll();
+            }
+
+            if (_activeAnim == AnimAction.None)
+            {
+                float bob = isGrounded
+                    ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.055f * Mathf.Min(1f, moveBlend)
+                    : 0.04f;
+                float breath = Mathf.Sin(_idleBreathPhase) * 0.015f;
+
+                _rigRoot.Position = new Vector3(0f, bob, 0f);
+                _rigRoot.Rotation = Vector3.Zero;
+                _torsoPivot.Rotation = new Vector3(-0.08f * moveBlend + breath, 0f, 0f);
+
+                float armSwing = isGrounded ? Mathf.Sin(_walkPhase) * 0.42f * Mathf.Min(1f, moveBlend) : -0.3f;
+                if (_leftArmPivot != null)
+                {
+                    _leftArmPivot.Rotation = new Vector3(-armSwing, 0f, -0.10f);
+                }
+
+                if (_rightArmPivot != null)
+                {
+                    float readyOffset = _currentClass == CharacterClassType.Warrior ? 0.32f : 0.42f;
+                    _rightArmPivot.Rotation = new Vector3(readyOffset + (armSwing * 0.45f), 0f, 0.12f);
+                }
+
+                if (_headPivot != null)
+                {
+                    _headPivot.Rotation = new Vector3(breath * 0.8f, 0f, 0f);
+                }
+
+                return;
+            }
+
+            _animElapsed += delta;
+            float t = Mathf.Clamp(_animElapsed / _animDuration, 0f, 1f);
+            ApplyActionPose(t);
+
+            if (t >= 1f)
+            {
+                _activeAnim = AnimAction.None;
+                _rigRoot.Rotation = Vector3.Zero;
+                _rigRoot.Position = Vector3.Zero;
+            }
+        }
+
+        private void ApplyActionPose(float t)
+        {
+            if (_rigRoot == null || _torsoPivot == null || _rightArmPivot == null || _leftArmPivot == null)
+            {
+                return;
+            }
+
+            switch (_activeAnim)
+            {
+                case AnimAction.Swing:
+                {
+                    // Quick windup -> wide horizontal cleave across front.
+                    float sweep = t < 0.25f
+                        ? Mathf.Lerp(0f, -0.75f, t / 0.25f)
+                        : Mathf.Lerp(-0.75f, 1.15f, (t - 0.25f) / 0.75f);
+                    float arch = Mathf.Sin(t * Mathf.Pi);
+                    _torsoPivot.Rotation = new Vector3(0.18f * arch, -sweep * 0.45f, 0f);
+                    _rightArmPivot.Rotation = new Vector3(1.25f * arch + 0.35f, sweep * 0.95f, -0.65f * arch);
+                    _leftArmPivot.Rotation = new Vector3(0.55f * arch, sweep * 0.35f, -0.18f);
+                    break;
+                }
+
+                case AnimAction.Slam:
+                {
+                    // High overhead lift (0..0.42) -> violent downward ground smash (0.42..1.0).
+                    float raise = t < 0.42f
+                        ? Mathf.Lerp(0.4f, 2.55f, t / 0.42f)
+                        : Mathf.Lerp(2.55f, -0.35f, Mathf.Pow((t - 0.42f) / 0.58f, 0.65f));
+                    float lean = t < 0.42f
+                        ? Mathf.Lerp(0f, -0.18f, t / 0.42f)
+                        : Mathf.Lerp(-0.18f, 0.38f, (t - 0.42f) / 0.58f);
+                    _torsoPivot.Rotation = new Vector3(lean, 0f, 0f);
+                    _rightArmPivot.Rotation = new Vector3(raise, -0.18f, 0.14f);
+                    _leftArmPivot.Rotation = new Vector3(raise * 0.9f, 0.22f, -0.14f);
+                    break;
+                }
+
+                case AnimAction.Cast:
+                {
+                    float surge = Mathf.Sin(t * Mathf.Pi);
+                    _torsoPivot.Rotation = new Vector3(-0.14f * surge, 0f, 0f);
+                    _rightArmPivot.Rotation = new Vector3(1.55f * surge + 0.35f, 0f, 0.22f * surge);
+                    _leftArmPivot.Rotation = new Vector3(1.25f * surge, 0f, -0.35f * surge);
+                    break;
+                }
+
+                case AnimAction.Dodge:
+                {
+                    // Dynamic 360-degree tucked roll around X axis forward (-Z).
+                    float rollAngle = -t * Mathf.Tau;
+                    float drop = Mathf.Sin(t * Mathf.Pi) * -0.28f;
+                    _rigRoot.Position = new Vector3(0f, 0.55f + drop, 0f);
+                    _rigRoot.Rotation = new Vector3(rollAngle, 0f, 0f);
+                    // Keep limbs tucked slightly during spin.
+                    _rightArmPivot.Rotation = new Vector3(0.95f, 0f, 0.2f);
+                    _leftArmPivot.Rotation = new Vector3(0.95f, 0f, -0.2f);
+                    break;
+                }
+            }
+        }
+
+        private void BuildWarriorRig(Node3D root)
+        {
+            StandardMaterial3D ironMat = CreatePbrMaterial(new Color(0.32f, 0.35f, 0.39f), 0.86f, 0.36f);
+            StandardMaterial3D darkSteelMat = CreatePbrMaterial(new Color(0.18f, 0.20f, 0.23f), 0.88f, 0.42f);
+            StandardMaterial3D leatherMat = CreatePbrMaterial(new Color(0.24f, 0.16f, 0.11f), 0.08f, 0.82f);
+            StandardMaterial3D furCloakMat = CreatePbrMaterial(new Color(0.16f, 0.14f, 0.13f), 0.02f, 0.92f);
+            StandardMaterial3D skinMat = CreatePbrMaterial(new Color(0.76f, 0.62f, 0.53f), 0.02f, 0.72f);
+            StandardMaterial3D runeGlowMat = CreateEmissiveMaterial(new Color(0.95f, 0.65f, 0.22f), 2.8f);
+
+            // Legs
+            _leftLegPivot = CreateLimb(root, "LeftLeg", new Vector3(-0.17f, 0.82f, 0f), new Vector3(0.20f, 0.78f, 0.22f), darkSteelMat);
+            _rightLegPivot = CreateLimb(root, "RightLeg", new Vector3(0.17f, 0.82f, 0f), new Vector3(0.20f, 0.78f, 0.22f), darkSteelMat);
+
+            // Armored Torso
+            _torsoPivot = new Node3D { Name = "TorsoPivot", Position = new Vector3(0f, 0.86f, 0f) };
+            root.AddChild(_torsoPivot);
+
+            AddBox(_torsoPivot, "ChestArmor", new Vector3(0f, 0.34f, 0f), new Vector3(0.62f, 0.62f, 0.38f), ironMat);
+            AddBox(_torsoPivot, "Belt", new Vector3(0f, 0.04f, 0f), new Vector3(0.56f, 0.14f, 0.36f), leatherMat);
+            AddBox(_torsoPivot, "ChestRune", new Vector3(0f, 0.38f, -0.20f), new Vector3(0.14f, 0.20f, 0.03f), runeGlowMat);
+
+            // Wolf-pelt Cloak
+            _cloakPivot = new Node3D { Name = "CloakPivot", Position = new Vector3(0f, 0.58f, 0.20f) };
+            _torsoPivot.AddChild(_cloakPivot);
+            AddBox(_cloakPivot, "CloakDrape", new Vector3(0f, -0.48f, 0.04f), new Vector3(0.58f, 0.96f, 0.07f), furCloakMat);
+
+            // Head + Horned Bog-Iron Helm
+            _headPivot = new Node3D { Name = "HeadPivot", Position = new Vector3(0f, 0.68f, 0f) };
+            _torsoPivot.AddChild(_headPivot);
+
+            AddBox(_headPivot, "Face", new Vector3(0f, 0.16f, 0f), new Vector3(0.28f, 0.28f, 0.28f), skinMat);
+            AddBox(_headPivot, "HelmDome", new Vector3(0f, 0.24f, 0f), new Vector3(0.34f, 0.24f, 0.34f), ironMat);
+            AddBox(_headPivot, "HelmNasal", new Vector3(0f, 0.15f, -0.16f), new Vector3(0.08f, 0.16f, 0.05f), darkSteelMat);
+            AddHorn(_headPivot, new Vector3(-0.20f, 0.30f, 0f), 0.45f, darkSteelMat);
+            AddHorn(_headPivot, new Vector3(0.20f, 0.30f, 0f), -0.45f, darkSteelMat);
+
+            // Heavy Pauldrons + Arms
+            _leftArmPivot = CreateLimb(_torsoPivot, "LeftArm", new Vector3(-0.40f, 0.56f, 0f), new Vector3(0.18f, 0.64f, 0.18f), leatherMat);
+            AddBox(_leftArmPivot, "LeftPauldron", new Vector3(-0.04f, 0.04f, 0f), new Vector3(0.28f, 0.22f, 0.28f), ironMat);
+
+            _rightArmPivot = CreateLimb(_torsoPivot, "RightArm", new Vector3(0.40f, 0.56f, 0f), new Vector3(0.18f, 0.64f, 0.18f), leatherMat);
+            AddBox(_rightArmPivot, "RightPauldron", new Vector3(0.04f, 0.04f, 0f), new Vector3(0.28f, 0.22f, 0.28f), ironMat);
+
+            // 2H Bog-Iron Maul in Right Hand
+            _weaponPivot = new Node3D
+            {
+                Name = "MaulPivot",
+                Position = new Vector3(0f, -0.58f, -0.06f),
+                Rotation = new Vector3(Mathf.DegToRad(72f), 0f, 0f)
+            };
+            _rightArmPivot.AddChild(_weaponPivot);
+
+            StandardMaterial3D woodMat = CreatePbrMaterial(new Color(0.28f, 0.18f, 0.10f), 0.05f, 0.85f);
+            AddCylinder(_weaponPivot, "MaulShaft", new Vector3(0f, 0.45f, 0f), 0.042f, 1.65f, woodMat);
+            AddBox(_weaponPivot, "MaulHead", new Vector3(0f, 1.18f, 0f), new Vector3(0.32f, 0.30f, 0.56f), darkSteelMat);
+            AddBox(_weaponPivot, "MaulRuneBand", new Vector3(0f, 1.18f, 0f), new Vector3(0.34f, 0.08f, 0.42f), runeGlowMat);
+
+            _weaponTipMarker = new Node3D { Name = "WeaponTip", Position = new Vector3(0f, 1.25f, -0.28f) };
+            _weaponPivot.AddChild(_weaponTipMarker);
+        }
+
+        private void BuildSorcererRig(Node3D root)
+        {
+            StandardMaterial3D robeMat = CreatePbrMaterial(new Color(0.10f, 0.17f, 0.28f), 0.08f, 0.86f);
+            StandardMaterial3D trimMat = CreatePbrMaterial(new Color(0.62f, 0.68f, 0.76f), 0.72f, 0.32f);
+            StandardMaterial3D furMantleMat = CreatePbrMaterial(new Color(0.32f, 0.34f, 0.38f), 0.02f, 0.94f);
+            StandardMaterial3D skinMat = CreatePbrMaterial(new Color(0.78f, 0.68f, 0.62f), 0.02f, 0.70f);
+            StandardMaterial3D crystalMat = CreateEmissiveMaterial(new Color(0.32f, 0.92f, 1.0f), 3.4f);
+
+            // Legs under layered coat
+            _leftLegPivot = CreateLimb(root, "LeftLeg", new Vector3(-0.14f, 0.80f, 0f), new Vector3(0.17f, 0.76f, 0.18f), robeMat);
+            _rightLegPivot = CreateLimb(root, "RightLeg", new Vector3(0.14f, 0.80f, 0f), new Vector3(0.17f, 0.76f, 0.18f), robeMat);
+
+            // Robed Torso
+            _torsoPivot = new Node3D { Name = "TorsoPivot", Position = new Vector3(0f, 0.84f, 0f) };
+            root.AddChild(_torsoPivot);
+
+            AddBox(_torsoPivot, "RobeChest", new Vector3(0f, 0.33f, 0f), new Vector3(0.50f, 0.62f, 0.32f), robeMat);
+            AddBox(_torsoPivot, "RunicSash", new Vector3(0f, 0.05f, 0f), new Vector3(0.52f, 0.12f, 0.34f), trimMat);
+            AddBox(_torsoPivot, "ArcaneSigil", new Vector3(0f, 0.38f, -0.17f), new Vector3(0.12f, 0.16f, 0.02f), crystalMat);
+
+            // Flowing Sorcerer Mantle / Cloak
+            _cloakPivot = new Node3D { Name = "CloakPivot", Position = new Vector3(0f, 0.58f, 0.18f) };
+            _torsoPivot.AddChild(_cloakPivot);
+            AddBox(_cloakPivot, "RobeCloak", new Vector3(0f, -0.52f, 0.04f), new Vector3(0.52f, 1.02f, 0.06f), robeMat);
+
+            // Head + Fur-Lined Hood + Runic Circlet
+            _headPivot = new Node3D { Name = "HeadPivot", Position = new Vector3(0f, 0.66f, 0f) };
+            _torsoPivot.AddChild(_headPivot);
+
+            AddBox(_headPivot, "Face", new Vector3(0f, 0.16f, 0f), new Vector3(0.25f, 0.26f, 0.25f), skinMat);
+            AddBox(_headPivot, "Hood", new Vector3(0f, 0.21f, 0.03f), new Vector3(0.34f, 0.32f, 0.34f), robeMat);
+            AddBox(_headPivot, "CircletGem", new Vector3(0f, 0.28f, -0.15f), new Vector3(0.08f, 0.06f, 0.03f), crystalMat);
+
+            // Fur Mantles + Arms
+            _leftArmPivot = CreateLimb(_torsoPivot, "LeftArm", new Vector3(-0.33f, 0.54f, 0f), new Vector3(0.15f, 0.60f, 0.15f), robeMat);
+            AddBox(_leftArmPivot, "LeftMantle", new Vector3(-0.02f, 0.03f, 0f), new Vector3(0.24f, 0.16f, 0.24f), furMantleMat);
+
+            _rightArmPivot = CreateLimb(_torsoPivot, "RightArm", new Vector3(0.33f, 0.54f, 0f), new Vector3(0.15f, 0.60f, 0.15f), robeMat);
+            AddBox(_rightArmPivot, "RightMantle", new Vector3(0.02f, 0.03f, 0f), new Vector3(0.24f, 0.16f, 0.24f), furMantleMat);
+
+            // Crystal-Tipped Tietäjä Staff in Right Hand
+            _weaponPivot = new Node3D
+            {
+                Name = "StaffPivot",
+                Position = new Vector3(0f, -0.54f, -0.06f),
+                Rotation = new Vector3(Mathf.DegToRad(58f), 0f, 0f)
+            };
+            _rightArmPivot.AddChild(_weaponPivot);
+
+            StandardMaterial3D birchStaffMat = CreatePbrMaterial(new Color(0.30f, 0.24f, 0.18f), 0.06f, 0.78f);
+            AddCylinder(_weaponPivot, "StaffShaft", new Vector3(0f, 0.52f, 0f), 0.034f, 1.85f, birchStaffMat);
+            AddCylinder(_weaponPivot, "StaffFerrule", new Vector3(0f, 1.38f, 0f), 0.055f, 0.16f, trimMat);
+
+            MeshInstance3D crystal = new()
+            {
+                Name = "StaffCrystal",
+                Mesh = new PrismMesh { Size = new Vector3(0.20f, 0.34f, 0.20f) },
+                Position = new Vector3(0f, 1.62f, 0f),
+                MaterialOverride = crystalMat
+            };
+            _weaponPivot.AddChild(crystal);
+
+            _weaponTipMarker = new Node3D { Name = "WeaponTip", Position = new Vector3(0f, 1.66f, 0f) };
+            _weaponPivot.AddChild(_weaponTipMarker);
+        }
+
+        private void BuildAuraShell(Node3D root)
+        {
+            _auraMaterial = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.45f, 0.85f, 1.0f, 0.22f),
+                EmissionEnabled = true,
+                Emission = new Color(0.45f, 0.85f, 1.0f),
+                EmissionEnergyMultiplier = 2.0f,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+
+            _auraShell = new MeshInstance3D
+            {
+                Name = "BuffAuraShell",
+                Mesh = new CapsuleMesh { Radius = 0.62f, Height = 1.95f },
+                Position = new Vector3(0f, 1.02f, 0f),
+                MaterialOverride = _auraMaterial,
+                Visible = false
+            };
+            root.AddChild(_auraShell);
+        }
+
+        private static Node3D CreateLimb(Node parent, string name, Vector3 pivotPos, Vector3 size, StandardMaterial3D mat)
+        {
+            Node3D pivot = new() { Name = name, Position = pivotPos };
+            parent.AddChild(pivot);
+            AddBox(pivot, name + "Mesh", new Vector3(0f, -size.Y * 0.45f, 0f), size, mat);
+            return pivot;
+        }
+
+        private static void AddBox(Node parent, string name, Vector3 pos, Vector3 size, StandardMaterial3D mat)
+        {
+            MeshInstance3D mesh = new()
+            {
+                Name = name,
+                Mesh = new BoxMesh { Size = size },
+                Position = pos,
+                MaterialOverride = mat
+            };
+            parent.AddChild(mesh);
+        }
+
+        private static void AddCylinder(Node parent, string name, Vector3 pos, float radius, float height, StandardMaterial3D mat)
+        {
+            MeshInstance3D mesh = new()
+            {
+                Name = name,
+                Mesh = new CylinderMesh { TopRadius = radius, BottomRadius = radius, Height = height, RadialSegments = 10 },
+                Position = pos,
+                MaterialOverride = mat
+            };
+            parent.AddChild(mesh);
+        }
+
+        private static void AddHorn(Node parent, Vector3 pos, float tiltZ, StandardMaterial3D mat)
+        {
+            MeshInstance3D horn = new()
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.01f, BottomRadius = 0.045f, Height = 0.24f, RadialSegments = 8 },
+                Position = pos,
+                Rotation = new Vector3(0.2f, 0f, tiltZ),
+                MaterialOverride = mat
+            };
+            parent.AddChild(horn);
+        }
+
+        private static StandardMaterial3D CreatePbrMaterial(Color albedo, float metallic, float roughness)
+        {
+            return new StandardMaterial3D
+            {
+                AlbedoColor = albedo,
+                Metallic = metallic,
+                Roughness = roughness
+            };
+        }
+
+        private static StandardMaterial3D CreateEmissiveMaterial(Color color, float energy)
+        {
+            return new StandardMaterial3D
+            {
+                AlbedoColor = color,
+                EmissionEnabled = true,
+                Emission = color,
+                EmissionEnergyMultiplier = energy,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+        }
+    }
+}

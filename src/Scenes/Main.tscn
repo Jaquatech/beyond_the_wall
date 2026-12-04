@@ -1,12 +1,16 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Core/Bootstrap/GameBootstrap.cs" id="1_bootstrap"]
+[ext_resource type="Script" path="res://Scripts/Gameplay/World/LaplandWorldBuilder.cs" id="2_world"]
+[ext_resource type="Script" path="res://Scripts/Gameplay/Player/PlayerController3D.cs" id="3_player"]
+[ext_resource type="Script" path="res://Scripts/UI/GameUiRoot.cs" id="4_ui"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_nordic"]
-sky_top_color = Color(0.08, 0.14, 0.24, 1)
-sky_horizon_color = Color(0.36, 0.48, 0.58, 1)
-ground_bottom_color = Color(0.07, 0.09, 0.12, 1)
-ground_horizon_color = Color(0.24, 0.31, 0.37, 1)
+sky_top_color = Color(0.06, 0.11, 0.2, 1)
+sky_horizon_color = Color(0.32, 0.43, 0.54, 1)
+ground_bottom_color = Color(0.05, 0.07, 0.1, 1)
+ground_horizon_color = Color(0.22, 0.29, 0.36, 1)
+sun_angle_max = 28.0
 
 [sub_resource type="Sky" id="Sky_nordic"]
 sky_material = SubResource("ProceduralSkyMaterial_nordic")
@@ -15,6 +19,15 @@ sky_material = SubResource("ProceduralSkyMaterial_nordic")
 background_mode = 2
 sky = SubResource("Sky_nordic")
 ambient_light_source = 3
+ambient_light_sky_contribution = 0.75
+tonemap_mode = 3
+ssao_enabled = true
+glow_enabled = true
+glow_intensity = 0.45
+glow_bloom = 0.08
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.0085
+volumetric_fog_albedo = Color(0.68, 0.78, 0.88, 1)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_bootstrap")
@@ -23,11 +36,18 @@ script = ExtResource("1_bootstrap")
 environment = SubResource("Environment_nordic")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 12, 0)
-light_color = Color(0.92, 0.94, 0.98, 1)
-light_energy = 1.1
+transform = Transform3D(0.866025, -0.321394, 0.383022, 0, 0.766044, 0.642788, -0.5, -0.55667, 0.663414, 0, 28, 0)
+light_color = Color(0.9, 0.94, 1, 1)
+light_energy = 1.25
 shadow_enabled = true
+directional_shadow_max_distance = 180.0
 
-[node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 4, 10)
-current = true
+[node name="LaplandWorld" type="Node3D" parent="."]
+script = ExtResource("2_world")
+
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 2)
+script = ExtResource("3_player")
+
+[node name="GameUi" type="CanvasLayer" parent="."]
+script = ExtResource("4_ui")

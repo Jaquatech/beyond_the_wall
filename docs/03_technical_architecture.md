@@ -17,7 +17,7 @@ Why Godot 4 (.NET) is the strongest choice for an AI-built realistic 3D ARPG ove
 | **Recast Navigation** (`recastnavigation`) | Multi-threaded 3D navmesh baking & mob crowd pathfinding | **Built into Godot Core** (`NavigationServer3D`) |
 | **meshoptimizer** (`zeux/meshoptimizer`) | Automatic vertex-cache optimization & mesh LOD generation on import | **Built into Godot Core** (3D asset import pipeline) |
 | **Terrain3D** (`TokisanGames/Terrain3D`) | Clipmap open-zone Lapland terrain, 32 PBR height-blended textures, GPU grass/foliage, dynamic Jolt collision | **Adopt (C++ GDExtension)** |
-| **FastNoise2** (`Auburn/FastNoise2`) | AVX2/SIMD procedural noise to stamp Finnish fells, valleys, and biome masks into `Terrain3D` | **Adopt (`zylann.fastnoise2` GDExtension)** |
+| **FastNoise (Auburn)** | Procedural noise to stamp Finnish fells, valleys, and PBR textures into `Terrain3D` | **Built into Godot 4.7 Core** (`FastNoiseLite` C++ module; avoids stale 2024 alpha GDExtension ABI mismatch) |
 | **Material Maker** (`RodZill4/material-maker`) | Procedural Substance-style PBR textures (snow, granite, bog-iron, bark); `.ptex` graphs are plain JSON! | **Adopt (Companion tool + Godot `.tres`/PBR export)** |
 | **Effekseer** (`EffekseerForGodot4`) | Complex ARPG spell & boss VFX (*Chain Lightning* arcs, *Hammer of the Ancients* shockwaves, frost auras) | **Adopt (C++ GDExtension + free VFX libraries)** |
 | **godot_voxel** (`Zylann/godot_voxel`) | Volumetric/destructible voxel terrain *(Overlaps with `Terrain3D`)* | **Skip** in favor of `Terrain3D` + modular cave meshes for sharper PBR visuals & higher FPS |

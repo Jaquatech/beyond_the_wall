@@ -1,0 +1,652 @@
+using System;
+using System.Collections.Generic;
+using BeyondTheWall.Core.Input;
+using BeyondTheWall.Core.Models;
+using BeyondTheWall.Core.RPG;
+using Godot;
+
+namespace BeyondTheWall.UI;
+
+/// <summary>
+/// Custom canvas control responsible for drawing glowing prerequisite lines and positioning clickable skill nodes.
+/// </summary>
+internal sealed partial class SkillGraphCanvas : Control
+{
+    private const float NodeWidth = 148f;
+    private const float NodeHeight = 68f;
+    private const float PadX = 96f;
+    private const float PadY = 58f;
+
+    private readonly Dictionary<string, Button> _nodeButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Vector2> _nodeCenters = new(StringComparer.Ordinal);
+
+    private IReadOnlyList<SkillNodeDefinition> _nodes = Array.Empty<SkillNodeDefinition>();
+    private CharacterSaveData? _character;
+    private string? _selectedNodeId;
+
+    public event Action<string>? NodeSelected;
+
+    public override void _Ready()
+    {
+        ClipContents = true;
+        Resized += LayoutNodeButtons;
+    }
+
+    public void SetData(
+        IReadOnlyList<SkillNodeDefinition> nodes,
+        CharacterSaveData? character,
+        string? selectedNodeId)
+    {
+        _nodes = nodes;
+        _character = character;
+        _selectedNodeId = selectedNodeId;
+        RebuildNodeButtons();
+        LayoutNodeButtons();
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        Vector2 size = Size;
+        if (size.X <= 1f || size.Y <= 1f)
+        {
+            return;
+        }
+
+        // Subtle dark Nordic constellation grid
+        var gridColor = new Color(0.24f, 0.22f, 0.19f, 0.16f);
+        for (int gx = 1; gx < 8; gx++)
+        {
+            float x = size.X * (gx / 8f);
+            DrawLine(new Vector2(x, 0f), new Vector2(x, size.Y), gridColor, 1f);
+        }
+        for (int gy = 1; gy < 6; gy++)
+        {
+            float y = size.Y * (gy / 6f);
+            DrawLine(new Vector2(0f, y), new Vector2(size.X, y), gridColor, 1f);
+        }
+
+        if (_nodes.Count == 0)
+        {
+            return;
+        }
+
+        var nodeById = new Dictionary<string, SkillNodeDefinition>(StringComparer.Ordinal);
+        foreach (SkillNodeDefinition node in _nodes)
+        {
+            nodeById[node.NodeId] = node;
+        }
+
+        foreach (SkillNodeDefinition child in _nodes)
+        {
+            if (string.IsNullOrWhiteSpace(child.PrerequisiteNodeId))
+            {
+                continue;
+            }
+
+            if (!nodeById.ContainsKey(child.PrerequisiteNodeId))
+            {
+                continue;
+            }
+
+            if (!_nodeCenters.TryGetValue(child.PrerequisiteNodeId, out Vector2 fromPos) ||
+                !_nodeCenters.TryGetValue(child.NodeId, out Vector2 toPos))
+            {
+                continue;
+            }
+
+            int parentRank = GetRank(child.PrerequisiteNodeId);
+            int childRank = GetRank(child.NodeId);
+            bool canAllocate = _character is not null
+                && SkillTreeCatalog.CanAllocateNode(_character, child.NodeId, out _);
+
+            Color coreColor;
+            Color glowColor;
+            float coreWidth;
+
+            if (parentRank > 0 && childRank > 0)
+            {
+                coreColor = UiThemeHelper.GoldAccent;
+                glowColor = new Color(UiThemeHelper.GoldAccent.R, UiThemeHelper.GoldAccent.G, UiThemeHelper.GoldAccent.B, 0.28f);
+                coreWidth = 3.0f;
+            }
+            else if (parentRank > 0 && canAllocate)
+            {
+                coreColor = UiThemeHelper.CraftedCyan;
+                glowColor = new Color(UiThemeHelper.CraftedCyan.R, UiThemeHelper.CraftedCyan.G, UiThemeHelper.CraftedCyan.B, 0.25f);
+                coreWidth = 2.6f;
+            }
+            else if (parentRank > 0)
+            {
+                coreColor = UiThemeHelper.BronzeBorder;
+                glowColor = new Color(UiThemeHelper.BronzeBorder.R, UiThemeHelper.BronzeBorder.G, UiThemeHelper.BronzeBorder.B, 0.16f);
+                coreWidth = 2.0f;
+            }
+            else
+            {
+                coreColor = new Color(0.28f, 0.27f, 0.25f, 0.72f);
+                glowColor = new Color(0.18f, 0.17f, 0.16f, 0.18f);
+                coreWidth = 1.8f;
+            }
+
+            DrawLine(fromPos, toPos, glowColor, coreWidth + 5.0f, antialiased: true);
+            DrawLine(fromPos, toPos, coreColor, coreWidth, antialiased: true);
+
+            Vector2 mid = (fromPos + toPos) * 0.5f;
+            DrawCircle(mid, 3.5f, coreColor);
+        }
+    }
+
+    private void RebuildNodeButtons()
+    {
+        foreach (Button btn in _nodeButtons.Values)
+        {
+            btn.QueueFree();
+        }
+        _nodeButtons.Clear();
+
+        foreach (SkillNodeDefinition node in _nodes)
+        {
+            int rank = GetRank(node.NodeId);
+            bool canAllocate = _character is not null
+                && SkillTreeCatalog.CanAllocateNode(_character, node.NodeId, out _);
+            bool isSelected = string.Equals(_selectedNodeId, node.NodeId, StringComparison.Ordinal);
+
+            Color borderColor;
+            Color titleColor;
+            if (rank >= node.MaxRank)
+            {
+                borderColor = UiThemeHelper.GoldAccent;
+                titleColor = UiThemeHelper.GoldAccent;
+            }
+            else if (rank > 0)
+            {
+                borderColor = UiThemeHelper.BronzeBorder;
+                titleColor = UiThemeHelper.PaleGoldText;
+            }
+            else if (canAllocate)
+            {
+                borderColor = UiThemeHelper.CraftedCyan;
+                titleColor = UiThemeHelper.ParchmentText;
+            }
+            else
+            {
+                borderColor = UiThemeHelper.IronBorder;
+                titleColor = UiThemeHelper.MutedText;
+            }
+
+            var btn = new Button
+            {
+                Size = new Vector2(NodeWidth, NodeHeight),
+                CustomMinimumSize = new Vector2(NodeWidth, NodeHeight)
+            };
+            UiThemeHelper.ApplyCardButtonTheme(btn, borderColor, isSelected: isSelected, paddingH: 6, paddingV: 4);
+
+            string capturedId = node.NodeId;
+            btn.Pressed += () => NodeSelected?.Invoke(capturedId);
+
+            var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+            margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            margin.AddThemeConstantOverride("margin_left", 7);
+            margin.AddThemeConstantOverride("margin_right", 7);
+            margin.AddThemeConstantOverride("margin_top", 5);
+            margin.AddThemeConstantOverride("margin_bottom", 5);
+            btn.AddChild(margin);
+
+            var vbox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            vbox.AddThemeConstantOverride("separation", 2);
+            margin.AddChild(vbox);
+
+            var topRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            vbox.AddChild(topRow);
+
+            Label tierLbl = UiThemeHelper.CreateStyledLabel(
+                GetShortTierLabel(node.Tier),
+                GetTierColor(node.Tier),
+                10);
+            tierLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            tierLbl.MouseFilter = MouseFilterEnum.Ignore;
+            topRow.AddChild(tierLbl);
+
+            Label rankLbl = UiThemeHelper.CreateStyledLabel(
+                $"{rank}/{node.MaxRank}",
+                rank > 0 ? UiThemeHelper.GoldAccent : UiThemeHelper.MutedText,
+                11);
+            rankLbl.MouseFilter = MouseFilterEnum.Ignore;
+            topRow.AddChild(rankLbl);
+
+            Label nameLbl = UiThemeHelper.CreateStyledLabel(node.DisplayName, titleColor, 12, wrap: true);
+            nameLbl.SizeFlagsVertical = SizeFlags.ExpandFill;
+            nameLbl.MouseFilter = MouseFilterEnum.Ignore;
+            vbox.AddChild(nameLbl);
+
+            AddChild(btn);
+            _nodeButtons[node.NodeId] = btn;
+        }
+    }
+
+    private void LayoutNodeButtons()
+    {
+        _nodeCenters.Clear();
+        Vector2 canvasSize = Size;
+        if (canvasSize.X <= 10f || canvasSize.Y <= 10f || _nodes.Count == 0)
+        {
+            return;
+        }
+
+        float minX = 0f;
+        float maxX = 800f;
+        float minY = 0f;
+        float maxY = 500f;
+
+        foreach (SkillNodeDefinition node in _nodes)
+        {
+            minX = MathF.Min(minX, node.GraphPosition.X);
+            maxX = MathF.Max(maxX, node.GraphPosition.X);
+            minY = MathF.Min(minY, node.GraphPosition.Y);
+            maxY = MathF.Max(maxY, node.GraphPosition.Y);
+        }
+
+        float spanX = MathF.Max(1f, maxX - minX);
+        float spanY = MathF.Max(1f, maxY - minY);
+        float usableW = MathF.Max(100f, canvasSize.X - (PadX * 2f));
+        float usableH = MathF.Max(100f, canvasSize.Y - (PadY * 2f));
+
+        foreach (SkillNodeDefinition node in _nodes)
+        {
+            float nx = (node.GraphPosition.X - minX) / spanX;
+            float ny = (node.GraphPosition.Y - minY) / spanY;
+            Vector2 center = new(PadX + (nx * usableW), PadY + (ny * usableH));
+            _nodeCenters[node.NodeId] = center;
+
+            if (_nodeButtons.TryGetValue(node.NodeId, out Button? btn))
+            {
+                btn.Position = center - (new Vector2(NodeWidth, NodeHeight) * 0.5f);
+            }
+        }
+
+        QueueRedraw();
+    }
+
+    private int GetRank(string nodeId)
+    {
+        if (_character is null)
+        {
+            return 0;
+        }
+
+        return _character.AllocatedSkillNodes.TryGetValue(nodeId, out int rank) ? rank : 0;
+    }
+
+    private static string GetShortTierLabel(SkillClusterTier tier)
+    {
+        return tier switch
+        {
+            SkillClusterTier.Basic => "BASIC",
+            SkillClusterTier.Core => "CORE",
+            SkillClusterTier.Defensive => "DEFENSE",
+            SkillClusterTier.Mastery => "MASTERY",
+            SkillClusterTier.Ultimate => "ULTIMATE",
+            SkillClusterTier.Passive => "PASSIVE",
+            _ => tier.ToString().ToUpperInvariant()
+        };
+    }
+
+    private static Color GetTierColor(SkillClusterTier tier)
+    {
+        return tier switch
+        {
+            SkillClusterTier.Basic => UiThemeHelper.ParchmentText,
+            SkillClusterTier.Core => UiThemeHelper.GoldAccent,
+            SkillClusterTier.Defensive => UiThemeHelper.CraftedCyan,
+            SkillClusterTier.Mastery => UiThemeHelper.RarityMagic,
+            SkillClusterTier.Ultimate => UiThemeHelper.RarityLegendary,
+            SkillClusterTier.Passive => UiThemeHelper.PaleGoldText,
+            _ => UiThemeHelper.MutedText
+        };
+    }
+}
+
+/// <summary>
+/// Interactive Path of Exile 2 / Diablo IV hybrid skill cluster graph toggled via
+/// <c>toggle_skills</c> (<c>[K]</c>), drawing glowing prerequisite links in <see cref="Control._Draw"/>.
+/// </summary>
+public partial class SkillTreePanel : Control
+{
+
+    /// <summary>
+    /// Raised when the player clicks the Close button on the Skill Tree panel.
+    /// </summary>
+    public event Action? CloseRequested;
+
+    private Label _classTitleLabel = null!;
+    private Label _unspentPointsLabel = null!;
+    private SkillGraphCanvas _canvas = null!;
+
+    private Label _nodeNameLabel = null!;
+    private Label _nodeMetaLabel = null!;
+    private RichTextLabel _nodeDescText = null!;
+    private Label _allocationStatusLabel = null!;
+    private Button _allocateButton = null!;
+
+    private string? _selectedNodeId;
+
+    /// <inheritdoc />
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Stop;
+
+        BuildLayout();
+        SubscribeEvents();
+        Refresh();
+    }
+
+    /// <inheritdoc />
+    public override void _ExitTree()
+    {
+        UnsubscribeEvents();
+    }
+
+    /// <summary>
+    /// Refreshes the skill tree graph, node states, unspent point counter, and node inspector.
+    /// </summary>
+    public void Refresh()
+    {
+        if (_canvas is null)
+        {
+            return;
+        }
+
+        CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+        if (character is null)
+        {
+            _classTitleLabel.Text = "SKILL TREE";
+            _unspentPointsLabel.Text = "0 Skill Points";
+            _canvas.SetData(Array.Empty<SkillNodeDefinition>(), null, null);
+            _nodeNameLabel.Text = "No Hero Active";
+            _nodeMetaLabel.Text = string.Empty;
+            _nodeDescText.Text = string.Empty;
+            _allocationStatusLabel.Text = string.Empty;
+            _allocateButton.Disabled = true;
+            return;
+        }
+
+        _classTitleLabel.Text = $"SKILL TREE  —  {UiThemeHelper.FormatClassName(character.ClassType)}";
+        _unspentPointsLabel.Text = character.UnspentSkillPoints == 1
+            ? "1 Unspent Skill Point"
+            : $"{character.UnspentSkillPoints} Unspent Skill Points";
+        _unspentPointsLabel.AddThemeColorOverride(
+            "font_color",
+            character.UnspentSkillPoints > 0 ? UiThemeHelper.GoldAccent : UiThemeHelper.MutedText);
+
+        IReadOnlyList<SkillNodeDefinition> nodes = SkillTreeCatalog.GetNodesForClass(character.ClassType);
+        SkillNodeDefinition? selected = ResolveSelectedNode(nodes);
+        _selectedNodeId = selected?.NodeId;
+
+        _canvas.SetData(nodes, character, _selectedNodeId);
+        RefreshInspector(character, selected);
+    }
+
+    private void BuildLayout()
+    {
+        var scrim = new ColorRect
+        {
+            Color = UiThemeHelper.DimScrim,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        scrim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(scrim);
+
+        var outerMargin = new MarginContainer();
+        outerMargin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        outerMargin.AddThemeConstantOverride("margin_left", 96);
+        outerMargin.AddThemeConstantOverride("margin_right", 96);
+        outerMargin.AddThemeConstantOverride("margin_top", 56);
+        outerMargin.AddThemeConstantOverride("margin_bottom", 56);
+        AddChild(outerMargin);
+
+        var masterPanel = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        masterPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 20, 18));
+        outerMargin.AddChild(masterPanel);
+
+        var rootVBox = new VBoxContainer();
+        rootVBox.AddThemeConstantOverride("separation", 12);
+        masterPanel.AddChild(rootVBox);
+
+        // Header
+        var headerRow = new HBoxContainer();
+        headerRow.AddThemeConstantOverride("separation", 14);
+        rootVBox.AddChild(headerRow);
+
+        _classTitleLabel = UiThemeHelper.CreateSectionHeader("SKILL TREE", 22);
+        _classTitleLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        headerRow.AddChild(_classTitleLabel);
+
+        _unspentPointsLabel = UiThemeHelper.CreateStyledLabel("0 Unspent Skill Points", UiThemeHelper.GoldAccent, 18);
+        headerRow.AddChild(_unspentPointsLabel);
+
+        var closeBtn = new Button { Text = "Close [K / Esc]" };
+        UiThemeHelper.ApplyButtonTheme(closeBtn, fontSize: 14);
+        closeBtn.Pressed += () => CloseRequested?.Invoke();
+        headerRow.AddChild(closeBtn);
+
+        rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
+
+        // Body split: Graph Canvas | Side Inspector
+        var bodyRow = new HBoxContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        bodyRow.AddThemeConstantOverride("separation", 18);
+        rootVBox.AddChild(bodyRow);
+
+        var canvasFrame = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 1.65f
+        };
+        canvasFrame.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 8, 8));
+        bodyRow.AddChild(canvasFrame);
+
+        _canvas = new SkillGraphCanvas
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        _canvas.NodeSelected += OnNodeSelected;
+        canvasFrame.AddChild(_canvas);
+
+        // Inspector panel
+        var inspectorPanel = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 0.72f
+        };
+        inspectorPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.BronzeBorder, 1, 4, 16, 16));
+        bodyRow.AddChild(inspectorPanel);
+
+        var inspVBox = new VBoxContainer();
+        inspVBox.AddThemeConstantOverride("separation", 10);
+        inspectorPanel.AddChild(inspVBox);
+
+        inspVBox.AddChild(UiThemeHelper.CreateSectionHeader("NODE INSPECTOR", 16));
+        inspVBox.AddChild(UiThemeHelper.CreateDivider());
+
+        _nodeNameLabel = UiThemeHelper.CreateStyledLabel("Select a Skill Node", UiThemeHelper.PaleGoldText, 20, wrap: true);
+        inspVBox.AddChild(_nodeNameLabel);
+
+        _nodeMetaLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.GoldAccent, 13, wrap: true);
+        inspVBox.AddChild(_nodeMetaLabel);
+
+        inspVBox.AddChild(UiThemeHelper.CreateDivider());
+
+        var descScroll = new ScrollContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        inspVBox.AddChild(descScroll);
+
+        _nodeDescText = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ScrollActive = false
+        };
+        _nodeDescText.AddThemeFontSizeOverride("normal_font_size", 15);
+        descScroll.AddChild(_nodeDescText);
+
+        _allocationStatusLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.MutedText, 13, wrap: true);
+        inspVBox.AddChild(_allocationStatusLabel);
+
+        _allocateButton = new Button
+        {
+            Text = "Allocate Skill Point",
+            CustomMinimumSize = new Vector2(0f, 46f),
+            Disabled = true
+        };
+        UiThemeHelper.ApplyButtonTheme(_allocateButton, isPrimary: true, fontSize: 16);
+        _allocateButton.Pressed += OnAllocatePressed;
+        inspVBox.AddChild(_allocateButton);
+    }
+
+    private SkillNodeDefinition? ResolveSelectedNode(IReadOnlyList<SkillNodeDefinition> nodes)
+    {
+        if (nodes.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_selectedNodeId))
+        {
+            foreach (SkillNodeDefinition node in nodes)
+            {
+                if (string.Equals(node.NodeId, _selectedNodeId, StringComparison.Ordinal))
+                {
+                    return node;
+                }
+            }
+        }
+
+        return nodes[0];
+    }
+
+    private void RefreshInspector(CharacterSaveData character, SkillNodeDefinition? node)
+    {
+        if (node is null)
+        {
+            _nodeNameLabel.Text = "No Skill Nodes Available";
+            _nodeMetaLabel.Text = string.Empty;
+            _nodeDescText.Text = string.Empty;
+            _allocationStatusLabel.Text = string.Empty;
+            _allocateButton.Disabled = true;
+            return;
+        }
+
+        int currentRank = character.AllocatedSkillNodes.TryGetValue(node.NodeId, out int rank) ? rank : 0;
+        _nodeNameLabel.Text = node.DisplayName;
+
+        string bindingInfo = string.IsNullOrWhiteSpace(node.ActionSlotBinding)
+            ? "Passive Node"
+            : $"Active Slot: {InputDeviceManager.Instance?.GetPromptGlyph(node.ActionSlotBinding) ?? node.ActionSlotBinding}";
+        _nodeMetaLabel.Text =
+            $"{node.Tier} Cluster  •  Rank {currentRank} / {node.MaxRank}\n" +
+            $"Required Level {node.RequiredCharacterLevel}  •  {bindingInfo}";
+
+        string prereqLine = "None (Root Node)";
+        if (!string.IsNullOrWhiteSpace(node.PrerequisiteNodeId))
+        {
+            SkillNodeDefinition? prereq = SkillTreeCatalog.GetNode(node.PrerequisiteNodeId);
+            prereqLine = prereq is not null ? prereq.DisplayName : node.PrerequisiteNodeId;
+        }
+
+        _nodeDescText.Text =
+            $"[color=#e2ddd2]{UiThemeHelper.EscapeBbcode(node.Description)}[/color]\n\n" +
+            $"[color=#96948c]Prerequisite:[/color] [color=#f0dcad]{UiThemeHelper.EscapeBbcode(prereqLine)}[/color]";
+
+        bool canAllocate = SkillTreeCatalog.CanAllocateNode(character, node.NodeId, out string reason);
+        _allocateButton.Disabled = !canAllocate;
+
+        if (canAllocate)
+        {
+            _allocationStatusLabel.Text = "Ready to allocate (1 Skill Point).";
+            _allocationStatusLabel.AddThemeColorOverride("font_color", UiThemeHelper.SuccessGreen);
+        }
+        else
+        {
+            _allocationStatusLabel.Text = string.IsNullOrWhiteSpace(reason) ? "Cannot allocate." : reason;
+            _allocationStatusLabel.AddThemeColorOverride(
+                "font_color",
+                currentRank >= node.MaxRank ? UiThemeHelper.GoldAccent : UiThemeHelper.DangerRed);
+        }
+    }
+
+    private void OnNodeSelected(string nodeId)
+    {
+        _selectedNodeId = nodeId;
+        Refresh();
+    }
+
+    private void OnAllocatePressed()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedNodeId) || GameSession.Instance is null)
+        {
+            return;
+        }
+
+        if (GameSession.Instance.TryAllocateSkillNode(_selectedNodeId))
+        {
+            Refresh();
+        }
+    }
+
+    private void SubscribeEvents()
+    {
+        if (GameSession.Instance is { } session)
+        {
+            session.SessionStarted += Refresh;
+            session.SkillTreeChanged += Refresh;
+            session.StatsOrVitalsChanged += Refresh;
+        }
+
+        if (InputDeviceManager.Instance is { } input)
+        {
+            input.DeviceChanged += OnDeviceChanged;
+        }
+    }
+
+    private void UnsubscribeEvents()
+    {
+        if (GameSession.Instance is { } session)
+        {
+            session.SessionStarted -= Refresh;
+            session.SkillTreeChanged -= Refresh;
+            session.StatsOrVitalsChanged -= Refresh;
+        }
+
+        if (InputDeviceManager.Instance is { } input)
+        {
+            input.DeviceChanged -= OnDeviceChanged;
+        }
+    }
+
+    private void OnDeviceChanged(InputDeviceType _)
+    {
+        Refresh();
+    }
+}

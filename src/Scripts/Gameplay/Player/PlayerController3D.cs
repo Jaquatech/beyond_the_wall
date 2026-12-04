@@ -1,0 +1,1429 @@
+using System;
+using System.Collections.Generic;
+using BeyondTheWall.Core.Contracts;
+using BeyondTheWall.Core.Models;
+using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Combat;
+using Godot;
+
+namespace BeyondTheWall.Gameplay.Player
+{
+    /// <summary>
+    /// Root 3D player character controller implementing movement, camera-relative controls,
+    /// directional dodge-roll with i-frames, potion usage, respawn at Rovakylä Camp,
+    /// <see cref="IDamageable"/> damage handling, and all 12 Warrior/Sorcerer combat abilities.
+    /// </summary>
+    public partial class PlayerController3D : CharacterBody3D, IDamageable
+    {
+        private const float Gravity = 24.0f;
+        private const float BaseMoveSpeed = 6.6f;
+        private const float SprintMultiplier = 1.24f;
+        private const float JumpVelocity = 8.8f;
+        private const float DodgeDuration = 0.45f;
+        private const float DodgeSpeed = 15.5f;
+        private const float DodgeCooldown = 1.05f;
+        private static readonly Vector3 CampRespawnPosition = new(0f, 3f, 0f);
+
+        private static readonly string[] SkillActions =
+        {
+            "skill_primary",
+            "skill_core",
+            "skill_1",
+            "skill_2",
+            "skill_3",
+            "skill_4"
+        };
+
+        private readonly Dictionary<string, float> _cooldownRemaining = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, float> _cooldownDuration = new(StringComparer.Ordinal);
+        private readonly Random _rng = new();
+
+        private PlayerVisualBuilder _visualBuilder = null!;
+        private ThirdPersonCameraRig _cameraRig = null!;
+
+        private float _facingYaw;
+        private float _invulnerableTimer;
+        private float _dodgeTimer;
+        private Vector3 _dodgeDirection = Vector3.Forward;
+        private float _resourceWarnCooldown;
+
+        // Active buff & sustained skill timers
+        private float _warcryBuffTimer;
+        private float _graniteSkinTimer;
+        private float _wrathOfKalevaTimer;
+        private float _permafrostBarrierTimer;
+        private float _tempestRemainingTimer;
+        private float _tempestTickTimer;
+        private bool _isFellLeaping;
+        private float _fellLeapAirTime;
+        private bool _isRespawning;
+
+        /// <summary>
+        /// Gets the active singleton player controller in the scene tree.
+        /// </summary>
+        public static PlayerController3D? Instance { get; private set; }
+
+        /// <inheritdoc />
+        public string DisplayName => GameSession.Instance?.ActiveCharacter?.CharacterName ?? "Wanderer";
+
+        /// <inheritdoc />
+        public bool IsEnemy => false;
+
+        /// <inheritdoc />
+        public bool IsAlive => (GameSession.Instance?.CurrentHealth ?? 1f) > 0f && !_isRespawning;
+
+        /// <inheritdoc />
+        public Vector3 TargetCenterGlobal => GlobalPosition + new Vector3(0f, 1.05f, 0f);
+
+        /// <summary>
+        /// Gets the player's current horizontal forward facing direction in world space.
+        /// </summary>
+        public Vector3 FacingForwardFlat =>
+            new Vector3(-Mathf.Sin(_facingYaw), 0f, -Mathf.Cos(_facingYaw)).Normalized();
+
+        /// <inheritdoc />
+        public override void _EnterTree()
+        {
+            Instance = this;
+            if (!IsInGroup("player"))
+            {
+                AddToGroup("player");
+            }
+        }
+
+        /// <inheritdoc />
+        public override void _ExitTree()
+        {
+            if (GameSession.Instance != null)
+            {
+                GameSession.Instance.SessionStarted -= OnSessionStarted;
+            }
+
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        /// <inheritdoc />
+        public override void _Ready()
+        {
+            CollisionLayer = 2u;
+            CollisionMask = 1u;
+            FloorSnapLength = 0.35f;
+            FloorMaxAngle = Mathf.DegToRad(50f);
+
+            EnsureCollisionShape();
+            EnsureVisualBuilder();
+            EnsureCameraRig();
+
+            if (GameSession.Instance != null)
+            {
+                GameSession.Instance.SessionStarted += OnSessionStarted;
+            }
+
+            CharacterClassType initialClass = GameSession.Instance?.ActiveCharacter?.ClassType
+                ?? CharacterClassType.Warrior;
+            RebuildClassVisuals(initialClass);
+        }
+
+        /// <summary>
+        /// Rebuilds the articulated 3D character rig and weapon for the specified class archetype.
+        /// </summary>
+        public void RebuildClassVisuals(CharacterClassType classType)
+        {
+            if (IsInstanceValid(_visualBuilder))
+            {
+                _visualBuilder.Rebuild(classType);
+            }
+        }
+
+        /// <summary>
+        /// Returns the remaining cooldown in seconds for the given skill or dodge action.
+        /// </summary>
+        public float GetCooldownRemaining(string actionName)
+        {
+            return _cooldownRemaining.TryGetValue(actionName, out float rem) ? Mathf.Max(0f, rem) : 0f;
+        }
+
+        /// <summary>
+        /// Returns the total effective cooldown duration in seconds for the given action.
+        /// </summary>
+        public float GetCooldownDuration(string actionName)
+        {
+            if (_cooldownDuration.TryGetValue(actionName, out float dur) && dur > 0f)
+            {
+                return dur;
+            }
+
+            CharacterClassType classType = GameSession.Instance?.ActiveCharacter?.ClassType
+                ?? CharacterClassType.Warrior;
+            return ApplyCooldownReduction(GetBaseCooldown(classType, actionName));
+        }
+
+        /// <summary>
+        /// Executes the named skill slot deterministically for automated <c>--self-test</c> verification,
+        /// bypassing modal and mouse-capture UI checks.
+        /// </summary>
+        public void ExecuteSkillForTest(string actionName)
+        {
+            TryExecuteSkill(actionName);
+        }
+
+        /// <inheritdoc />
+        public float ApplyDamage(DamageInfo damage)
+        {
+            if (!IsAlive || _invulnerableTimer > 0f)
+            {
+                return 0f;
+            }
+
+            float mitigation = 1.0f;
+            if (_graniteSkinTimer > 0f)
+            {
+                mitigation *= 0.55f;
+            }
+
+            if (_permafrostBarrierTimer > 0f)
+            {
+                mitigation *= 0.65f;
+            }
+
+            DamageInfo adjusted = damage with { RawDamage = damage.RawDamage * mitigation };
+            float healthLost = GameSession.Instance?.TakePlayerDamage(adjusted) ?? 0f;
+
+            if (adjusted.KnockbackForce > 0f)
+            {
+                Vector3 pushDir = GlobalPosition - adjusted.HitOrigin;
+                pushDir.Y = 0f;
+                if (pushDir.LengthSquared() > 0.001f)
+                {
+                    Velocity += pushDir.Normalized() * Mathf.Min(9f, adjusted.KnockbackForce);
+                }
+            }
+
+            if (_permafrostBarrierTimer > 0f && adjusted.Attacker is IDamageable attacker && attacker.IsEnemy && attacker.IsAlive)
+            {
+                attacker.ApplyDamage(BuildDamageInfo(0.45f, DamageElement.Cold, 0f, 2.0f));
+            }
+
+            if (GameSession.Instance != null && GameSession.Instance.CurrentHealth <= 0f)
+            {
+                RespawnAtCamp();
+            }
+
+            return healthLost;
+        }
+
+        /// <inheritdoc />
+        public override void _PhysicsProcess(double delta)
+        {
+            float dt = (float)delta;
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            TickTimers(dt);
+            UpdateSustainedSkills(dt);
+            UpdateAuraVisuals();
+
+            Vector3 velocity = Velocity;
+            if (!IsOnFloor())
+            {
+                velocity.Y -= Gravity * dt;
+            }
+
+            bool canControl = GameSession.Instance?.ActiveCharacter != null
+                && GameSession.Instance.IsUiModalOpen == false;
+
+            if (!canControl)
+            {
+                velocity.X = Mathf.MoveToward(velocity.X, 0f, 24f * dt);
+                velocity.Z = Mathf.MoveToward(velocity.Z, 0f, 24f * dt);
+                Velocity = velocity;
+                MoveAndSlide();
+                _visualBuilder.UpdateAnimation(dt, Vector3.Zero, IsOnFloor(), false);
+                return;
+            }
+
+            Vector2 moveInput = GetMoveInputVector();
+            Vector3 desiredMoveDir = ComputeCameraRelativeDirection(moveInput);
+
+            if (_dodgeTimer > 0f)
+            {
+                velocity.X = _dodgeDirection.X * DodgeSpeed;
+                velocity.Z = _dodgeDirection.Z * DodgeSpeed;
+            }
+            else if (_isFellLeaping)
+            {
+                _fellLeapAirTime += dt;
+                if ((IsOnFloor() && _fellLeapAirTime >= 0.18f) || _fellLeapAirTime >= 1.25f)
+                {
+                    CompleteFellLeapSlam();
+                    velocity.X = 0f;
+                    velocity.Z = 0f;
+                }
+            }
+            else
+            {
+                float speedScale = GameSession.Instance?.Stats.MoveSpeedMultiplier ?? 1.0f;
+                if (_warcryBuffTimer > 0f)
+                {
+                    speedScale *= 1.25f;
+                }
+
+                if (IsSprinting(moveInput))
+                {
+                    speedScale *= SprintMultiplier;
+                }
+
+                float moveSpeed = BaseMoveSpeed * speedScale;
+                if (desiredMoveDir.LengthSquared() > 0.001f)
+                {
+                    velocity.X = Mathf.MoveToward(velocity.X, desiredMoveDir.X * moveSpeed, 46f * dt);
+                    velocity.Z = Mathf.MoveToward(velocity.Z, desiredMoveDir.Z * moveSpeed, 46f * dt);
+                    RotateFacingToward(desiredMoveDir, dt * 13f);
+                }
+                else
+                {
+                    velocity.X = Mathf.MoveToward(velocity.X, 0f, 38f * dt);
+                    velocity.Z = Mathf.MoveToward(velocity.Z, 0f, 38f * dt);
+                }
+
+                if (IsOnFloor() && IsActionJustPressedSafe("jump_interact"))
+                {
+                    velocity.Y = JumpVelocity;
+                }
+
+                if (IsActionJustPressedSafe("dodge") && GetCooldownRemaining("dodge") <= 0f)
+                {
+                    StartDodge(desiredMoveDir);
+                    velocity.X = _dodgeDirection.X * DodgeSpeed;
+                    velocity.Z = _dodgeDirection.Z * DodgeSpeed;
+                }
+            }
+
+            Velocity = velocity;
+            MoveAndSlide();
+
+            if (IsActionJustPressedSafe("use_potion"))
+            {
+                if (GameSession.Instance?.TryUsePotion() == true)
+                {
+                    CombatVfxFactory.SpawnAuraPulse(
+                        GetVfxParent(),
+                        this,
+                        GlobalPosition,
+                        2.1f,
+                        new Color(0.28f, 0.95f, 0.48f),
+                        0.55f,
+                        1);
+                }
+            }
+
+            HandleCombatInputs();
+
+            Vector3 horizVel = new(Velocity.X, 0f, Velocity.Z);
+            _visualBuilder.Rotation = new Vector3(0f, _facingYaw, 0f);
+            _visualBuilder.UpdateAnimation(dt, horizVel, IsOnFloor(), _dodgeTimer > 0f);
+        }
+
+        private void OnSessionStarted()
+        {
+            if (GameSession.Instance?.ActiveCharacter is CharacterSaveData character)
+            {
+                RebuildClassVisuals(character.ClassType);
+            }
+        }
+
+        private void HandleCombatInputs()
+        {
+            if (_dodgeTimer > 0f)
+            {
+                return;
+            }
+
+            if (IsActionJustPressedSafe("skill_primary") || IsActionPressedSafe("skill_primary"))
+            {
+                TryExecuteSkill("skill_primary");
+            }
+
+            if (IsActionJustPressedSafe("skill_core"))
+            {
+                TryExecuteSkill("skill_core");
+            }
+
+            if (IsActionJustPressedSafe("skill_1"))
+            {
+                TryExecuteSkill("skill_1");
+            }
+
+            if (IsActionJustPressedSafe("skill_2"))
+            {
+                TryExecuteSkill("skill_2");
+            }
+
+            if (IsActionJustPressedSafe("skill_3"))
+            {
+                TryExecuteSkill("skill_3");
+            }
+
+            if (IsActionJustPressedSafe("skill_4"))
+            {
+                TryExecuteSkill("skill_4");
+            }
+        }
+
+        private bool TryExecuteSkill(string actionName)
+        {
+            if (GetCooldownRemaining(actionName) > 0f)
+            {
+                return false;
+            }
+
+            CharacterClassType classType = GameSession.Instance?.ActiveCharacter?.ClassType
+                ?? CharacterClassType.Warrior;
+
+            // Face camera/target direction cleanly when casting or swinging.
+            Vector3 aimDir = ResolveAimDirection();
+            if (aimDir.LengthSquared() > 0.001f)
+            {
+                _facingYaw = Mathf.Atan2(-aimDir.X, -aimDir.Z);
+                _visualBuilder.Rotation = new Vector3(0f, _facingYaw, 0f);
+            }
+
+            bool executed = classType == CharacterClassType.Warrior
+                ? ExecuteWarriorSkill(actionName)
+                : ExecuteSorcererSkill(actionName);
+
+            if (executed)
+            {
+                StartCooldown(actionName, GetBaseCooldown(classType, actionName));
+            }
+
+            return executed;
+        }
+
+        private bool ExecuteWarriorSkill(string actionName)
+        {
+            Node vfxParent = GetVfxParent();
+            Vector3 forward = FacingForwardFlat;
+
+            switch (actionName)
+            {
+                case "skill_primary":
+                {
+                    // Iron Bash: melee cleave cone, generates +18 Fury.
+                    _visualBuilder.PlayAttackSwing();
+                    CombatVfxFactory.SpawnMeleeCleaveArc(
+                        vfxParent,
+                        GlobalPosition,
+                        forward,
+                        3.4f,
+                        Mathf.DegToRad(130f),
+                        new Color(0.95f, 0.72f, 0.30f));
+
+                    List<IDamageable> targets = FindEnemiesInCone(GlobalPosition, forward, 3.6f, 75f);
+                    foreach (IDamageable enemy in targets)
+                    {
+                        enemy.ApplyDamage(BuildDamageInfo(1.15f, DamageElement.Physical, 4.5f, 0f, false, actionName));
+                    }
+
+                    GameSession.Instance?.RestoreResource(18f);
+                    return true;
+                }
+
+                case "skill_core":
+                {
+                    // Hammer of the Ancients: 30 Fury, 4.5m AoE shockwave + Ukon Vasara mythic lightning.
+                    if (!TrySpendResourceOrNotify(30f, "Fury"))
+                    {
+                        return false;
+                    }
+
+                    _visualBuilder.PlayOverheadSlam();
+                    Vector3 slamCenter = GlobalPosition + (forward * 2.1f);
+                    CombatVfxFactory.SpawnShockwave(
+                        vfxParent,
+                        slamCenter,
+                        4.5f,
+                        new Color(1.0f, 0.56f, 0.14f),
+                        new Color(0.92f, 0.32f, 0.08f),
+                        0.48f,
+                        16);
+                    _cameraRig.TriggerScreenShake(0.24f, 0.28f);
+
+                    List<IDamageable> targets = FindEnemiesInRadius(slamCenter, 4.5f);
+                    foreach (IDamageable enemy in targets)
+                    {
+                        enemy.ApplyDamage(BuildDamageInfo(2.45f, DamageElement.Physical, 7.5f, 0f, true, actionName));
+                    }
+
+                    if (GameSession.Instance?.Stats.HasUkonVasaraMythic == true)
+                    {
+                        TriggerUkonVasaraMythicStrike(slamCenter, targets);
+                    }
+
+                    return true;
+                }
+
+                case "skill_1":
+                {
+                    // Rallying Warcry: CD 12s, +35 Fury, brief speed/damage boost + 18% heal.
+                    _visualBuilder.PlaySpellCast();
+                    GameSession.Instance?.RestoreResource(35f);
+                    float maxHp = GameSession.Instance?.Stats.MaxHealth ?? 100f;
+                    GameSession.Instance?.Heal(maxHp * 0.18f);
+                    _warcryBuffTimer = 5.0f;
+
+                    CombatVfxFactory.SpawnShockwave(
+                        vfxParent,
+                        GlobalPosition,
+                        4.0f,
+                        new Color(1.0f, 0.78f, 0.28f),
+                        new Color(1.0f, 0.90f, 0.55f),
+                        0.42f,
+                        10);
+                    return true;
+                }
+
+                case "skill_2":
+                {
+                    // Granite Skin: CD 14s, restores 30% HP & reduces incoming damage by 45%.
+                    _visualBuilder.PlaySpellCast();
+                    float maxHp = GameSession.Instance?.Stats.MaxHealth ?? 100f;
+                    GameSession.Instance?.Heal(maxHp * 0.30f);
+                    _graniteSkinTimer = 5.0f;
+
+                    CombatVfxFactory.SpawnAuraPulse(
+                        vfxParent,
+                        this,
+                        GlobalPosition,
+                        2.6f,
+                        new Color(0.68f, 0.76f, 0.84f),
+                        0.75f,
+                        2);
+                    return true;
+                }
+
+                case "skill_3":
+                {
+                    // Fell Leap: CD 8s, leaps forward & AoE slams on landing.
+                    _visualBuilder.PlayOverheadSlam();
+                    GameSession.Instance?.RestoreResource(15f);
+                    _isFellLeaping = true;
+                    _fellLeapAirTime = 0f;
+                    Velocity = new Vector3(forward.X * 15.5f, 8.6f, forward.Z * 15.5f);
+
+                    CombatVfxFactory.SpawnShockwave(
+                        vfxParent,
+                        GlobalPosition,
+                        2.0f,
+                        new Color(0.82f, 0.68f, 0.45f),
+                        new Color(0.55f, 0.48f, 0.40f),
+                        0.28f,
+                        8);
+                    return true;
+                }
+
+                case "skill_4":
+                {
+                    // Wrath of Kaleva: CD 25s, Ultimate burst AoE + 8s empowering aura.
+                    _visualBuilder.PlayOverheadSlam();
+                    GameSession.Instance?.RestoreResource(50f);
+                    _wrathOfKalevaTimer = 8.0f;
+
+                    CombatVfxFactory.SpawnShockwave(
+                        vfxParent,
+                        GlobalPosition,
+                        6.5f,
+                        new Color(1.0f, 0.76f, 0.22f),
+                        new Color(1.0f, 0.38f, 0.10f),
+                        0.62f,
+                        22);
+                    CombatVfxFactory.SpawnAuraPulse(
+                        vfxParent,
+                        this,
+                        GlobalPosition,
+                        3.4f,
+                        new Color(1.0f, 0.80f, 0.26f),
+                        1.15f,
+                        3);
+                    _cameraRig.TriggerScreenShake(0.32f, 0.35f);
+
+                    List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 6.5f);
+                    foreach (IDamageable enemy in targets)
+                    {
+                        enemy.ApplyDamage(BuildDamageInfo(3.60f, DamageElement.Fire, 10.0f, 0f, false, actionName));
+                    }
+
+                    return true;
+                }
+
+                default:
+                    return false;
+            }
+        }
+
+        private bool ExecuteSorcererSkill(string actionName)
+        {
+            Node vfxParent = GetVfxParent();
+            Vector3 castOrigin = _visualBuilder.WeaponTipGlobalPosition;
+            Vector3 aimDir = ResolveAimDirection3D(castOrigin);
+
+            switch (actionName)
+            {
+                case "skill_primary":
+                {
+                    // Spark Bolt: fast lightning projectile, restores +8 Mana on hit.
+                    _visualBuilder.PlayAttackSwing();
+                    DamageInfo damage = BuildDamageInfo(1.05f, DamageElement.Lightning, 1.5f, 0f, false, actionName);
+                    CombatVfxFactory.SpawnSparkProjectile(
+                        vfxParent,
+                        castOrigin,
+                        aimDir,
+                        28.0f,
+                        24.0f,
+                        damage,
+                        (_, _) => GameSession.Instance?.RestoreResource(8f));
+                    return true;
+                }
+
+                case "skill_core":
+                {
+                    // Chain Lightning: costs 25 Mana, arcs glowing cyan bolts across up to 6 enemies within 10m.
+                    if (!TrySpendResourceOrNotify(25f, "Mana"))
+                    {
+                        return false;
+                    }
+
+                    _visualBuilder.PlaySpellCast();
+                    List<IDamageable> chainTargets = CollectChainLightningTargets(16.0f, 10.0f, 6);
+                    List<Vector3> chainPoints = new() { castOrigin };
+
+                    for (int i = 0; i < chainTargets.Count; i++)
+                    {
+                        IDamageable enemy = chainTargets[i];
+                        chainPoints.Add(enemy.TargetCenterGlobal);
+                        float mult = i == 0 ? 1.85f : 1.60f;
+                        enemy.ApplyDamage(BuildDamageInfo(mult, DamageElement.Lightning, 2.0f, 0f, true, actionName));
+                    }
+
+                    if (chainPoints.Count == 1)
+                    {
+                        // Fire a crackling forward arc even if no enemy is in range so feedback feels crisp.
+                        chainPoints.Add(castOrigin + (aimDir * 9.0f));
+                    }
+
+                    CombatVfxFactory.SpawnLightningChain(vfxParent, chainPoints, new Color(0.30f, 0.94f, 1.0f), 0.28f, 0.34f);
+                    return true;
+                }
+
+                case "skill_1":
+                {
+                    // Frost-Mist Teleport: CD 7s, Frost Nova at origin + blinks 8m in move/aim direction.
+                    _visualBuilder.PlaySpellCast();
+                    Vector3 origin = GlobalPosition;
+
+                    CombatVfxFactory.SpawnShockwave(
+                        vfxParent,
+                        origin,
+                        4.0f,
+                        new Color(0.55f, 0.92f, 1.0f),
+                        new Color(0.80f, 0.96f, 1.0f),
+                        0.40f,
+                        12);
+
+                    List<IDamageable> novaTargets = FindEnemiesInRadius(origin, 4.0f);
+                    foreach (IDamageable enemy in novaTargets)
+                    {
+                        enemy.ApplyDamage(BuildDamageInfo(1.20f, DamageElement.Cold, 3.0f, 2.5f, false, actionName));
+                    }
+
+                    Vector2 moveInput = GetMoveInputVector();
+                    Vector3 blinkDir = moveInput.LengthSquared() > 0.04f
+                        ? ComputeCameraRelativeDirection(moveInput)
+                        : FacingForwardFlat;
+
+                    PerformSafeBlink(blinkDir, 8.0f);
+                    _invulnerableTimer = Mathf.Max(_invulnerableTimer, 0.35f);
+
+                    CombatVfxFactory.SpawnAuraPulse(
+                        vfxParent,
+                        this,
+                        GlobalPosition,
+                        2.0f,
+                        new Color(0.55f, 0.94f, 1.0f),
+                        0.45f,
+                        1);
+                    return true;
+                }
+
+                case "skill_2":
+                {
+                    // Permafrost Barrier: CD 14s, heals 28% HP, shields & chills nearby foes.
+                    _visualBuilder.PlaySpellCast();
+                    float maxHp = GameSession.Instance?.Stats.MaxHealth ?? 100f;
+                    GameSession.Instance?.Heal(maxHp * 0.28f);
+                    _permafrostBarrierTimer = 5.0f;
+
+                    CombatVfxFactory.SpawnAuraPulse(
+                        vfxParent,
+                        this,
+                        GlobalPosition,
+                        4.8f,
+                        new Color(0.45f, 0.88f, 1.0f),
+                        0.85f,
+                        2);
+
+                    List<IDamageable> nearby = FindEnemiesInRadius(GlobalPosition, 5.0f);
+                    foreach (IDamageable enemy in nearby)
+                    {
+                        enemy.ApplyDamage(BuildDamageInfo(1.10f, DamageElement.Cold, 4.0f, 3.0f, false, actionName));
+                    }
+
+                    return true;
+                }
+
+                case "skill_3":
+                {
+                    // Hallamyrsky / Blizzard: CD 10s, spawns 4s pulsing AoE ice storm at aimed ground point.
+                    _visualBuilder.PlaySpellCast();
+                    Vector3 blizzardPos = ResolveBlizzardTargetPoint(12.0f);
+                    CombatVfxFactory.SpawnBlizzardZone(
+                        vfxParent,
+                        blizzardPos,
+                        5.2f,
+                        4.0f,
+                        0.5f,
+                        () => BuildDamageInfo(0.85f, DamageElement.Cold, 0.5f, 2.0f, false, actionName));
+                    return true;
+                }
+
+                case "skill_4":
+                {
+                    // Tempest of Ukko: CD 25s, Ultimate calling repeated lightning strikes around player.
+                    _visualBuilder.PlaySpellCast(isUltimate: true);
+                    _tempestRemainingTimer = 5.0f;
+                    _tempestTickTimer = 0f; // First strike triggers immediately.
+
+                    CombatVfxFactory.SpawnAuraPulse(
+                        vfxParent,
+                        this,
+                        GlobalPosition,
+                        4.5f,
+                        new Color(0.95f, 0.88f, 0.42f),
+                        1.1f,
+                        2);
+                    TriggerTempestStrike();
+                    return true;
+                }
+
+                default:
+                    return false;
+            }
+        }
+
+        private void CompleteFellLeapSlam()
+        {
+            _isFellLeaping = false;
+            _fellLeapAirTime = 0f;
+
+            CombatVfxFactory.SpawnShockwave(
+                GetVfxParent(),
+                GlobalPosition,
+                4.8f,
+                new Color(1.0f, 0.52f, 0.16f),
+                new Color(0.75f, 0.55f, 0.35f),
+                0.50f,
+                16);
+            _cameraRig.TriggerScreenShake(0.26f, 0.28f);
+
+            List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 4.8f);
+            foreach (IDamageable enemy in targets)
+            {
+                enemy.ApplyDamage(BuildDamageInfo(2.10f, DamageElement.Physical, 8.0f, 0f, false, "skill_3"));
+            }
+        }
+
+        private void TriggerUkonVasaraMythicStrike(Vector3 slamCenter, List<IDamageable> alreadyHit)
+        {
+            Node vfxParent = GetVfxParent();
+            CombatVfxFactory.SpawnLightningStrike(vfxParent, slamCenter, 14f, new Color(0.42f, 0.96f, 1.0f));
+
+            List<IDamageable> chainPool = alreadyHit.Count > 0
+                ? alreadyHit
+                : FindEnemiesInRadius(slamCenter, 7.5f);
+
+            List<Vector3> chainPoints = new() { slamCenter + new Vector3(0f, 1.2f, 0f) };
+            int count = Mathf.Min(3, chainPool.Count);
+            for (int i = 0; i < count; i++)
+            {
+                IDamageable enemy = chainPool[i];
+                if (!enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                chainPoints.Add(enemy.TargetCenterGlobal);
+                enemy.ApplyDamage(BuildDamageInfo(1.35f, DamageElement.Lightning, 2.5f, 0f, true, "skill_core"));
+            }
+
+            if (chainPoints.Count >= 2)
+            {
+                CombatVfxFactory.SpawnLightningChain(vfxParent, chainPoints, new Color(0.45f, 0.96f, 1.0f), 0.30f, 0.38f);
+            }
+        }
+
+        private void TriggerTempestStrike()
+        {
+            List<IDamageable> nearby = FindEnemiesInRadius(GlobalPosition, 11.5f);
+            Vector3 strikeTarget;
+            if (nearby.Count > 0)
+            {
+                IDamageable chosen = nearby[_rng.Next(nearby.Count)];
+                strikeTarget = chosen.TargetCenterGlobal;
+                strikeTarget.Y = GlobalPosition.Y;
+            }
+            else
+            {
+                float angle = (float)(_rng.NextDouble() * Math.PI * 2.0);
+                float dist = 2.5f + ((float)_rng.NextDouble() * 5.5f);
+                strikeTarget = GlobalPosition + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
+            }
+
+            CombatVfxFactory.SpawnLightningStrike(
+                GetVfxParent(),
+                strikeTarget,
+                14.5f,
+                new Color(0.45f, 0.95f, 1.0f),
+                0.28f);
+            _cameraRig.TriggerScreenShake(0.14f, 0.18f);
+
+            List<IDamageable> hit = FindEnemiesInRadius(strikeTarget, 3.4f);
+            foreach (IDamageable enemy in hit)
+            {
+                enemy.ApplyDamage(BuildDamageInfo(1.95f, DamageElement.Lightning, 4.0f, 0f, false, "skill_4"));
+            }
+        }
+
+        private void UpdateSustainedSkills(float dt)
+        {
+            if (_tempestRemainingTimer <= 0f)
+            {
+                return;
+            }
+
+            _tempestRemainingTimer = Mathf.Max(0f, _tempestRemainingTimer - dt);
+            _tempestTickTimer += dt;
+            if (_tempestTickTimer >= 0.45f)
+            {
+                _tempestTickTimer -= 0.45f;
+                TriggerTempestStrike();
+            }
+        }
+
+        private void UpdateAuraVisuals()
+        {
+            if (_wrathOfKalevaTimer > 0f)
+            {
+                _visualBuilder.SetAuraActive(true, new Color(1.0f, 0.78f, 0.24f));
+            }
+            else if (_graniteSkinTimer > 0f)
+            {
+                _visualBuilder.SetAuraActive(true, new Color(0.70f, 0.78f, 0.86f));
+            }
+            else if (_permafrostBarrierTimer > 0f)
+            {
+                _visualBuilder.SetAuraActive(true, new Color(0.42f, 0.88f, 1.0f));
+            }
+            else
+            {
+                _visualBuilder.SetAuraActive(false, Colors.White);
+            }
+        }
+
+        private void TickTimers(float dt)
+        {
+            _invulnerableTimer = Mathf.Max(0f, _invulnerableTimer - dt);
+            _dodgeTimer = Mathf.Max(0f, _dodgeTimer - dt);
+            _resourceWarnCooldown = Mathf.Max(0f, _resourceWarnCooldown - dt);
+            _warcryBuffTimer = Mathf.Max(0f, _warcryBuffTimer - dt);
+            _graniteSkinTimer = Mathf.Max(0f, _graniteSkinTimer - dt);
+            _wrathOfKalevaTimer = Mathf.Max(0f, _wrathOfKalevaTimer - dt);
+            _permafrostBarrierTimer = Mathf.Max(0f, _permafrostBarrierTimer - dt);
+
+            for (int i = 0; i < SkillActions.Length; i++)
+            {
+                DecrementCooldown(SkillActions[i], dt);
+            }
+
+            DecrementCooldown("dodge", dt);
+        }
+
+        private void DecrementCooldown(string actionName, float dt)
+        {
+            if (_cooldownRemaining.TryGetValue(actionName, out float rem) && rem > 0f)
+            {
+                _cooldownRemaining[actionName] = Mathf.Max(0f, rem - dt);
+            }
+        }
+
+        private void StartCooldown(string actionName, float baseDuration)
+        {
+            float effective = ApplyCooldownReduction(baseDuration);
+            _cooldownDuration[actionName] = effective;
+            _cooldownRemaining[actionName] = effective;
+        }
+
+        private float ApplyCooldownReduction(float baseCooldown)
+        {
+            float cdr = Mathf.Clamp(GameSession.Instance?.Stats.CooldownReduction ?? 0f, 0f, 0.50f);
+            return Mathf.Max(0.15f, baseCooldown * (1f - cdr));
+        }
+
+        private void StartDodge(Vector3 desiredMoveDir)
+        {
+            _dodgeDirection = desiredMoveDir.LengthSquared() > 0.001f
+                ? desiredMoveDir.Normalized()
+                : FacingForwardFlat;
+            _facingYaw = Mathf.Atan2(-_dodgeDirection.X, -_dodgeDirection.Z);
+            _dodgeTimer = DodgeDuration;
+            _invulnerableTimer = Mathf.Max(_invulnerableTimer, DodgeDuration);
+            _cooldownDuration["dodge"] = DodgeCooldown;
+            _cooldownRemaining["dodge"] = DodgeCooldown;
+            _visualBuilder.PlayDodgeRoll();
+        }
+
+        private void PerformSafeBlink(Vector3 direction, float maxDistance)
+        {
+            Vector3 dir = direction.LengthSquared() > 0.001f ? direction.Normalized() : FacingForwardFlat;
+            Vector3 start = GlobalPosition + new Vector3(0f, 1.0f, 0f);
+            Vector3 target = start + (dir * maxDistance);
+
+            World3D? world = GetWorld3D();
+            if (world != null)
+            {
+                PhysicsRayQueryParameters3D wallRay = PhysicsRayQueryParameters3D.Create(start, target, 1u);
+                Godot.Collections.Dictionary wallHit = world.DirectSpaceState.IntersectRay(wallRay);
+                if (wallHit.Count > 0 && wallHit.TryGetValue("position", out Variant posVar))
+                {
+                    target = posVar.AsVector3() - (dir * 0.75f);
+                }
+
+                // Snap onto terrain height at destination.
+                Vector3 downStart = new(target.X, target.Y + 8.0f, target.Z);
+                Vector3 downEnd = new(target.X, target.Y - 12.0f, target.Z);
+                PhysicsRayQueryParameters3D floorRay = PhysicsRayQueryParameters3D.Create(downStart, downEnd, 1u);
+                Godot.Collections.Dictionary floorHit = world.DirectSpaceState.IntersectRay(floorRay);
+                if (floorHit.Count > 0 && floorHit.TryGetValue("position", out Variant floorVar))
+                {
+                    GlobalPosition = floorVar.AsVector3() + new Vector3(0f, 0.15f, 0f);
+                    return;
+                }
+            }
+
+            GlobalPosition = new Vector3(target.X, GlobalPosition.Y + 0.25f, target.Z);
+        }
+
+        private void RespawnAtCamp()
+        {
+            if (_isRespawning)
+            {
+                return;
+            }
+
+            _isRespawning = true;
+            _isFellLeaping = false;
+            _dodgeTimer = 0f;
+            _tempestRemainingTimer = 0f;
+            Velocity = Vector3.Zero;
+            GlobalPosition = CampRespawnPosition;
+            _invulnerableTimer = 2.0f;
+
+            if (GameSession.Instance != null)
+            {
+                GameSession.Instance.Heal(GameSession.Instance.Stats.MaxHealth);
+                GameSession.Instance.RestoreResource(GameSession.Instance.Stats.MaxResource * 0.5f);
+                GameSession.Instance.PostNotification("Fallen in the frost — revived at Rovakylä Camp.");
+            }
+
+            _isRespawning = false;
+        }
+
+        private bool TrySpendResourceOrNotify(float amount, string resourceLabel)
+        {
+            if (GameSession.Instance == null)
+            {
+                return true;
+            }
+
+            if (GameSession.Instance.TrySpendResource(amount))
+            {
+                return true;
+            }
+
+            if (_resourceWarnCooldown <= 0f)
+            {
+                _resourceWarnCooldown = 1.2f;
+                GameSession.Instance.PostNotification($"Not enough {resourceLabel}!");
+            }
+
+            return false;
+        }
+
+        private DamageInfo BuildDamageInfo(
+            float skillMultiplier,
+            DamageElement element,
+            float knockback = 0f,
+            float slowDuration = 0f,
+            bool isCoreSkill = false,
+            string? actionSlot = null)
+        {
+            ComputedCharacterStats? stats = GameSession.Instance?.Stats;
+            float attackPower = stats?.AttackPower ?? 25f;
+            float critChance = stats?.CritChance ?? 0.10f;
+            float critDamage = stats?.CritDamageMultiplier ?? 1.50f;
+            float coreMultiplier = isCoreSkill ? (stats?.CoreSkillDamageMultiplier ?? 1.0f) : 1.0f;
+
+            if (_wrathOfKalevaTimer > 0f)
+            {
+                critChance += 0.20f;
+            }
+
+            critChance = Mathf.Clamp(critChance, 0.05f, 0.95f);
+            bool isCrit = _rng.NextDouble() < critChance;
+
+            float rankMultiplier = GetSkillRankMultiplier(actionSlot);
+            float buffMultiplier = 1.0f;
+            if (_warcryBuffTimer > 0f)
+            {
+                buffMultiplier *= 1.20f;
+            }
+
+            if (_wrathOfKalevaTimer > 0f)
+            {
+                buffMultiplier *= 1.35f;
+            }
+
+            float rawDamage = attackPower
+                * skillMultiplier
+                * rankMultiplier
+                * buffMultiplier
+                * coreMultiplier
+                * (isCrit ? critDamage : 1.0f);
+
+            return new DamageInfo(
+                rawDamage,
+                element,
+                isCrit,
+                GlobalPosition,
+                knockback,
+                slowDuration,
+                this);
+        }
+
+        private float GetSkillRankMultiplier(string? actionSlot)
+        {
+            if (string.IsNullOrEmpty(actionSlot) || GameSession.Instance?.ActiveCharacter == null)
+            {
+                return 1.0f;
+            }
+
+            CharacterClassType classType = GameSession.Instance.ActiveCharacter.ClassType;
+            IReadOnlyList<SkillNodeDefinition> nodes = SkillTreeCatalog.GetNodesForClass(classType);
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (string.Equals(nodes[i].ActionSlotBinding, actionSlot, StringComparison.Ordinal))
+                {
+                    int rank = GameSession.Instance.GetSkillRank(nodes[i].NodeId);
+                    return 1.0f + (0.12f * Mathf.Max(0, rank - 1));
+                }
+            }
+
+            return 1.0f;
+        }
+
+        private List<IDamageable> CollectChainLightningTargets(float initialRange, float bounceRange, int maxTargets)
+        {
+            List<IDamageable> result = new();
+            HashSet<IDamageable> visited = new();
+
+            IDamageable? current = FindBestAimTarget(initialRange);
+            if (current == null)
+            {
+                List<IDamageable> nearby = FindEnemiesInRadius(GlobalPosition, initialRange);
+                if (nearby.Count > 0)
+                {
+                    current = nearby[0];
+                }
+            }
+
+            if (current == null)
+            {
+                return result;
+            }
+
+            result.Add(current);
+            visited.Add(current);
+
+            while (result.Count < maxTargets)
+            {
+                Vector3 anchor = current.TargetCenterGlobal;
+                List<IDamageable> candidates = FindEnemiesInRadius(anchor, bounceRange);
+                IDamageable? next = null;
+
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    if (!visited.Contains(candidates[i]))
+                    {
+                        next = candidates[i];
+                        break;
+                    }
+                }
+
+                if (next == null)
+                {
+                    break;
+                }
+
+                result.Add(next);
+                visited.Add(next);
+                current = next;
+            }
+
+            return result;
+        }
+
+        private IDamageable? FindBestAimTarget(float maxRange)
+        {
+            SceneTree? tree = GetTree();
+            if (tree == null)
+            {
+                return null;
+            }
+
+            Vector3 camForward = _cameraRig.ForwardFlat;
+            IDamageable? best = null;
+            float bestScore = float.MaxValue;
+            float maxRangeSq = maxRange * maxRange;
+
+            foreach (Node node in tree.GetNodesInGroup("damageable_enemies"))
+            {
+                if (node is not IDamageable enemy || !enemy.IsEnemy || !enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                Vector3 toEnemy = enemy.TargetCenterGlobal - TargetCenterGlobal;
+                float distSq = toEnemy.LengthSquared();
+                if (distSq > maxRangeSq || distSq < 0.01f)
+                {
+                    continue;
+                }
+
+                Vector3 flatDir = new Vector3(toEnemy.X, 0f, toEnemy.Z).Normalized();
+                float dot = flatDir.Dot(camForward);
+                if (dot < 0.25f)
+                {
+                    continue;
+                }
+
+                float score = Mathf.Sqrt(distSq) * (1.35f - dot);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = enemy;
+                }
+            }
+
+            return best;
+        }
+
+        private List<IDamageable> FindEnemiesInRadius(Vector3 center, float radius)
+        {
+            List<(IDamageable Enemy, float DistSq)> hits = new();
+            SceneTree? tree = GetTree();
+            if (tree == null)
+            {
+                return new List<IDamageable>();
+            }
+
+            float radiusSq = (radius + 0.5f) * (radius + 0.5f);
+            foreach (Node node in tree.GetNodesInGroup("damageable_enemies"))
+            {
+                if (node is not IDamageable enemy || !enemy.IsEnemy || !enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                Vector3 pos = enemy.TargetCenterGlobal;
+                float dx = pos.X - center.X;
+                float dz = pos.Z - center.Z;
+                float horizSq = (dx * dx) + (dz * dz);
+                if (horizSq <= radiusSq && Mathf.Abs(pos.Y - center.Y) <= 5.5f)
+                {
+                    hits.Add((enemy, horizSq));
+                }
+            }
+
+            hits.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
+            List<IDamageable> sorted = new(hits.Count);
+            for (int i = 0; i < hits.Count; i++)
+            {
+                sorted.Add(hits[i].Enemy);
+            }
+
+            return sorted;
+        }
+
+        private List<IDamageable> FindEnemiesInCone(Vector3 origin, Vector3 forwardFlat, float range, float halfAngleDegrees)
+        {
+            List<(IDamageable Enemy, float DistSq)> hits = new();
+            SceneTree? tree = GetTree();
+            if (tree == null)
+            {
+                return new List<IDamageable>();
+            }
+
+            float rangeSq = range * range;
+            float minDot = Mathf.Cos(Mathf.DegToRad(halfAngleDegrees));
+
+            foreach (Node node in tree.GetNodesInGroup("damageable_enemies"))
+            {
+                if (node is not IDamageable enemy || !enemy.IsEnemy || !enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                Vector3 diff = enemy.TargetCenterGlobal - origin;
+                float horizSq = (diff.X * diff.X) + (diff.Z * diff.Z);
+                if (horizSq > rangeSq || Mathf.Abs(diff.Y) > 4.5f)
+                {
+                    continue;
+                }
+
+                if (horizSq < 0.8f)
+                {
+                    hits.Add((enemy, horizSq));
+                    continue;
+                }
+
+                Vector3 dirFlat = new Vector3(diff.X, 0f, diff.Z).Normalized();
+                if (dirFlat.Dot(forwardFlat) >= minDot)
+                {
+                    hits.Add((enemy, horizSq));
+                }
+            }
+
+            hits.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
+            List<IDamageable> sorted = new(hits.Count);
+            for (int i = 0; i < hits.Count; i++)
+            {
+                sorted.Add(hits[i].Enemy);
+            }
+
+            return sorted;
+        }
+
+        private Vector3 ResolveAimDirection()
+        {
+            IDamageable? aimed = FindBestAimTarget(18.0f);
+            if (aimed != null)
+            {
+                Vector3 toTarget = aimed.TargetCenterGlobal - TargetCenterGlobal;
+                toTarget.Y = 0f;
+                if (toTarget.LengthSquared() > 0.01f)
+                {
+                    return toTarget.Normalized();
+                }
+            }
+
+            return _cameraRig.ForwardFlat;
+        }
+
+        private Vector3 ResolveAimDirection3D(Vector3 origin)
+        {
+            IDamageable? aimed = FindBestAimTarget(22.0f);
+            if (aimed != null)
+            {
+                Vector3 toTarget = aimed.TargetCenterGlobal - origin;
+                if (toTarget.LengthSquared() > 0.01f)
+                {
+                    return toTarget.Normalized();
+                }
+            }
+
+            Vector3 camDir = _cameraRig.ForwardFlat;
+            return new Vector3(camDir.X, -0.04f, camDir.Z).Normalized();
+        }
+
+        private Vector3 ResolveBlizzardTargetPoint(float maxRange)
+        {
+            IDamageable? aimed = FindBestAimTarget(maxRange + 4f);
+            if (aimed != null)
+            {
+                Vector3 enemyPos = aimed.TargetCenterGlobal;
+                return new Vector3(enemyPos.X, GlobalPosition.Y, enemyPos.Z);
+            }
+
+            Vector3 forwardPoint = GlobalPosition + (_cameraRig.ForwardFlat * 7.5f);
+            World3D? world = GetWorld3D();
+            if (world != null)
+            {
+                PhysicsRayQueryParameters3D ray = PhysicsRayQueryParameters3D.Create(
+                    forwardPoint + new Vector3(0f, 8.0f, 0f),
+                    forwardPoint - new Vector3(0f, 10.0f, 0f),
+                    1u);
+                Godot.Collections.Dictionary hit = world.DirectSpaceState.IntersectRay(ray);
+                if (hit.Count > 0 && hit.TryGetValue("position", out Variant posVar))
+                {
+                    return posVar.AsVector3();
+                }
+            }
+
+            return forwardPoint;
+        }
+
+        private Vector3 ComputeCameraRelativeDirection(Vector2 inputVec)
+        {
+            if (inputVec.LengthSquared() <= 0.001f)
+            {
+                return Vector3.Zero;
+            }
+
+            Vector3 dir = (_cameraRig.RightFlat * inputVec.X) + (_cameraRig.ForwardFlat * -inputVec.Y);
+            dir.Y = 0f;
+            return dir.LengthSquared() > 0.0001f ? dir.Normalized() : Vector3.Zero;
+        }
+
+        private void RotateFacingToward(Vector3 targetDir, float weight)
+        {
+            float targetYaw = Mathf.Atan2(-targetDir.X, -targetDir.Z);
+            _facingYaw = Mathf.LerpAngle(_facingYaw, targetYaw, Mathf.Min(1f, weight));
+        }
+
+        private Node GetVfxParent()
+        {
+            return GetTree()?.CurrentScene ?? (Node)this;
+        }
+
+        private void EnsureCollisionShape()
+        {
+            foreach (Node child in GetChildren())
+            {
+                if (child is CollisionShape3D)
+                {
+                    return;
+                }
+            }
+
+            CollisionShape3D shape = new()
+            {
+                Name = "CollisionShape3D",
+                Shape = new CapsuleShape3D { Radius = 0.42f, Height = 1.75f },
+                Position = new Vector3(0f, 0.88f, 0f)
+            };
+            AddChild(shape);
+        }
+
+        private void EnsureVisualBuilder()
+        {
+            foreach (Node child in GetChildren())
+            {
+                if (child is PlayerVisualBuilder existing)
+                {
+                    _visualBuilder = existing;
+                    return;
+                }
+            }
+
+            _visualBuilder = new PlayerVisualBuilder { Name = "VisualBuilder" };
+            AddChild(_visualBuilder);
+        }
+
+        private void EnsureCameraRig()
+        {
+            foreach (Node child in GetChildren())
+            {
+                if (child is ThirdPersonCameraRig existing)
+                {
+                    _cameraRig = existing;
+                    _cameraRig.AddExcludedRid(GetRid());
+                    return;
+                }
+            }
+
+            _cameraRig = new ThirdPersonCameraRig { Name = "ThirdPersonCameraRig" };
+            AddChild(_cameraRig);
+            _cameraRig.AddExcludedRid(GetRid());
+        }
+
+        private static Vector2 GetMoveInputVector()
+        {
+            if (!InputMap.HasAction("move_left") ||
+                !InputMap.HasAction("move_right") ||
+                !InputMap.HasAction("move_forward") ||
+                !InputMap.HasAction("move_back"))
+            {
+                return Vector2.Zero;
+            }
+
+            return Input.GetVector("move_left", "move_right", "move_forward", "move_back");
+        }
+
+        private static bool IsSprinting(Vector2 moveInput)
+        {
+            if (moveInput.LengthSquared() < 0.04f)
+            {
+                return false;
+            }
+
+            return Input.IsKeyPressed(Key.Shift) || Input.IsJoyButtonPressed(0, JoyButton.LeftStick);
+        }
+
+        private static bool IsActionJustPressedSafe(string actionName)
+        {
+            return InputMap.HasAction(actionName) && Input.IsActionJustPressed(actionName);
+        }
+
+        private static bool IsActionPressedSafe(string actionName)
+        {
+            return InputMap.HasAction(actionName) && Input.IsActionPressed(actionName);
+        }
+
+        private static float GetBaseCooldown(CharacterClassType classType, string actionName)
+        {
+            if (string.Equals(actionName, "dodge", StringComparison.Ordinal))
+            {
+                return DodgeCooldown;
+            }
+
+            if (classType == CharacterClassType.Warrior)
+            {
+                return actionName switch
+                {
+                    "skill_primary" => 0.45f,
+                    "skill_core" => 0.65f,
+                    "skill_1" => 12.0f,
+                    "skill_2" => 14.0f,
+                    "skill_3" => 8.0f,
+                    "skill_4" => 25.0f,
+                    _ => 1.0f
+                };
+            }
+
+            return actionName switch
+            {
+                "skill_primary" => 0.38f,
+                "skill_core" => 0.55f,
+                "skill_1" => 7.0f,
+                "skill_2" => 14.0f,
+                "skill_3" => 10.0f,
+                "skill_4" => 25.0f,
+                _ => 1.0f
+            };
+        }
+    }
+}

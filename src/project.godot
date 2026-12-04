@@ -20,6 +20,7 @@ config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 SaveManager="*res://Scripts/Core/Save/SaveManager.cs"
 InputDeviceManager="*res://Scripts/Core/Input/InputDeviceManager.cs"
+GameSession="*res://Scripts/Core/RPG/GameSession.cs"
 
 [display]
 

@@ -1,0 +1,1399 @@
+using System;
+using System.Collections.Generic;
+using BeyondTheWall.Core.Contracts;
+using BeyondTheWall.Core.Models;
+using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Player;
+using BeyondTheWall.Gameplay.World;
+using Godot;
+
+namespace BeyondTheWall.Gameplay.Enemies;
+
+/// <summary>
+/// Supported enemy archetypes in the Lapland Frontier zone.
+/// </summary>
+public enum EnemyArchetype
+{
+    RabidTimberWolf = 0,
+    OutlawHighwayman = 1,
+    RimeSwornGeneral = 2,
+    VornaGateWarden = 3,
+    TrainingDummy = 4
+}
+
+/// <summary>
+/// 3D enemy actor implementing <see cref="IDamageable"/> with procedural Nordic dark-fantasy visuals,
+/// overhead health/nameplate HUD, aggro/leash AI, telegraphed boss phases, and loot/XP drops.
+/// </summary>
+public partial class EnemyAgent3D : CharacterBody3D, IDamageable
+{
+    private const float Gravity = 20.0f;
+
+    private enum BossPhaseKind
+    {
+        None = 0,
+        GroundSlam = 1,
+        FrostNova = 2
+    }
+
+    private readonly List<StandardMaterial3D> _flashMaterials = new();
+
+    private CollisionShape3D? _collisionShape;
+    private Node3D? _visualRoot;
+    private Node3D? _weaponPivot;
+    private Node3D? _frostAuraRing;
+    private Node3D? _hudAnchor;
+    private Label3D? _nameLabel;
+    private MeshInstance3D? _hpBarFill;
+    private MeshInstance3D? _telegraphMesh;
+
+    private Vector3 _homePosition;
+    private Vector3 _knockbackVelocity;
+    private Vector3 _telegraphTargetPos;
+
+    private float _moveSpeed = 4.5f;
+    private float _attackRange = 2.4f;
+    private float _attackDamage = 12f;
+    private float _attackCooldown = 1.4f;
+    private float _attackTimer;
+    private float _aggroRadius = 14f;
+    private float _leashRadius = 28f;
+    private float _targetCenterHeight = 1.1f;
+    private float _physicalMitigation;
+    private float _coldMitigation;
+    private float _hpBarWidth = 1.4f;
+
+    private float _slowTimer;
+    private float _hitFlashTimer;
+    private float _swingAnimTimer;
+    private float _idleRegenTimer;
+    private float _respawnTimer;
+    private float _animTime;
+
+    private bool _isAggroed;
+    private bool _isDead;
+    private bool _canRespawn = true;
+    private bool _isBossHudActive;
+    private bool _configured;
+
+    // Boss special ability timers and telegraph state.
+    private BossPhaseKind _activeBossPhase = BossPhaseKind.None;
+    private float _bossPhaseTimer;
+    private float _bossSlamCooldown = 6.5f;
+    private float _bossNovaCooldown = 10.5f;
+    private bool _triggeredHalfHpNova;
+
+    /// <summary>Loot table drop tier for this enemy.</summary>
+    public EnemyDropTier DropTier { get; set; } = EnemyDropTier.NormalMob;
+
+    /// <summary>Combat level of this enemy.</summary>
+    public int EnemyLevel { get; set; } = 1;
+
+    /// <summary>Configured enemy archetype.</summary>
+    public EnemyArchetype Archetype { get; set; } = EnemyArchetype.RabidTimberWolf;
+
+    /// <summary>Maximum health pool.</summary>
+    public float MaxHealth { get; private set; } = 100f;
+
+    /// <summary>Current remaining health.</summary>
+    public float CurrentHealth { get; private set; } = 100f;
+
+    /// <summary>Delay in seconds before non-boss enemies respawn after dying.</summary>
+    public float RespawnSeconds { get; set; } = 20.0f;
+
+    /// <inheritdoc />
+    public string DisplayName { get; private set; } = "Rabid Timber Wolf";
+
+    /// <inheritdoc />
+    public bool IsEnemy => true;
+
+    /// <inheritdoc />
+    public bool IsAlive => !_isDead && CurrentHealth > 0f;
+
+    /// <inheritdoc />
+    public Vector3 TargetCenterGlobal => GlobalPosition + new Vector3(0f, _targetCenterHeight, 0f);
+
+    /// <summary>
+    /// Creates and configures a new <see cref="EnemyAgent3D"/> instance for the requested archetype.
+    /// </summary>
+    public static EnemyAgent3D Create(
+        EnemyArchetype archetype,
+        int level,
+        Vector3 spawnPosition,
+        bool canRespawn = true)
+    {
+        EnemyAgent3D enemy = new EnemyAgent3D();
+        enemy.Configure(archetype, level, spawnPosition, canRespawn);
+        return enemy;
+    }
+
+    /// <summary>
+    /// Configures archetype stats, drop tier, level, and home spawn position.
+    /// </summary>
+    public void Configure(
+        EnemyArchetype archetype,
+        int level,
+        Vector3 spawnPosition,
+        bool canRespawn = true)
+    {
+        Archetype = archetype;
+        EnemyLevel = Math.Max(1, level);
+        _homePosition = spawnPosition;
+        _canRespawn = canRespawn;
+        _configured = true;
+
+        ApplyArchetypeProfile();
+
+        if (IsInsideTree())
+        {
+            GlobalPosition = spawnPosition;
+            BuildCollisionAndVisuals();
+            UpdateHealthBarVisual();
+        }
+        else
+        {
+            Position = spawnPosition;
+        }
+    }
+
+    /// <inheritdoc />
+    public override void _Ready()
+    {
+        AddToGroup("damageable_enemies");
+        CollisionLayer = 1;
+        CollisionMask = 1;
+        FloorMaxAngle = Mathf.DegToRad(52f);
+
+        if (!_configured)
+        {
+            _homePosition = GlobalPosition;
+            ApplyArchetypeProfile();
+            _configured = true;
+        }
+
+        BuildCollisionAndVisuals();
+        UpdateHealthBarVisual();
+    }
+
+    /// <inheritdoc />
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        _animTime += dt;
+
+        if (_isDead)
+        {
+            if (_canRespawn)
+            {
+                _respawnTimer -= dt;
+                if (_respawnTimer <= 0f)
+                {
+                    Respawn();
+                }
+            }
+            return;
+        }
+
+        if (_hudAnchor is not null && IsInstanceValid(_hudAnchor))
+        {
+            Camera3D? cam = GetViewport()?.GetCamera3D();
+            if (cam is not null && IsInstanceValid(cam))
+            {
+                Vector3 camPos = cam.GlobalPosition;
+                Vector3 anchorPos = _hudAnchor.GlobalPosition;
+                Vector3 toCam = camPos - anchorPos;
+                if (toCam.LengthSquared() > 0.01f && new Vector2(toCam.X, toCam.Z).LengthSquared() > 0.001f)
+                {
+                    _hudAnchor.LookAt(camPos, Vector3.Up);
+                }
+            }
+        }
+
+        if (_hitFlashTimer > 0f)
+        {
+            _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - dt);
+            if (_hitFlashTimer <= 0f)
+            {
+                SetHitFlash(false);
+            }
+        }
+
+        if (_frostAuraRing is not null)
+        {
+            _frostAuraRing.RotateY(dt * 1.35f);
+            float pulse = 1.0f + Mathf.Sin(_animTime * 3.2f) * 0.06f;
+            _frostAuraRing.Scale = new Vector3(pulse, 1f, pulse);
+        }
+
+        if (_weaponPivot is not null)
+        {
+            if (_activeBossPhase != BossPhaseKind.None)
+            {
+                _weaponPivot.Rotation = new Vector3(Mathf.DegToRad(-75f), 0f, 0f);
+            }
+            else if (_swingAnimTimer > 0f)
+            {
+                _swingAnimTimer = Mathf.Max(0f, _swingAnimTimer - dt);
+                float p = 1.0f - (_swingAnimTimer / 0.28f);
+                float angle = Mathf.Sin(p * Mathf.Pi) * 1.35f;
+                _weaponPivot.Rotation = new Vector3(angle, 0f, 0f);
+            }
+            else
+            {
+                _weaponPivot.Rotation = new Vector3(Mathf.Sin(_animTime * 2.4f) * 0.06f, 0f, 0f);
+            }
+        }
+
+        if (Archetype == EnemyArchetype.TrainingDummy && CurrentHealth < MaxHealth)
+        {
+            _idleRegenTimer += dt;
+            if (_idleRegenTimer >= 5.0f)
+            {
+                CurrentHealth = MaxHealth;
+                UpdateHealthBarVisual();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_isDead)
+        {
+            return;
+        }
+
+        float dt = (float)delta;
+
+        if (_slowTimer > 0f)
+        {
+            _slowTimer = Mathf.Max(0f, _slowTimer - dt);
+        }
+
+        if (_attackTimer > 0f)
+        {
+            _attackTimer = Mathf.Max(0f, _attackTimer - dt);
+        }
+
+        Vector3 velocity = Velocity;
+        if (!IsOnFloor())
+        {
+            velocity.Y -= Gravity * dt;
+        }
+        else if (velocity.Y < 0f)
+        {
+            velocity.Y = 0f;
+        }
+
+        Vector3 horizontalMove = Vector3.Zero;
+
+        if (Archetype != EnemyArchetype.TrainingDummy)
+        {
+            horizontalMove = ComputeAiMovement(dt);
+        }
+
+        _knockbackVelocity = _knockbackVelocity.MoveToward(Vector3.Zero, 22f * dt);
+        velocity.X = horizontalMove.X + _knockbackVelocity.X;
+        velocity.Z = horizontalMove.Z + _knockbackVelocity.Z;
+
+        Velocity = velocity;
+        MoveAndSlide();
+
+        // Terrain floor safety clamp so enemies never slip beneath sampled Lapland ground.
+        if (LaplandWorldBuilder.Instance is not null)
+        {
+            float terrainY = LaplandWorldBuilder.Instance.SampleLaplandHeight(GlobalPosition.X, GlobalPosition.Z);
+            if (GlobalPosition.Y < terrainY - 0.05f)
+            {
+                GlobalPosition = new Vector3(GlobalPosition.X, terrainY, GlobalPosition.Z);
+                if (Velocity.Y < 0f)
+                {
+                    Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
+                }
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public float ApplyDamage(DamageInfo damage)
+    {
+        if (!IsAlive)
+        {
+            return 0f;
+        }
+
+        float mitigation = damage.Element switch
+        {
+            DamageElement.Cold => _coldMitigation,
+            DamageElement.Physical => _physicalMitigation,
+            _ => _physicalMitigation * 0.35f
+        };
+
+        float effectiveDamage = Mathf.Max(1.0f, damage.RawDamage * (1.0f - Mathf.Clamp(mitigation, 0f, 0.75f)));
+        CurrentHealth = Mathf.Max(0f, CurrentHealth - effectiveDamage);
+        _idleRegenTimer = 0f;
+        _isAggroed = true;
+
+        if (damage.SlowDurationSeconds > 0f && Archetype != EnemyArchetype.TrainingDummy)
+        {
+            _slowTimer = Mathf.Max(_slowTimer, damage.SlowDurationSeconds);
+        }
+
+        if (damage.KnockbackForce > 0f && Archetype != EnemyArchetype.TrainingDummy)
+        {
+            float kbScale = Archetype switch
+            {
+                EnemyArchetype.VornaGateWarden => 0.10f,
+                EnemyArchetype.RimeSwornGeneral => 0.40f,
+                _ => 1.0f
+            };
+            Vector3 pushDir = GlobalPosition - damage.HitOrigin;
+            pushDir.Y = 0f;
+            if (pushDir.LengthSquared() > 0.001f)
+            {
+                _knockbackVelocity += pushDir.Normalized() * (damage.KnockbackForce * kbScale);
+            }
+        }
+
+        _hitFlashTimer = 0.12f;
+        SetHitFlash(true);
+        UpdateHealthBarVisual();
+
+        Node popupHost = GetParent() ?? this;
+        FloatingText3D.SpawnDamage(
+            popupHost,
+            TargetCenterGlobal + new Vector3(0f, 0.55f, 0f),
+            effectiveDamage,
+            damage.Element,
+            damage.IsCritical);
+
+        if (Archetype == EnemyArchetype.VornaGateWarden && CurrentHealth > 0f)
+        {
+            UpdateBossHud(engaged: true);
+        }
+
+        if (CurrentHealth <= 0f)
+        {
+            Die();
+        }
+
+        return effectiveDamage;
+    }
+
+    private void ApplyArchetypeProfile()
+    {
+        switch (Archetype)
+        {
+            case EnemyArchetype.RabidTimberWolf:
+                DisplayName = "Rabid Timber Wolf";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = 65f + EnemyLevel * 28f;
+                _moveSpeed = 6.5f;
+                _attackRange = 2.2f;
+                _attackDamage = 8f + EnemyLevel * 3.4f;
+                _attackCooldown = 1.05f;
+                _aggroRadius = 15f;
+                _leashRadius = 30f;
+                _targetCenterHeight = 0.75f;
+                _physicalMitigation = 0.05f;
+                _coldMitigation = 0.05f;
+                _hpBarWidth = 1.15f;
+                RespawnSeconds = 20.0f;
+                break;
+
+            case EnemyArchetype.OutlawHighwayman:
+                DisplayName = "Outlaw Highwayman";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = 100f + EnemyLevel * 38f;
+                _moveSpeed = 4.9f;
+                _attackRange = 2.5f;
+                _attackDamage = 11f + EnemyLevel * 4.4f;
+                _attackCooldown = 1.35f;
+                _aggroRadius = 15.5f;
+                _leashRadius = 32f;
+                _targetCenterHeight = 1.15f;
+                _physicalMitigation = 0.12f;
+                _coldMitigation = 0.08f;
+                _hpBarWidth = 1.35f;
+                RespawnSeconds = 20.0f;
+                break;
+
+            case EnemyArchetype.RimeSwornGeneral:
+                DisplayName = "Rime-Sworn General";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = 480f + EnemyLevel * 88f;
+                _moveSpeed = 4.35f;
+                _attackRange = 3.0f;
+                _attackDamage = 22f + EnemyLevel * 5.2f;
+                _attackCooldown = 1.45f;
+                _aggroRadius = 17f;
+                _leashRadius = 35f;
+                _targetCenterHeight = 1.45f;
+                _physicalMitigation = 0.22f;
+                _coldMitigation = 0.40f;
+                _hpBarWidth = 1.9f;
+                RespawnSeconds = 20.0f;
+                break;
+
+            case EnemyArchetype.VornaGateWarden:
+                DisplayName = "Vorna, the Iron-Antlered Warden";
+                DropTier = EnemyDropTier.ZoneFinalBoss;
+                MaxHealth = 3600f;
+                _moveSpeed = 4.1f;
+                _attackRange = 4.1f;
+                _attackDamage = 38f + EnemyLevel * 2.2f;
+                _attackCooldown = 1.85f;
+                _aggroRadius = 22f;
+                _leashRadius = 38f;
+                _targetCenterHeight = 2.15f;
+                _physicalMitigation = 0.26f;
+                _coldMitigation = 0.32f;
+                _hpBarWidth = 3.0f;
+                _canRespawn = false;
+                break;
+
+            case EnemyArchetype.TrainingDummy:
+                DisplayName = "Rovakylä Training Dummy";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = 5000f;
+                _moveSpeed = 0f;
+                _attackRange = 0f;
+                _attackDamage = 0f;
+                _aggroRadius = 0f;
+                _leashRadius = 0f;
+                _targetCenterHeight = 1.15f;
+                _physicalMitigation = 0f;
+                _coldMitigation = 0f;
+                _hpBarWidth = 1.5f;
+                RespawnSeconds = 2.0f;
+                break;
+        }
+
+        CurrentHealth = MaxHealth;
+    }
+
+    private Vector3 ComputeAiMovement(float dt)
+    {
+        PlayerController3D? player = PlayerController3D.Instance;
+        bool hasValidPlayer = player is not null && IsInstanceValid(player) && player.IsAlive;
+
+        if (!hasValidPlayer)
+        {
+            _isAggroed = false;
+            ClearActiveTelegraph();
+            if (Archetype == EnemyArchetype.VornaGateWarden)
+            {
+                UpdateBossHud(engaged: false);
+            }
+            return ReturnToHome(dt);
+        }
+
+        Vector3 playerPos = player!.GlobalPosition;
+        float distToPlayer = FlatDistance(GlobalPosition, playerPos);
+        float distFromHome = FlatDistance(GlobalPosition, _homePosition);
+
+        if (!_isAggroed && distToPlayer <= _aggroRadius)
+        {
+            _isAggroed = true;
+        }
+        else if (_isAggroed && distFromHome > _leashRadius && distToPlayer > _aggroRadius * 0.75f)
+        {
+            _isAggroed = false;
+            ClearActiveTelegraph();
+            CurrentHealth = MaxHealth;
+            UpdateHealthBarVisual();
+            if (Archetype == EnemyArchetype.VornaGateWarden)
+            {
+                UpdateBossHud(engaged: false);
+            }
+        }
+
+        if (!_isAggroed)
+        {
+            return ReturnToHome(dt);
+        }
+
+        if (Archetype == EnemyArchetype.VornaGateWarden)
+        {
+            UpdateBossHud(engaged: true);
+            if (HandleVornaBossPhases(dt, player, distToPlayer))
+            {
+                FaceTarget(playerPos, dt);
+                return Vector3.Zero;
+            }
+        }
+
+        FaceTarget(playerPos, dt);
+
+        if (distToPlayer <= _attackRange)
+        {
+            if (_attackTimer <= 0f)
+            {
+                PerformBasicAttack(player);
+            }
+            return Vector3.Zero;
+        }
+
+        Vector3 toPlayer = playerPos - GlobalPosition;
+        toPlayer.Y = 0f;
+        if (toPlayer.LengthSquared() < 0.001f)
+        {
+            return Vector3.Zero;
+        }
+
+        float speedScale = _slowTimer > 0f ? 0.55f : 1.0f;
+        return toPlayer.Normalized() * (_moveSpeed * speedScale);
+    }
+
+    private Vector3 ReturnToHome(float dt)
+    {
+        Vector3 toHome = _homePosition - GlobalPosition;
+        toHome.Y = 0f;
+        if (toHome.Length() <= 0.6f)
+        {
+            return Vector3.Zero;
+        }
+
+        FaceTarget(_homePosition, dt);
+        return toHome.Normalized() * (_moveSpeed * 0.85f);
+    }
+
+    private void FaceTarget(Vector3 targetPos, float dt)
+    {
+        Vector3 lookDir = targetPos - GlobalPosition;
+        lookDir.Y = 0f;
+        if (lookDir.LengthSquared() < 0.0001f)
+        {
+            return;
+        }
+
+        float targetYaw = Mathf.Atan2(lookDir.X, lookDir.Z);
+        Rotation = new Vector3(0f, Mathf.LerpAngle(Rotation.Y, targetYaw, Mathf.Clamp(10f * dt, 0f, 1f)), 0f);
+    }
+
+    private void PerformBasicAttack(PlayerController3D player)
+    {
+        _attackTimer = _attackCooldown;
+        _swingAnimTimer = 0.28f;
+
+        DamageElement element = Archetype switch
+        {
+            EnemyArchetype.RimeSwornGeneral => DamageElement.Cold,
+            EnemyArchetype.VornaGateWarden => DamageElement.Cold,
+            _ => DamageElement.Physical
+        };
+
+        float slowSeconds = Archetype switch
+        {
+            EnemyArchetype.RimeSwornGeneral => 1.5f,
+            EnemyArchetype.VornaGateWarden => 1.8f,
+            _ => 0f
+        };
+
+        player.ApplyDamage(new DamageInfo(
+            RawDamage: _attackDamage,
+            Element: element,
+            IsCritical: false,
+            HitOrigin: GlobalPosition,
+            KnockbackForce: Archetype == EnemyArchetype.VornaGateWarden ? 6.0f : 2.0f,
+            SlowDurationSeconds: slowSeconds,
+            Attacker: this));
+    }
+
+    private bool HandleVornaBossPhases(float dt, PlayerController3D player, float distToPlayer)
+    {
+        if (_activeBossPhase != BossPhaseKind.None)
+        {
+            _bossPhaseTimer -= dt;
+            UpdateTelegraphVisual();
+            if (_bossPhaseTimer <= 0f)
+            {
+                ExecuteActiveBossPhase(player);
+            }
+            return true;
+        }
+
+        _bossSlamCooldown -= dt;
+        _bossNovaCooldown -= dt;
+
+        // Enraged half-health Frost Nova trigger.
+        if (!_triggeredHalfHpNova && CurrentHealth <= MaxHealth * 0.5f)
+        {
+            _triggeredHalfHpNova = true;
+            BeginBossPhase(BossPhaseKind.FrostNova, GlobalPosition, 1.45f, 8.5f, new Color(0.25f, 0.85f, 1.0f));
+            return true;
+        }
+
+        if (_bossNovaCooldown <= 0f && distToPlayer <= 10.0f)
+        {
+            _bossNovaCooldown = 11.5f;
+            BeginBossPhase(BossPhaseKind.FrostNova, GlobalPosition, 1.50f, 8.5f, new Color(0.25f, 0.85f, 1.0f));
+            return true;
+        }
+
+        if (_bossSlamCooldown <= 0f && distToPlayer <= 7.5f)
+        {
+            _bossSlamCooldown = 7.0f;
+            Vector3 slamPos = player.GlobalPosition;
+            BeginBossPhase(BossPhaseKind.GroundSlam, slamPos, 1.30f, 5.5f, new Color(1.0f, 0.36f, 0.14f));
+            return true;
+        }
+
+        return false;
+    }
+
+    private void BeginBossPhase(BossPhaseKind kind, Vector3 centerPos, float duration, float radius, Color color)
+    {
+        _activeBossPhase = kind;
+        _bossPhaseTimer = duration;
+        _telegraphTargetPos = centerPos;
+        if (LaplandWorldBuilder.Instance is not null)
+        {
+            _telegraphTargetPos.Y = LaplandWorldBuilder.Instance.SampleLaplandHeight(centerPos.X, centerPos.Z) + 0.08f;
+        }
+
+        ClearActiveTelegraph();
+
+        StandardMaterial3D mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(color.R, color.G, color.B, 0.42f)
+        };
+
+        _telegraphMesh = new MeshInstance3D
+        {
+            Name = "BossTelegraphRing",
+            Mesh = new CylinderMesh
+            {
+                TopRadius = radius,
+                BottomRadius = radius,
+                Height = 0.08f,
+                RadialSegments = 28
+            },
+            MaterialOverride = mat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+
+        Node host = GetParent() ?? this;
+        host.AddChild(_telegraphMesh);
+        if (host.IsInsideTree())
+        {
+            _telegraphMesh.GlobalPosition = _telegraphTargetPos;
+        }
+    }
+
+    private void UpdateTelegraphVisual()
+    {
+        if (_telegraphMesh is null || !IsInstanceValid(_telegraphMesh))
+        {
+            return;
+        }
+
+        float total = _activeBossPhase == BossPhaseKind.FrostNova ? 1.50f : 1.30f;
+        float progress = Mathf.Clamp(1.0f - (_bossPhaseTimer / total), 0.15f, 1.0f);
+        _telegraphMesh.Scale = new Vector3(progress, 1f, progress);
+    }
+
+    private void ExecuteActiveBossPhase(PlayerController3D player)
+    {
+        BossPhaseKind executed = _activeBossPhase;
+        Vector3 impactCenter = _telegraphTargetPos;
+        ClearActiveTelegraph();
+
+        float radius = executed == BossPhaseKind.FrostNova ? 8.5f : 5.5f;
+        float dist = FlatDistance(player.GlobalPosition, impactCenter);
+
+        if (player.IsAlive && dist <= radius)
+        {
+            if (executed == BossPhaseKind.GroundSlam)
+            {
+                player.ApplyDamage(new DamageInfo(
+                    RawDamage: 74f,
+                    Element: DamageElement.Physical,
+                    IsCritical: false,
+                    HitOrigin: impactCenter,
+                    KnockbackForce: 11f,
+                    SlowDurationSeconds: 0.6f,
+                    Attacker: this));
+            }
+            else if (executed == BossPhaseKind.FrostNova)
+            {
+                player.ApplyDamage(new DamageInfo(
+                    RawDamage: 62f,
+                    Element: DamageElement.Cold,
+                    IsCritical: false,
+                    HitOrigin: impactCenter,
+                    KnockbackForce: 6f,
+                    SlowDurationSeconds: 2.5f,
+                    Attacker: this));
+            }
+        }
+
+        SpawnBurstRingVfx(
+            impactCenter,
+            radius,
+            executed == BossPhaseKind.FrostNova
+                ? new Color(0.32f, 0.88f, 1.0f)
+                : new Color(1.0f, 0.46f, 0.18f));
+
+        _activeBossPhase = BossPhaseKind.None;
+        _attackTimer = 0.85f;
+    }
+
+    private void SpawnBurstRingVfx(Vector3 center, float radius, Color color)
+    {
+        Node host = GetParent() ?? this;
+        MeshInstance3D burst = new MeshInstance3D
+        {
+            Name = "BossPhaseBurstVfx",
+            Mesh = new TorusMesh
+            {
+                InnerRadius = radius * 0.72f,
+                OuterRadius = radius,
+                Rings = 24,
+                RingSegments = 8
+            },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(color.R, color.G, color.B, 0.72f)
+            },
+            Scale = new Vector3(0.25f, 1f, 0.25f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+
+        host.AddChild(burst);
+        if (host.IsInsideTree())
+        {
+            burst.GlobalPosition = center + new Vector3(0f, 0.15f, 0f);
+            Tween tween = burst.CreateTween();
+            tween.TweenProperty(burst, "scale", new Vector3(1.1f, 1f, 1.1f), 0.35);
+            tween.Finished += () =>
+            {
+                if (IsInstanceValid(burst))
+                {
+                    burst.QueueFree();
+                }
+            };
+        }
+        else
+        {
+            burst.QueueFree();
+        }
+    }
+
+    private void ClearActiveTelegraph()
+    {
+        _activeBossPhase = BossPhaseKind.None;
+        if (_telegraphMesh is not null && IsInstanceValid(_telegraphMesh))
+        {
+            _telegraphMesh.QueueFree();
+        }
+        _telegraphMesh = null;
+    }
+
+    private void UpdateBossHud(bool engaged)
+    {
+        GameSession? session = GameSession.Instance;
+        if (session is null)
+        {
+            return;
+        }
+
+        if (engaged && IsAlive)
+        {
+            _isBossHudActive = true;
+            session.SetBossHudTarget(DisplayName, Mathf.Clamp(CurrentHealth / MaxHealth, 0f, 1f));
+        }
+        else if (_isBossHudActive)
+        {
+            _isBossHudActive = false;
+            session.ClearBossHudTarget();
+        }
+    }
+
+    private void Die()
+    {
+        if (_isDead)
+        {
+            return;
+        }
+
+        _isDead = true;
+        _isAggroed = false;
+        ClearActiveTelegraph();
+
+        if (IsInGroup("damageable_enemies"))
+        {
+            RemoveFromGroup("damageable_enemies");
+        }
+
+        if (_collisionShape is not null)
+        {
+            _collisionShape.SetDeferred(CollisionShape3D.PropertyName.Disabled, true);
+        }
+        if (_visualRoot is not null)
+        {
+            _visualRoot.Visible = false;
+        }
+        if (_hudAnchor is not null)
+        {
+            _hudAnchor.Visible = false;
+        }
+
+        if (Archetype == EnemyArchetype.VornaGateWarden)
+        {
+            UpdateBossHud(engaged: false);
+        }
+
+        if (Archetype != EnemyArchetype.TrainingDummy)
+        {
+            AwardXpAndSpawnLoot();
+        }
+
+        if (_canRespawn)
+        {
+            _respawnTimer = RespawnSeconds;
+        }
+        else
+        {
+            QueueFree();
+        }
+    }
+
+    private void Respawn()
+    {
+        _isDead = false;
+        _isAggroed = false;
+        _slowTimer = 0f;
+        _hitFlashTimer = 0f;
+        _knockbackVelocity = Vector3.Zero;
+        CurrentHealth = MaxHealth;
+        GlobalPosition = _homePosition;
+        Velocity = Vector3.Zero;
+
+        if (!IsInGroup("damageable_enemies"))
+        {
+            AddToGroup("damageable_enemies");
+        }
+
+        if (_collisionShape is not null)
+        {
+            _collisionShape.Disabled = false;
+        }
+        if (_visualRoot is not null)
+        {
+            _visualRoot.Visible = true;
+        }
+        if (_hudAnchor is not null)
+        {
+            _hudAnchor.Visible = true;
+        }
+
+        SetHitFlash(false);
+        UpdateHealthBarVisual();
+    }
+
+    private void AwardXpAndSpawnLoot()
+    {
+        Node lootHost = GetParent() ?? this;
+        GameSession? session = GameSession.Instance;
+        CharacterClassType preferredClass = session?.ActiveCharacter?.ClassType ?? CharacterClassType.Warrior;
+
+        long xpGain = Archetype switch
+        {
+            EnemyArchetype.VornaGateWarden => 1200,
+            EnemyArchetype.RimeSwornGeneral => 240 + EnemyLevel * 14,
+            EnemyArchetype.OutlawHighwayman => 48 + EnemyLevel * 7,
+            _ => 34 + EnemyLevel * 5
+        };
+
+        if (session is not null)
+        {
+            session.GrantExperience(xpGain);
+            FloatingText3D.SpawnXp(lootHost, GlobalPosition + new Vector3(0f, 1.5f, 0f), xpGain);
+        }
+
+        if (Archetype == EnemyArchetype.VornaGateWarden)
+        {
+            if (session?.ActiveCharacter is not null)
+            {
+                session.ActiveCharacter.GateTrialCompleted = true;
+                session.SaveActiveCharacter();
+            }
+
+            LaplandWorldBuilder.Instance?.OpenRoutamuuriGate();
+            session?.PostNotification("Vorna has fallen! The Routamuuri Gate stands open!");
+
+            long bossGold = Random.Shared.Next(380, 521);
+            LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), bossGold);
+            LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 2);
+
+            int itemCount = Random.Shared.NextSingle() < 0.65f ? 3 : 2;
+            for (int i = 0; i < itemCount; i++)
+            {
+                ItemData item = LootGenerator.GenerateItem(
+                    EnemyLevel,
+                    preferredClass,
+                    EnemyDropTier.ZoneFinalBoss,
+                    Random.Shared);
+                LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(i + 2), item);
+            }
+            return;
+        }
+
+        if (Archetype == EnemyArchetype.RimeSwornGeneral)
+        {
+            long eliteGold = Random.Shared.Next(85, 145);
+            LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), eliteGold);
+
+            if (Random.Shared.NextSingle() < 0.65f)
+            {
+                LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
+            }
+
+            int count = Random.Shared.NextSingle() < 0.45f ? 2 : 1;
+            for (int i = 0; i < count; i++)
+            {
+                ItemData item = LootGenerator.GenerateItem(
+                    EnemyLevel,
+                    preferredClass,
+                    EnemyDropTier.EliteGeneral,
+                    Random.Shared);
+                LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(i + 2), item);
+            }
+            return;
+        }
+
+        // Standard Frontier Mob drops.
+        long mobGold = Random.Shared.Next(12, 26) + EnemyLevel * 4;
+        LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), mobGold);
+
+        if (Random.Shared.NextSingle() < 0.24f)
+        {
+            LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
+        }
+
+        if (Random.Shared.NextSingle() < 0.42f)
+        {
+            ItemData item = LootGenerator.GenerateItem(
+                EnemyLevel,
+                preferredClass,
+                DropTier,
+                Random.Shared);
+            LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(2), item);
+        }
+    }
+
+    private Vector3 ScatterDropPosition(int index)
+    {
+        float angle = (index * 1.65f) + (Random.Shared.NextSingle() * 0.7f);
+        float radius = 0.85f + (index * 0.35f);
+        return GlobalPosition + new Vector3(MathF.Cos(angle) * radius, 0f, MathF.Sin(angle) * radius);
+    }
+
+    private void BuildCollisionAndVisuals()
+    {
+        if (_collisionShape is not null && IsInstanceValid(_collisionShape))
+        {
+            _collisionShape.QueueFree();
+        }
+        if (_visualRoot is not null && IsInstanceValid(_visualRoot))
+        {
+            _visualRoot.QueueFree();
+        }
+        if (_hudAnchor is not null && IsInstanceValid(_hudAnchor))
+        {
+            _hudAnchor.QueueFree();
+        }
+
+        _flashMaterials.Clear();
+        _weaponPivot = null;
+        _frostAuraRing = null;
+
+        float colRadius = Archetype switch
+        {
+            EnemyArchetype.VornaGateWarden => 1.15f,
+            EnemyArchetype.RimeSwornGeneral => 0.65f,
+            EnemyArchetype.RabidTimberWolf => 0.48f,
+            _ => 0.52f
+        };
+        float colHeight = Archetype switch
+        {
+            EnemyArchetype.VornaGateWarden => 4.0f,
+            EnemyArchetype.RimeSwornGeneral => 2.5f,
+            EnemyArchetype.RabidTimberWolf => 1.3f,
+            _ => 2.0f
+        };
+
+        _collisionShape = new CollisionShape3D
+        {
+            Name = "BodyCollider",
+            Shape = new CapsuleShape3D
+            {
+                Radius = colRadius,
+                Height = colHeight
+            },
+            Position = new Vector3(0f, colHeight * 0.5f, 0f)
+        };
+        AddChild(_collisionShape);
+
+        _visualRoot = new Node3D { Name = "EnemyVisuals" };
+        AddChild(_visualRoot);
+
+        switch (Archetype)
+        {
+            case EnemyArchetype.RabidTimberWolf:
+                BuildWolfMesh(_visualRoot);
+                break;
+            case EnemyArchetype.OutlawHighwayman:
+                BuildBanditMesh(_visualRoot);
+                break;
+            case EnemyArchetype.RimeSwornGeneral:
+                BuildRimeGeneralMesh(_visualRoot);
+                break;
+            case EnemyArchetype.VornaGateWarden:
+                BuildVornaBossMesh(_visualRoot);
+                break;
+            case EnemyArchetype.TrainingDummy:
+                BuildTrainingDummyMesh(_visualRoot);
+                break;
+        }
+
+        BuildOverheadHud(colHeight + 0.55f);
+    }
+
+    private StandardMaterial3D CreateFlashableMaterial(
+        Color albedo,
+        float metallic = 0.1f,
+        float roughness = 0.7f,
+        Color? emission = null,
+        float emissionEnergy = 0f)
+    {
+        StandardMaterial3D mat = new StandardMaterial3D
+        {
+            AlbedoColor = albedo,
+            Metallic = metallic,
+            Roughness = roughness
+        };
+        if (emission.HasValue && emissionEnergy > 0f)
+        {
+            mat.EmissionEnabled = true;
+            mat.Emission = emission.Value;
+            mat.EmissionEnergyMultiplier = emissionEnergy;
+            mat.SetMeta("base_emission", emission.Value);
+            mat.SetMeta("base_emission_energy", emissionEnergy);
+        }
+        _flashMaterials.Add(mat);
+        return mat;
+    }
+
+    private void SetHitFlash(bool active)
+    {
+        foreach (StandardMaterial3D mat in _flashMaterials)
+        {
+            if (active)
+            {
+                mat.EmissionEnabled = true;
+                mat.Emission = new Color(1.0f, 0.35f, 0.25f);
+                mat.EmissionEnergyMultiplier = 2.2f;
+            }
+            else if (mat.HasMeta("base_emission"))
+            {
+                mat.EmissionEnabled = true;
+                mat.Emission = mat.GetMeta("base_emission").AsColor();
+                mat.EmissionEnergyMultiplier = (float)mat.GetMeta("base_emission_energy").AsDouble();
+            }
+            else
+            {
+                mat.EmissionEnabled = false;
+            }
+        }
+    }
+
+    private void BuildWolfMesh(Node3D root)
+    {
+        StandardMaterial3D furMat = CreateFlashableMaterial(new Color(0.24f, 0.23f, 0.27f), 0.0f, 0.90f);
+        StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(1.0f, 0.45f, 0.10f), 0f, 0.2f, new Color(1.0f, 0.45f, 0.10f), 2.4f);
+
+        AddPart(root, new BoxMesh { Size = new Vector3(0.55f, 0.50f, 1.15f) }, furMat, new Vector3(0f, 0.65f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.38f, 0.36f, 0.46f) }, furMat, new Vector3(0f, 0.82f, 0.68f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.22f, 0.18f, 0.28f) }, furMat, new Vector3(0f, 0.76f, 0.98f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.08f, 0.14f, 0.08f) }, furMat, new Vector3(-0.12f, 1.05f, 0.62f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.08f, 0.14f, 0.08f) }, furMat, new Vector3(0.12f, 1.05f, 0.62f));
+        AddPart(root, new SphereMesh { Radius = 0.045f }, eyeMat, new Vector3(-0.10f, 0.87f, 0.90f));
+        AddPart(root, new SphereMesh { Radius = 0.045f }, eyeMat, new Vector3(0.10f, 0.87f, 0.90f));
+
+        // Four legs and tail.
+        Vector3[] legPositions =
+        {
+            new(-0.18f, 0.25f, 0.40f),
+            new(0.18f, 0.25f, 0.40f),
+            new(-0.18f, 0.25f, -0.40f),
+            new(0.18f, 0.25f, -0.40f)
+        };
+        foreach (Vector3 lp in legPositions)
+        {
+            AddPart(root, new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.055f, Height = 0.50f }, furMat, lp);
+        }
+        AddPart(root, new BoxMesh { Size = new Vector3(0.12f, 0.12f, 0.55f) }, furMat, new Vector3(0f, 0.72f, -0.78f), new Vector3(-0.45f, 0f, 0f));
+    }
+
+    private void BuildBanditMesh(Node3D root)
+    {
+        StandardMaterial3D cloakMat = CreateFlashableMaterial(new Color(0.28f, 0.19f, 0.14f), 0.05f, 0.85f);
+        StandardMaterial3D ironMat = CreateFlashableMaterial(new Color(0.45f, 0.47f, 0.52f), 0.78f, 0.35f);
+        StandardMaterial3D skinMat = CreateFlashableMaterial(new Color(0.68f, 0.53f, 0.44f), 0f, 0.75f);
+
+        AddPart(root, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.13f, Height = 0.75f }, cloakMat, new Vector3(-0.18f, 0.38f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.13f, Height = 0.75f }, cloakMat, new Vector3(0.18f, 0.38f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.66f, 0.85f, 0.38f) }, cloakMat, new Vector3(0f, 1.15f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.22f }, skinMat, new Vector3(0f, 1.78f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.25f, Height = 0.22f }, ironMat, new Vector3(0f, 1.90f, 0f));
+
+        _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.42f, 1.40f, 0.08f) };
+        root.AddChild(_weaponPivot);
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.12f, 0.75f, 0.12f) }, cloakMat, new Vector3(0f, -0.25f, 0.22f), new Vector3(0.85f, 0f, 0f));
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.06f, 0.36f, 0.28f) }, ironMat, new Vector3(0f, -0.45f, 0.55f));
+    }
+
+    private void BuildRimeGeneralMesh(Node3D root)
+    {
+        StandardMaterial3D plateMat = CreateFlashableMaterial(new Color(0.18f, 0.24f, 0.34f), 0.82f, 0.28f);
+        StandardMaterial3D iceMat = CreateFlashableMaterial(new Color(0.35f, 0.86f, 1.0f), 0.15f, 0.2f, new Color(0.25f, 0.82f, 1.0f), 2.1f);
+
+        AddPart(root, new BoxMesh { Size = new Vector3(0.24f, 0.90f, 0.24f) }, plateMat, new Vector3(-0.24f, 0.45f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.24f, 0.90f, 0.24f) }, plateMat, new Vector3(0.24f, 0.45f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.92f, 1.12f, 0.52f) }, plateMat, new Vector3(0f, 1.42f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.26f }, plateMat, new Vector3(0f, 2.22f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.32f, 0.28f, 0.22f) }, iceMat, new Vector3(0f, 1.50f, 0.20f));
+
+        // Frost-horned crown.
+        AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.07f, Height = 0.42f }, iceMat, new Vector3(-0.20f, 2.52f, 0f), new Vector3(0f, 0f, 0.35f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.07f, Height = 0.42f }, iceMat, new Vector3(0.20f, 2.52f, 0f), new Vector3(0f, 0f, -0.35f));
+
+        _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.58f, 1.72f, 0.10f) };
+        root.AddChild(_weaponPivot);
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.10f, 1.45f, 0.20f) }, iceMat, new Vector3(0f, -0.35f, 0.45f), new Vector3(0.95f, 0f, 0f));
+
+        // Glowing frost aura ring at feet.
+        _frostAuraRing = new Node3D { Name = "FrostAuraRing", Position = new Vector3(0f, 0.10f, 0f) };
+        root.AddChild(_frostAuraRing);
+        StandardMaterial3D ringMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(0.28f, 0.85f, 1.0f, 0.65f)
+        };
+        MeshInstance3D auraMesh = new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = 1.35f, OuterRadius = 1.62f, Rings = 24, RingSegments = 8 },
+            MaterialOverride = ringMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _frostAuraRing.AddChild(auraMesh);
+        _frostAuraRing.AddChild(new OmniLight3D
+        {
+            LightColor = new Color(0.32f, 0.85f, 1.0f),
+            LightEnergy = 1.8f,
+            OmniRange = 5.5f,
+            Position = new Vector3(0f, 0.9f, 0f)
+        });
+    }
+
+    private void BuildVornaBossMesh(Node3D root)
+    {
+        StandardMaterial3D bogIronMat = CreateFlashableMaterial(new Color(0.14f, 0.15f, 0.17f), 0.86f, 0.34f);
+        StandardMaterial3D runeCoreMat = CreateFlashableMaterial(new Color(0.25f, 0.86f, 1.0f), 0.1f, 0.2f, new Color(0.25f, 0.86f, 1.0f), 2.8f);
+        StandardMaterial3D antlerMat = CreateFlashableMaterial(new Color(0.36f, 0.33f, 0.30f), 0.45f, 0.55f);
+
+        // Colossal legs and torso.
+        AddPart(root, new BoxMesh { Size = new Vector3(0.45f, 1.45f, 0.45f) }, bogIronMat, new Vector3(-0.46f, 0.72f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.45f, 1.45f, 0.45f) }, bogIronMat, new Vector3(0.46f, 0.72f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(1.65f, 1.75f, 0.95f) }, bogIronMat, new Vector3(0f, 2.25f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.42f }, runeCoreMat, new Vector3(0f, 2.35f, 0.35f));
+
+        // Heavy spiked pauldrons.
+        AddPart(root, new BoxMesh { Size = new Vector3(0.75f, 0.65f, 0.85f) }, bogIronMat, new Vector3(-1.05f, 2.95f, 0f), new Vector3(0f, 0f, 0.25f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.75f, 0.65f, 0.85f) }, bogIronMat, new Vector3(1.05f, 2.95f, 0f), new Vector3(0f, 0f, -0.25f));
+
+        // Iron-skulled head + glowing eyes.
+        AddPart(root, new BoxMesh { Size = new Vector3(0.58f, 0.62f, 0.62f) }, bogIronMat, new Vector3(0f, 3.42f, 0.08f));
+        AddPart(root, new SphereMesh { Radius = 0.08f }, runeCoreMat, new Vector3(-0.14f, 3.45f, 0.38f));
+        AddPart(root, new SphereMesh { Radius = 0.08f }, runeCoreMat, new Vector3(0.14f, 3.45f, 0.38f));
+
+        // Towering branching iron-elk antlers.
+        foreach (int side in new[] { -1, 1 })
+        {
+            AddPart(root, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.11f, Height = 1.25f }, antlerMat,
+                new Vector3(side * 0.42f, 4.10f, -0.05f), new Vector3(-0.15f, 0f, -side * 0.55f));
+            AddPart(root, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.07f, Height = 0.85f }, antlerMat,
+                new Vector3(side * 0.88f, 4.65f, -0.15f), new Vector3(0.10f, 0f, -side * 0.25f));
+            AddPart(root, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.055f, Height = 0.65f }, antlerMat,
+                new Vector3(side * 0.55f, 4.35f, 0.22f), new Vector3(0.55f, 0f, -side * 0.35f));
+        }
+
+        // Colossal bog-iron great-maul.
+        _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(1.12f, 2.65f, 0.15f) };
+        root.AddChild(_weaponPivot);
+        AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.08f, Height = 2.6f }, antlerMat, new Vector3(0f, -0.45f, 0.55f), new Vector3(0.95f, 0f, 0f));
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.58f, 0.62f, 0.92f) }, bogIronMat, new Vector3(0f, -1.15f, 1.35f), new Vector3(0.95f, 0f, 0f));
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.64f, 0.20f, 0.96f) }, runeCoreMat, new Vector3(0f, -1.15f, 1.35f), new Vector3(0.95f, 0f, 0f));
+
+        // Frost-aura ring at Vorna's base.
+        _frostAuraRing = new Node3D { Name = "VornaAuraRing", Position = new Vector3(0f, 0.12f, 0f) };
+        root.AddChild(_frostAuraRing);
+        MeshInstance3D ring = new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = 2.1f, OuterRadius = 2.45f, Rings = 28, RingSegments = 8 },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(0.24f, 0.80f, 1.0f, 0.50f)
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _frostAuraRing.AddChild(ring);
+        _frostAuraRing.AddChild(new OmniLight3D
+        {
+            LightColor = new Color(0.28f, 0.82f, 1.0f),
+            LightEnergy = 2.5f,
+            OmniRange = 9.0f,
+            Position = new Vector3(0f, 2.2f, 0f)
+        });
+    }
+
+    private void BuildTrainingDummyMesh(Node3D root)
+    {
+        StandardMaterial3D woodMat = CreateFlashableMaterial(new Color(0.45f, 0.32f, 0.18f), 0f, 0.85f);
+        StandardMaterial3D strawMat = CreateFlashableMaterial(new Color(0.76f, 0.64f, 0.36f), 0f, 0.92f);
+
+        AddPart(root, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.14f, Height = 1.90f }, woodMat, new Vector3(0f, 0.95f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(1.15f, 0.14f, 0.14f) }, woodMat, new Vector3(0f, 1.45f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.26f, Height = 0.80f }, strawMat, new Vector3(0f, 1.25f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.22f }, strawMat, new Vector3(0f, 1.85f, 0f));
+    }
+
+    private static void AddPart(
+        Node3D parent,
+        Mesh mesh,
+        Material material,
+        Vector3 position,
+        Vector3? rotationEuler = null)
+    {
+        MeshInstance3D part = new MeshInstance3D
+        {
+            Mesh = mesh,
+            MaterialOverride = material,
+            Position = position,
+            Rotation = rotationEuler ?? Vector3.Zero
+        };
+        parent.AddChild(part);
+    }
+
+    private void BuildOverheadHud(float heightY)
+    {
+        _hudAnchor = new Node3D
+        {
+            Name = "OverheadHud",
+            Position = new Vector3(0f, heightY, 0f)
+        };
+        AddChild(_hudAnchor);
+
+        Color nameColor = Archetype switch
+        {
+            EnemyArchetype.VornaGateWarden => new Color(1.0f, 0.72f, 0.24f),
+            EnemyArchetype.RimeSwornGeneral => new Color(0.45f, 0.88f, 1.0f),
+            EnemyArchetype.TrainingDummy => new Color(0.90f, 0.84f, 0.62f),
+            _ => new Color(0.95f, 0.92f, 0.88f)
+        };
+
+        _nameLabel = new Label3D
+        {
+            Name = "NameTag",
+            Text = Archetype == EnemyArchetype.TrainingDummy
+                ? DisplayName
+                : $"Lv.{EnemyLevel} {DisplayName}",
+            Billboard = BaseMaterial3D.BillboardModeEnum.Disabled,
+            NoDepthTest = true,
+            RenderPriority = 8,
+            OutlineRenderPriority = 7,
+            FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 34 : 24,
+            OutlineSize = 6,
+            PixelSize = 0.0068f,
+            Modulate = nameColor,
+            OutlineModulate = new Color(0.03f, 0.03f, 0.05f, 0.95f),
+            Position = new Vector3(0f, 0.24f, 0f)
+        };
+        _hudAnchor.AddChild(_nameLabel);
+
+        // Camera-facing 3D health bar backing + fill.
+        MeshInstance3D bgBar = new MeshInstance3D
+        {
+            Name = "HpBack",
+            Mesh = new BoxMesh { Size = new Vector3(_hpBarWidth + 0.06f, 0.12f, 0.02f) },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                NoDepthTest = true,
+                RenderPriority = 5,
+                AlbedoColor = new Color(0.08f, 0.08f, 0.10f, 0.88f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _hudAnchor.AddChild(bgBar);
+
+        Color fillColor = Archetype switch
+        {
+            EnemyArchetype.VornaGateWarden => new Color(0.88f, 0.16f, 0.16f),
+            EnemyArchetype.RimeSwornGeneral => new Color(0.24f, 0.72f, 0.98f),
+            EnemyArchetype.TrainingDummy => new Color(0.85f, 0.68f, 0.22f),
+            _ => new Color(0.84f, 0.20f, 0.20f)
+        };
+
+        _hpBarFill = new MeshInstance3D
+        {
+            Name = "HpFill",
+            Mesh = new BoxMesh { Size = new Vector3(_hpBarWidth, 0.08f, 0.022f) },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                NoDepthTest = true,
+                RenderPriority = 6,
+                AlbedoColor = fillColor
+            },
+            Position = new Vector3(0f, 0f, -0.015f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _hudAnchor.AddChild(_hpBarFill);
+    }
+
+    private void UpdateHealthBarVisual()
+    {
+        if (_hpBarFill is null || !IsInstanceValid(_hpBarFill))
+        {
+            return;
+        }
+
+        float ratio = MaxHealth > 0f ? Mathf.Clamp(CurrentHealth / MaxHealth, 0f, 1f) : 0f;
+        _hpBarFill.Scale = new Vector3(Mathf.Max(0.001f, ratio), 1f, 1f);
+        // When _hudAnchor.LookAt(cam) aligns -Z toward the camera, +X is screen-left.
+        _hpBarFill.Position = new Vector3(_hpBarWidth * (1f - ratio) * 0.5f, 0f, -0.015f);
+        _hpBarFill.Visible = ratio > 0.001f;
+    }
+
+    private static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.X - b.X;
+        float dz = a.Z - b.Z;
+        return MathF.Sqrt(dx * dx + dz * dz);
+    }
+}
