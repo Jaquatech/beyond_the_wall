@@ -330,6 +330,7 @@ namespace BeyondTheWall.Gameplay.Player
 
             if (_invulnerableTimer > 0f)
             {
+                ChallengeDungeonService.RecordDodgeSuccess();
                 if (_dodgePopupCooldown <= 0f)
                 {
                     _dodgePopupCooldown = 0.36f;
@@ -360,6 +361,10 @@ namespace BeyondTheWall.Gameplay.Player
 
             DamageInfo adjusted = damage with { RawDamage = damage.RawDamage * mitigation };
             float healthLost = GameSession.Instance?.TakePlayerDamage(adjusted) ?? 0f;
+            if (healthLost > 0f)
+            {
+                ChallengeDungeonService.RecordPlayerDamageTaken(healthLost, adjusted.Element);
+            }
 
             if (healthLost > 0.5f)
             {

@@ -154,6 +154,11 @@ public class CharacterSaveData
     public bool BeyondTheWallHeraldShown { get; set; }
 
     /// <summary>
+    /// Persistent log of Town Elder D&amp;D Challenge Dungeon attempts, outcomes, DPS telemetry, and coaching tips.
+    /// </summary>
+    public List<ChallengeRunRecord> ChallengeRunHistory { get; set; } = new();
+
+    /// <summary>
     /// UTC timestamp of the most recent save operation.
     /// </summary>
     public DateTime LastSavedUtc { get; set; } = DateTime.UtcNow;

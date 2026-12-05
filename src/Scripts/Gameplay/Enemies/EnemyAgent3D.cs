@@ -514,6 +514,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             1.0f,
             incomingRaw * (1.0f - Mathf.Clamp(mitigation, 0f, 0.75f)) * glancingMultiplier);
         CurrentHealth = Mathf.Max(0f, CurrentHealth - effectiveDamage);
+        ChallengeDungeonService.RecordPlayerDamageDealt(effectiveDamage);
         _idleRegenTimer = 0f;
         _isAggroed = true;
 
@@ -2077,6 +2078,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             AwardXpAndSpawnLoot();
             QuestService.NotifyEnemyKilled(Archetype.ToString());
+            if (HasMeta("challenge_dungeon_boss"))
+            {
+                ChallengeDungeonService.RecordDungeonEnemySlain(isBoss: true);
+            }
+            else if (HasMeta("challenge_dungeon_mob"))
+            {
+                ChallengeDungeonService.RecordDungeonEnemySlain(isBoss: false);
+            }
         }
 
         if (_canRespawn)

@@ -229,6 +229,7 @@ public partial class LaplandWorldBuilder : Node3D
         UpdateCelestialLighting(dt);
         UpdateWaypointBeacon3D(dt);
         CheckPlayerSignpostDiscovery();
+        ChallengeDungeonService.Tick(dt);
     }
 
     /// <summary>
@@ -809,6 +810,11 @@ public partial class LaplandWorldBuilder : Node3D
     /// </summary>
     public string GetSubZoneLabelAt(Vector3 worldPos)
     {
+        if (ChallengeDungeonService.IsInsideDungeonBounds(worldPos))
+        {
+            return $"{ChallengeDungeonService.ActivePlan?.DungeonTitle ?? "Elder Challenge Rift"} (No Portals)";
+        }
+
         if (worldPos.Z < -728f)
         {
             return "Beyond the Routamuuri (Lv 20+)";
@@ -873,6 +879,11 @@ public partial class LaplandWorldBuilder : Node3D
     /// </summary>
     public float SampleLaplandHeight(float x, float z)
     {
+        if (x > 2000f && ChallengeDungeonService.TrySampleActiveDungeonHeight(x, z, out float dungeonHeight))
+        {
+            return dungeonHeight;
+        }
+
         // Multi-frequency open rolling Tunturi-Lappi swells across both X and Z.
         float rollingFells =
             MathF.Sin(x * 0.022f + 0.4f) * MathF.Cos(z * 0.020f - 0.3f) * 3.4f +
@@ -1046,6 +1057,7 @@ public partial class LaplandWorldBuilder : Node3D
 
     private void OnSessionStarted()
     {
+        ChallengeDungeonService.ResetForNewSession();
         if (GameSession.Instance?.ActiveCharacter?.GateTrialCompleted == true)
         {
             OpenRoutamuuriGate();

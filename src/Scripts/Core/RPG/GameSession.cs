@@ -126,6 +126,11 @@ public partial class GameSession : Node
     /// </summary>
     public event Action<string>? NotificationPosted;
 
+    /// <summary>
+    /// Raised whenever the player successfully consumes a healing potion.
+    /// </summary>
+    public event Action? PotionUsed;
+
     /// <inheritdoc />
     public override void _EnterTree()
     {
@@ -339,6 +344,21 @@ public partial class GameSession : Node
     }
 
     /// <summary>
+    /// Attempts to spend <paramref name="amount"/> gold from the active character's pouch.
+    /// </summary>
+    public bool TrySpendGold(long amount)
+    {
+        if (ActiveCharacter is null || amount < 0 || ActiveCharacter.Gold < amount)
+        {
+            return false;
+        }
+
+        ActiveCharacter.Gold -= amount;
+        StatsOrVitalsChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>
     /// Adds healing potions to the active character's belt.
     /// </summary>
     public void AddPotions(int count)
@@ -367,6 +387,7 @@ public partial class GameSession : Node
         CurrentHealth = Math.Min(Stats.MaxHealth, CurrentHealth + healAmount);
 
         StatsOrVitalsChanged?.Invoke();
+        PotionUsed?.Invoke();
         PostNotification("Used Healing Potion.");
         return true;
     }
