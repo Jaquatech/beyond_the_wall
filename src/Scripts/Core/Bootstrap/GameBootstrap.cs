@@ -32,6 +32,7 @@ namespace BeyondTheWall.Core.Bootstrap
 		public override void _Ready()
 		{
 			GetTree().AutoAcceptQuit = false;
+			EnsureSystemSymbolFontFallback();
 			if (NordicAudioService.Instance is null)
 			{
 				AddChild(new NordicAudioService { Name = "NordicAudioService" });
@@ -88,6 +89,23 @@ namespace BeyondTheWall.Core.Bootstrap
 				GD.Print("[SMOKE-GPU PASS] Vulkan Forward+ + Terrain3D + Player + UI rendered cleanly.");
 				GetTree().Quit(0);
 			}
+		}
+
+		private static void EnsureSystemSymbolFontFallback()
+		{
+			if (ThemeDB.FallbackFont is not { } baseFont)
+			{
+				return;
+			}
+
+			var sysFont = new SystemFont
+			{
+				FontNames = new[] { "Segoe UI Symbol", "Segoe UI", "Arial Unicode MS" },
+				MultichannelSignedDistanceField = false
+			};
+			var fallbacks = baseFont.Fallbacks;
+			fallbacks.Add(sysFont);
+			baseFont.Fallbacks = fallbacks;
 		}
 
 		private static void PositionPlayerAtTownSpawn()
@@ -680,6 +698,62 @@ namespace BeyondTheWall.Core.Bootstrap
 				world.SetLightingMode(LaplandLightingMode.AutoCycle);
 				GameUiRoot.Instance?.OpenWaystonePortalMap(inariSign);
 				GameUiRoot.Instance?.CloseAllModals();
+
+				// 25. Verify Norse Mythology Weapons/Relics, 16 Painted Item Illustrations & Font Glyph Coverage
+				string[] newNorseMythics = { "gungnir_spear", "mjolnir_crusher", "gram_volsung_blade", "gjallarhorn_relic", "draupnir_armring" };
+				foreach (string mythicId in newNorseMythics)
+				{
+					ItemData m = LootGenerator.CreateMythicItem(mythicId, 18);
+					if (m.Rarity != ItemRarity.Mythic || string.IsNullOrWhiteSpace(m.DisplayName))
+					{
+						throw new InvalidOperationException($"Failed to create Norse Mythic '{mythicId}'.");
+					}
+				}
+
+				string[] itemArtFiles =
+				{
+					ItemVisualCatalog.WeaponMjolnirPath, ItemVisualCatalog.WeaponGungnirPath,
+					ItemVisualCatalog.WeaponRunebladePath, ItemVisualCatalog.WeaponDaneAxePath,
+					ItemVisualCatalog.WeaponSeidrStaffPath, ItemVisualCatalog.RingVegvisirPath,
+					ItemVisualCatalog.AmuletJormungandrPath, ItemVisualCatalog.RelicGjallarhornPath,
+					ItemVisualCatalog.RelicSkidbladnirPath, ItemVisualCatalog.OffhandShieldPath,
+					ItemVisualCatalog.OffhandMimirFocusPath, ItemVisualCatalog.ArmorHelmPath,
+					ItemVisualCatalog.ArmorChestPath, ItemVisualCatalog.ArmorGlovesPath,
+					ItemVisualCatalog.ArmorPantsPath, ItemVisualCatalog.ArmorBootsPath
+				};
+				foreach (string artRes in itemArtFiles)
+				{
+					string absArt = ProjectSettings.GlobalizePath(artRes);
+					if (!File.Exists(absArt) || new FileInfo(absArt).Length < 10_000)
+					{
+						throw new InvalidOperationException($"Missing or invalid painted Norse item illustration: {artRes}");
+					}
+				}
+
+				var staffTest = new ItemData { DisplayName = "Tempered Runic Staff", Slot = EquipmentSlot.MainHand, Rarity = ItemRarity.Magic };
+				ItemVisualCatalog.ResolveArtwork(staffTest, EquipmentSlot.MainHand, out string staffArt, out _);
+				if (staffArt != ItemVisualCatalog.WeaponSeidrStaffPath)
+				{
+					throw new InvalidOperationException($"Expected Runic Staff to resolve to Seidr Staff artwork, got {staffArt}.");
+				}
+
+				if (ThemeDB.FallbackFont is { } fbFont)
+				{
+					const string usedUiSymbols = "–—•…←→↻⇄─▲▶▼◀◆◉○◦☀★☠⚔⛩✓✕✦❖";
+					var missingChars = new List<string>();
+					foreach (char ch in usedUiSymbols)
+					{
+						if (!fbFont.HasChar(ch))
+						{
+							missingChars.Add($"U+{((int)ch):X4}('{ch}')");
+						}
+					}
+					if (missingChars.Count > 0)
+					{
+						GD.Print($"[SelfTest] Font check note — missing in FallbackFont: {string.Join(", ", missingChars)}");
+						throw new InvalidOperationException($"UI symbols missing from font: {string.Join(", ", missingChars)}");
+					}
+				}
 
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");

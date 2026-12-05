@@ -557,14 +557,14 @@ public partial class StoryScreenOverlay : Control
 
         _voiceToggleButton = new Button
         {
-            Text = "🔊 Narrator: ON",
+            Text = "[Voice ON] Narrator: ON",
             CustomMinimumSize = new Vector2(142f, 34f)
         };
         UiThemeHelper.ApplyButtonTheme(_voiceToggleButton, fontSize: 12);
         _voiceToggleButton.Pressed += () =>
         {
             _voiceEnabled = !_voiceEnabled;
-            _voiceToggleButton.Text = _voiceEnabled ? "🔊 Narrator: ON" : "🔇 Narrator: OFF";
+            _voiceToggleButton.Text = _voiceEnabled ? "[Voice ON] Narrator: ON" : "[Voice OFF] Narrator: OFF";
             if (!_voiceEnabled)
             {
                 StopTtsSafe();

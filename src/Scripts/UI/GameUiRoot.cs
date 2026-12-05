@@ -365,7 +365,7 @@ public partial class GameUiRoot : CanvasLayer
         if (!_forgePanel.Visible && !IsPlayerInTownForForge())
         {
             GameSession.Instance?.PostNotification(
-                "⚒ Blacksmith Forge is only available in Rovakylä Village — return to town to salvage or craft gear!");
+                "★ Blacksmith Forge is only available in Rovakylä Village — return to town to salvage or craft gear!");
             return;
         }
 
@@ -428,7 +428,7 @@ public partial class GameUiRoot : CanvasLayer
         if (!IsPlayerInTownForForge())
         {
             GameSession.Instance?.PostNotification(
-                "⚒ Return to Seppä Ilmari's Forge in Rovakylä Village to salvage or temper items!");
+                "★ Return to Seppä Ilmari's Forge in Rovakylä Village to salvage or temper items!");
             return;
         }
 
@@ -446,7 +446,7 @@ public partial class GameUiRoot : CanvasLayer
         if (!_townStashPanel.Visible && !IsPlayerInTownForForge())
         {
             GameSession.Instance?.PostNotification(
-                "🗄 Your Class Storage Strongbox is located in Rovakylä Village — return to town via a Roadside Signpost [E]!");
+                "❖ Your Class Storage Strongbox is located in Rovakylä Village — return to town via a Roadside Signpost [E]!");
             return;
         }
 
@@ -468,7 +468,7 @@ public partial class GameUiRoot : CanvasLayer
         if (!IsPlayerInTownForForge())
         {
             GameSession.Instance?.PostNotification(
-                "🗄 Return to Rovakylä Village to store items in your Class Strongbox!");
+                "❖ Return to Rovakylä Village to store items in your Class Strongbox!");
             return;
         }
 
@@ -499,7 +499,7 @@ public partial class GameUiRoot : CanvasLayer
         if (!IsPlayerInTownForForge() && nearSign is null)
         {
             GameSession.Instance?.PostNotification(
-                "🌀 Stand in Rovakylä Village [V] or beside any Frontier Road Sign [E] to step through a Waystone Portal!");
+                "❖ Stand in Rovakylä Village [V] or beside any Frontier Road Sign [E] to step through a Waystone Portal!");
             return;
         }
 

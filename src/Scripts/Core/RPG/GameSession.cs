@@ -255,7 +255,7 @@ public partial class GameSession : Node
         StashChanged?.Invoke();
         if (migratedOverflow > 0)
         {
-            PostNotification($"📦 Moved {migratedOverflow} excess bag item(s) safely to your Rovakylä Town Storage Strongbox!");
+            PostNotification($"◆ Moved {migratedOverflow} excess bag item(s) safely to your Rovakylä Town Storage Strongbox!");
         }
     }
 
@@ -453,7 +453,7 @@ public partial class GameSession : Node
             float floorHp = Math.Max(1f, Stats.MaxHealth * 0.12f);
             finalDamage = Math.Max(1f, CurrentHealth - floorHp);
             _sisuCooldownTimer = SisuLastStandCooldownSeconds;
-            PostNotification("⚡ SISU LAST STAND! Survived a lethal blow with 12% Life!");
+            PostNotification("★ SISU LAST STAND! Survived a lethal blow with 12% Life!");
         }
 
         string attackerName = (damage.Attacker as IDamageable)?.DisplayName
@@ -722,7 +722,7 @@ public partial class GameSession : Node
             sentToStash = true;
             SaveActiveClassStash();
             StashChanged?.Invoke();
-            PostNotification($"📦 Pack full — {item.DisplayName} sent safely to Rovakylä Town Storage [B]!");
+            PostNotification($"◆ Pack full — {item.DisplayName} sent safely to Rovakylä Town Storage [B]!");
             return true;
         }
 
@@ -980,7 +980,7 @@ public partial class GameSession : Node
         SaveActiveClassStash();
 
         NordicAudioService.Play(NordicSfxKind.GoldCoinChime);
-        message = $"🔓 Unlocked {TownStashSaveData.GetDefaultTabTitle(nextTabIndex)} (+{TownStashSaveData.SlotsPerTab} slots) for all {ActiveCharacter.ClassType} heroes!";
+        message = $"+ Unlocked {TownStashSaveData.GetDefaultTabTitle(nextTabIndex)} (+{TownStashSaveData.SlotsPerTab} slots) for all {ActiveCharacter.ClassType} heroes!";
         PostNotification(message);
         StatsOrVitalsChanged?.Invoke();
         StashChanged?.Invoke();

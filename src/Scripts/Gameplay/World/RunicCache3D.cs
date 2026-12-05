@@ -121,7 +121,7 @@ public partial class RunicCache3D : Node3D
         NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.85f);
         string flintSuffix = flint > 0 ? $", +{flint} Ukonkivi" : "";
         session.PostNotification(
-            $"📦 Opened {DisplayTitle}! +{goldGain}g, +{scraps} Iron Scraps, +{dust} Rune Dust{flintSuffix} & {chestItem.DisplayName}!");
+            $"◆ Opened {DisplayTitle}! +{goldGain}g, +{scraps} Iron Scraps, +{dust} Rune Dust{flintSuffix} & {chestItem.DisplayName}!");
         session.SaveActiveCharacter();
         SyncOpenStateVisual();
         return true;
@@ -146,7 +146,7 @@ public partial class RunicCache3D : Node3D
         {
             _label3D.Text = opened
                 ? $"{DisplayTitle}\n<Looted>"
-                : $"📦 {DisplayTitle} (Lv {AreaLevel})\n<Press [E] to Open>";
+                : $"◆ {DisplayTitle} (Lv {AreaLevel})\n<Press [E] to Open>";
             _label3D.Modulate = opened
                 ? new Color(0.55f, 0.56f, 0.58f, 0.78f)
                 : new Color(0.48f, 0.94f, 1.0f);
@@ -203,7 +203,7 @@ public partial class RunicCache3D : Node3D
 
         _label3D = new Label3D
         {
-            Text = $"📦 {DisplayTitle}",
+            Text = $"◆ {DisplayTitle}",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = false,
             FontSize = 24,

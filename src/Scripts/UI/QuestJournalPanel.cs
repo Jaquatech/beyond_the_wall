@@ -71,7 +71,7 @@ public partial class QuestJournalPanel : Control
             {
                 bool ready = QuestService.AreAllObjectivesComplete(character, q);
                 bool tracked = character.TrackedQuestId == q.QuestId;
-                string badge = ready ? "★ Turn In" : tracked ? "📍 Tracked" : $"Lv {q.RecommendedLevel}";
+                string badge = ready ? "★ Turn In" : tracked ? "◆ Tracked" : $"Lv {q.RecommendedLevel}";
                 AddQuestRowButton(q, badge, ready ? new Color(0.50f, 0.96f, 0.58f) : UiThemeHelper.GoldAccent);
             }
         }
@@ -95,12 +95,12 @@ public partial class QuestJournalPanel : Control
             }
         }
 
-        AddSectionLabel("📖 ILLUSTRATED FRONTIER TALES");
+        AddSectionLabel("❖ ILLUSTRATED FRONTIER TALES");
         foreach (NordicStoryDefinition story in NordicStoryCatalog.Stories)
         {
             var storyBtn = new Button
             {
-                Text = $"📖 {story.Title}",
+                Text = $"❖ {story.Title}",
                 Alignment = HorizontalAlignment.Left,
                 CustomMinimumSize = new Vector2(0f, 36f),
                 SizeFlagsHorizontal = SizeFlags.ExpandFill
@@ -248,7 +248,7 @@ public partial class QuestJournalPanel : Control
 
         _trackAndPinButton = new Button
         {
-            Text = "📍 Track Quest & Pin Target on Map",
+            Text = "◆ Track Quest & Pin Target on Map",
             CustomMinimumSize = new Vector2(0f, 42f)
         };
         UiThemeHelper.ApplyButtonTheme(_trackAndPinButton, isPrimary: true, fontSize: 15);
@@ -268,14 +268,14 @@ public partial class QuestJournalPanel : Control
         int totalQuests = QuestCatalog.Quests.Count;
         int openedCaches = character.OpenedCacheIds?.Count ?? 0;
         int purifiedCairns = character.CompletedCairnIds?.Count ?? 0;
-        string mountTag = character.ReindeerUnlocked ? "[color=#5ee27a]✓ Valkko Unlocked[/color]" : "[color=#96948c]🔒 Valkko Mount[/color]";
+        string mountTag = character.ReindeerUnlocked ? "[color=#5ee27a]✓ Valkko Unlocked[/color]" : "[color=#96948c][Locked] Valkko Mount[/color]";
         string gateTag = character.GateTrialCompleted ? "[color=#5ee27a]✓ Gate Unsealed[/color]" : "[color=#ffd65c]⚔ Vorna Undefeated[/color]";
 
         _chronicleBannerText.Text =
             $"[b][color=#d8b455]ACT I FRONTIER CHRONICLE:[/color][/b]   " +
-            $"[color=#e2ddd2]🗺 Explored:[/color] [b][color=#7de8ff]{mapPct}%[/color][/b]   •   " +
-            $"[color=#e2ddd2]📜 Quests:[/color] [b]{doneQuests}/{totalQuests}[/b]   •   " +
-            $"[color=#e2ddd2]📦 Runic Caches:[/color] [b]{openedCaches}/8[/b]   •   " +
+            $"[color=#e2ddd2]◆ Explored:[/color] [b][color=#7de8ff]{mapPct}%[/color][/b]   •   " +
+            $"[color=#e2ddd2]❖ Quests:[/color] [b]{doneQuests}/{totalQuests}[/b]   •   " +
+            $"[color=#e2ddd2]◆ Runic Caches:[/color] [b]{openedCaches}/8[/b]   •   " +
             $"[color=#e2ddd2]☠ Cursed Cairns:[/color] [b]{purifiedCairns}/4[/b]   •   " +
             $"{mountTag}   •   {gateTag}";
     }
@@ -355,13 +355,13 @@ public partial class QuestJournalPanel : Control
         else if (active)
         {
             _trackAndPinButton.Text = ready
-                ? $"📍 Pin {turnIn?.DisplayName ?? "Turn-In NPC"} on Map"
-                : "📍 Track on HUD & Pin Objective on Map";
+                ? $"◆ Pin {turnIn?.DisplayName ?? "Turn-In NPC"} on Map"
+                : "◆ Track on HUD & Pin Objective on Map";
             _trackAndPinButton.Disabled = false;
         }
         else
         {
-            _trackAndPinButton.Text = $"📍 Pin Quest Giver ({giver?.DisplayName ?? "NPC"}) on Map";
+            _trackAndPinButton.Text = $"◆ Pin Quest Giver ({giver?.DisplayName ?? "NPC"}) on Map";
             _trackAndPinButton.Disabled = false;
         }
     }
@@ -386,7 +386,7 @@ public partial class QuestJournalPanel : Control
         else if (QuestCatalog.GetNpc(quest.GiverNpcId) is { } giver)
         {
             WorldMapService.SetCustomWaypoint(giver.WorldXZ);
-            GameSession.Instance?.PostNotification($"📍 Pinned {giver.DisplayName} on your Map!");
+            GameSession.Instance?.PostNotification($"◆ Pinned {giver.DisplayName} on your Map!");
         }
 
         CloseRequested?.Invoke();

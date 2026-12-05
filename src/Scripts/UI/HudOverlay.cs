@@ -652,11 +652,11 @@ public partial class HudOverlay : Control
         topRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(topRow);
 
-        Label hdr = UiThemeHelper.CreateStyledLabel("📜 QUEST DETAILS", UiThemeHelper.GoldAccent, 13);
+        Label hdr = UiThemeHelper.CreateStyledLabel("❖ QUEST DETAILS", UiThemeHelper.GoldAccent, 13);
         hdr.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         topRow.AddChild(hdr);
 
-        var pinBtn = new Button { Text = "📍 Guide", CustomMinimumSize = new Vector2(68f, 24f) };
+        var pinBtn = new Button { Text = "◆ Guide", CustomMinimumSize = new Vector2(68f, 24f) };
         UiThemeHelper.ApplyButtonTheme(pinBtn, fontSize: 11);
         pinBtn.Pressed += () =>
         {
@@ -664,7 +664,7 @@ public partial class HudOverlay : Control
             if (QuestService.GetTrackedQuestGuidanceXZ(c) is { } gz)
             {
                 WorldMapService.SetCustomWaypoint(gz);
-                GameSession.Instance?.PostNotification("📍 Quest target pinned on Minimap & World Map!");
+                GameSession.Instance?.PostNotification("◆ Quest target pinned on Minimap & World Map!");
             }
         };
         topRow.AddChild(pinBtn);
@@ -703,7 +703,7 @@ public partial class HudOverlay : Control
         // Collapsed top-right pill shown when [Q] hides the Quest Details panel
         _questCollapsedButton = new Button
         {
-            Text = "📜 Quests Hidden — Press [Q] to Show",
+            Text = "❖ Quests Hidden — Press [Q] to Show",
             Visible = false,
             CustomMinimumSize = new Vector2(246f, 32f)
         };
@@ -825,7 +825,7 @@ public partial class HudOverlay : Control
         center.AddChild(_pauseBannerPanel);
 
         Label label = UiThemeHelper.CreateStyledLabel(
-            "⏸ GAME PAUSED — Inspect Gear / Press [P] or Close Menu to Resume",
+            "[PAUSED] GAME PAUSED — Inspect Gear / Press [P] or Close Menu to Resume",
             UiThemeHelper.GoldAccent,
             16);
         label.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1083,7 +1083,7 @@ public partial class HudOverlay : Control
 
         _mountButton = new Button
         {
-            Text = "🔒 [Z] Reindeer",
+            Text = "[Locked] [Z] Reindeer",
             CustomMinimumSize = new Vector2(138f, 28f),
             TooltipText = "Help Ukko Joulupukki in Rovakylä Village to unlock Valkko the Lapland Reindeer ([Z])."
         };
@@ -1374,7 +1374,7 @@ public partial class HudOverlay : Control
 
         _stashPromptButton = new Button
         {
-            Text = "🗄 Press [E] / [B] — Open Class Storage Strongbox"
+            Text = "❖ Press [E] / [B] — Open Class Storage Strongbox"
         };
         UiThemeHelper.ApplyButtonTheme(_stashPromptButton, isPrimary: true, fontSize: 15);
         _stashPromptButton.Pressed += () => StashButtonPressed?.Invoke();
@@ -1392,7 +1392,7 @@ public partial class HudOverlay : Control
 
         _portalPromptButton = new Button
         {
-            Text = "🌀 Press [E] / [V] — Open Waystone Portal Map"
+            Text = "❖ Press [E] / [V] — Open Waystone Portal Map"
         };
         UiThemeHelper.ApplyButtonTheme(_portalPromptButton, isPrimary: true, fontSize: 15);
         _portalPromptButton.Pressed += () => PortalButtonPressed?.Invoke();
@@ -1665,7 +1665,7 @@ public partial class HudOverlay : Control
             UiThemeHelper.CreatePanelStyle(new Color(0.05f, 0.045f, 0.02f, 0.88f), UiThemeHelper.GoldAccent, 1, 5, 10, 4));
         AddChild(_waypointHudChip);
 
-        _waypointHudLabel = UiThemeHelper.CreateStyledLabel("📍 0m", UiThemeHelper.GoldAccent, 13);
+        _waypointHudLabel = UiThemeHelper.CreateStyledLabel("◆ 0m", UiThemeHelper.GoldAccent, 13);
         _waypointHudLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _waypointHudLabel.MouseFilter = MouseFilterEnum.Ignore;
         _waypointHudChip.AddChild(_waypointHudLabel);
@@ -1727,8 +1727,8 @@ public partial class HudOverlay : Control
         }
 
         _waypointHudLabel.Text = arrow.EndsWith('▶')
-            ? $"📍 {distMeters}m{arrow}"
-            : $"{arrow}📍 {distMeters}m";
+            ? $"◆ {distMeters}m{arrow}"
+            : $"{arrow}◆ {distMeters}m";
         _waypointHudChip.Visible = true;
         Vector2 chipSize = _waypointHudChip.Size.X > 1f ? _waypointHudChip.Size : new Vector2(88f, 28f);
         _waypointHudChip.Position = clampedPos - (chipSize * 0.5f);
@@ -1759,14 +1759,14 @@ public partial class HudOverlay : Control
         if (PlayerDeathstone3D.ActiveDeathstone is { } stone && IsInstanceValid(stone))
         {
             float stoneDist = new Vector2(pos.X - stone.GlobalPosition.X, pos.Z - stone.GlobalPosition.Z).Length();
-            deathstoneSuffix = $"  |  ⚰ Deathstone {Mathf.RoundToInt(stoneDist)}m";
+            deathstoneSuffix = $"  |  ☠ Deathstone {Mathf.RoundToInt(stoneDist)}m";
         }
 
         string pinSuffix = "";
         if (WorldMapService.CustomWaypointXZ is { } wp)
         {
             float pinDist = new Vector2(pos.X - wp.X, pos.Z - wp.Y).Length();
-            pinSuffix = $"  |  📍 Pin {Mathf.RoundToInt(pinDist)}m";
+            pinSuffix = $"  |  ◆ Pin {Mathf.RoundToInt(pinDist)}m";
         }
 
         string skyBadge = world is not null ? $"  •  {world.GetCurrentSkyMoodLabel()}" : "";
@@ -1865,21 +1865,21 @@ public partial class HudOverlay : Control
 
         if (!unlocked)
         {
-            _mountButton.Text = $"🔒 {glyph} Reindeer";
+            _mountButton.Text = $"[Locked] {glyph} Reindeer";
             _mountButton.TooltipText = "Speak to Ukko Joulupukki in Rovakylä Village to earn Valkko the Lapland Reindeer!";
             UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: false, fontSize: 12);
             _mountButton.Modulate = new Color(0.75f, 0.75f, 0.78f, 0.92f);
         }
         else if (mounted)
         {
-            _mountButton.Text = $"🦌 {glyph} Dismount";
+            _mountButton.Text = $"▶ {glyph} Dismount";
             _mountButton.TooltipText = "Riding Valkko (+72% Speed, hold [Shift] to Gallop!). Press [Z] or use any skill to dismount.";
             UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: true, fontSize: 12);
             _mountButton.Modulate = Colors.White;
         }
         else
         {
-            _mountButton.Text = $"🦌 {glyph} Ride";
+            _mountButton.Text = $"▶ {glyph} Ride";
             _mountButton.TooltipText = "Summon Valkko the Lapland Reindeer (+72% Speed, hold [Shift] to Gallop!).";
             UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: false, fontSize: 12);
             _mountButton.Modulate = Colors.White;
@@ -1947,7 +1947,7 @@ public partial class HudOverlay : Control
             _nearbyShrine = null;
             _nearbyCairn = null;
             _nearbySignpost = null;
-            _npcPromptButton.Text = $"📦 Press [E] — Open {runicCache.DisplayTitle}";
+            _npcPromptButton.Text = $"◆ Press [E] — Open {runicCache.DisplayTitle}";
             _npcPromptPanel.Visible = true;
         }
         else if (player is not null &&
@@ -1983,7 +1983,7 @@ public partial class HudOverlay : Control
             _nearbyShrine = null;
             _nearbyCairn = null;
             _nearbySignpost = signpost;
-            _npcPromptButton.Text = $"🪧 Press [E] — Open Waystone Map & Portal ({signpost.Title})";
+            _npcPromptButton.Text = $"Press [E] — Open Waystone Map & Portal ({signpost.Title})";
             _npcPromptPanel.Visible = true;
         }
         else

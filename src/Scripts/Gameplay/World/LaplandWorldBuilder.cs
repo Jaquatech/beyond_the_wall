@@ -237,15 +237,15 @@ public partial class LaplandWorldBuilder : Node3D
         float p = _dayNightPhase;
         if (p >= 0.53f && p < 0.87f)
         {
-            return "🌙 Moonlit Night";
+            return "❖ Moonlit Night";
         }
         if (p >= 0.39f && p < 0.53f)
         {
-            return "🌅 Ruska Dusk";
+            return "★ Ruska Dusk";
         }
         if (p >= 0.87f || p < 0.13f)
         {
-            return "🌅 Arctic Dawn";
+            return "★ Arctic Dawn";
         }
         return "☀ Nordic Sun";
     }
@@ -376,7 +376,7 @@ public partial class LaplandWorldBuilder : Node3D
             {
                 character.DiscoveredSignpostIds.Add(sign.SignpostId);
                 NordicAudioService.Play(NordicSfxKind.WaystoneTeleport, 0.55f);
-                GameSession.Instance.PostNotification($"🌀 Waystone Attuned: {sign.Title} — Unlocked at Rovakylä Town Portal [V]!");
+                GameSession.Instance.PostNotification($"❖ Waystone Attuned: {sign.Title} — Unlocked at Rovakylä Town Portal [V]!");
                 GameSession.Instance.SaveActiveCharacter();
             }
         }
@@ -438,7 +438,7 @@ public partial class LaplandWorldBuilder : Node3D
             1);
         string fromLabel = fromSignpost is not null ? $" from {fromSignpost.Title}" : "";
         NordicAudioService.Play(NordicSfxKind.WaystoneTeleport);
-        GameSession.Instance?.PostNotification($"🪧 Traveled via Roadside Signpost{fromLabel} back to Rovakylä Village!");
+        GameSession.Instance?.PostNotification($"Traveled via Roadside Signpost{fromLabel} back to Rovakylä Village!");
     }
 
     /// <summary>
@@ -466,7 +466,7 @@ public partial class LaplandWorldBuilder : Node3D
             0.65f,
             1);
         NordicAudioService.Play(NordicSfxKind.WaystoneTeleport);
-        GameSession.Instance?.PostNotification($"🌀 Stepped through the Waystone Portal to {destination.Title}!");
+        GameSession.Instance?.PostNotification($"❖ Stepped through the Waystone Portal to {destination.Title}!");
         GameSession.Instance?.SaveActiveCharacter();
     }
 
@@ -1505,7 +1505,7 @@ public partial class LaplandWorldBuilder : Node3D
         stashNode.AddChild(new Label3D
         {
             Name = "StrongboxLabel3D",
-            Text = "🗄 Class Storage Strongbox\n<Press [E] or [B]>",
+            Text = "❖ Class Storage Strongbox\n<Press [E] or [B]>",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 24,
             OutlineSize = 7,
@@ -1556,7 +1556,7 @@ public partial class LaplandWorldBuilder : Node3D
         portalNode.AddChild(new Label3D
         {
             Name = "WaystonePortalLabel3D",
-            Text = "🌀 Frontier Waystone Portal\n<Press [E] or [V] — Travel to Discovered Signposts>",
+            Text = "❖ Frontier Waystone Portal\n<Press [E] or [V] — Travel to Discovered Signposts>",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 26,
             OutlineSize = 7,
@@ -4037,7 +4037,7 @@ void sky() {
             if (playerXZ.DistanceTo(wp) <= 5.5f)
             {
                 BeyondTheWall.UI.WorldMapService.SetCustomWaypoint(null);
-                GameSession.Instance?.PostNotification("📍 Reached Waypoint Destination.");
+                GameSession.Instance?.PostNotification("◆ Reached Waypoint Destination.");
             }
         }
     }

@@ -60,11 +60,13 @@ public static class LootGenerator
         "Fell-Born",
         "Runic",
         "Storm-Touched",
-        "Karelia",
-        "Tundra",
+        "Ivaldi-Forged",
+        "Völsung",
         "Fjord-Raider's",
         "Korvatunturi",
         "Seita-Blessed",
+        "Futhark-Inscribed",
+        "Nidavellir",
         "Inari-Silver"
     };
 
@@ -74,18 +76,25 @@ public static class LootGenerator
         "Kaleva's Oath",
         "Ukko's Spire",
         "Pohjola Sentinel",
-        "Aino's Vigil",
+        "Yggdrasil's Bough",
         "Sampo-Forged",
         "the Frozen Drakkar",
-        "Korvatunturi's Watch",
+        "Asgard's Vigil",
         "Tapio's Greatwood",
         "the Draugr-Breaker",
+        "the Allfather's Ravens",
+        "the World-Serpent",
         "the Seven Seita"
     };
 
     private static readonly string[] MythicTemplateIds =
     {
         "ukon_vasara",
+        "gungnir_spear",
+        "mjolnir_crusher",
+        "gram_volsung_blade",
+        "gjallarhorn_relic",
+        "draupnir_armring",
         "sammon_sirpale",
         "louhen_kruunu",
         "tapion_karhunsydan",
@@ -323,6 +332,106 @@ public static class LootGenerator
                 },
                 MythicLoreText = "Sawed from the elder Pukki caged beneath Korvatunturi Fell—even Vorna's wolves refuse to look directly at it."
             },
+            "gungnir_spear" => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "gungnir_spear",
+                DisplayName = "Gungnir, Spear of the Allfather",
+                Rarity = ItemRarity.Mythic,
+                RequiredLevel = clampedLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, clampedLevel, ItemRarity.Mythic),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(25f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.14f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.44f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.34f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "dexterity", Value = MathF.Round(18f * scale), Tier = 5, IsCrafted = false }
+                },
+                MythicLoreText = "Forged by the dwarven Sons of Ivaldi and etched with Elder Futhark oaths upon its tip—Gungnir never misses its mark."
+            },
+            "mjolnir_crusher" => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "mjolnir_crusher",
+                DisplayName = "Mjölnir, Thunder-Hammer of Nidavellir",
+                Rarity = ItemRarity.Mythic,
+                RequiredLevel = clampedLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, clampedLevel, ItemRarity.Mythic),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(26f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "strength", Value = MathF.Round(20f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "lightning_resist", Value = 0.25f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.36f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.40f, Tier = 5, IsCrafted = false }
+                },
+                MythicLoreText = "Hammered by Sindri and Brokkr; levels mountain granite, commands living lightning, and answers only worthy hands."
+            },
+            "gram_volsung_blade" => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "gram_volsung_blade",
+                DisplayName = "Gram, Reforged Blade of Sigurd",
+                Rarity = ItemRarity.Mythic,
+                RequiredLevel = clampedLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, clampedLevel, ItemRarity.Mythic),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(24f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "strength", Value = MathF.Round(17f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.13f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.48f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "move_speed", Value = 0.12f, Tier = 5, IsCrafted = false }
+                },
+                MythicLoreText = "Drawn from Odin's Barnstokkr oak and reforged for Sigurd to cleave Fafnir's iron scales in a single stroke."
+            },
+            "gjallarhorn_relic" => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "gjallarhorn_relic",
+                DisplayName = "Gjallarhorn of the Bifrost Watch",
+                Rarity = ItemRarity.Mythic,
+                RequiredLevel = clampedLevel,
+                Slot = EquipmentSlot.Relic,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Relic, clampedLevel, ItemRarity.Mythic),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "max_health", Value = MathF.Round(105f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "willpower", Value = MathF.Round(20f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.32f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.24f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "lightning_resist", Value = 0.24f, Tier = 5, IsCrafted = false }
+                },
+                MythicLoreText = "Heimdall's gold-banded horn studded with frost-gems; one note echoes across all Nine Worlds."
+            },
+            "draupnir_armring" => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "draupnir_armring",
+                DisplayName = "Draupnir, Nine-Night Gold Ring",
+                Rarity = ItemRarity.Mythic,
+                RequiredLevel = clampedLevel,
+                Slot = EquipmentSlot.Ring1,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Ring1, clampedLevel, ItemRarity.Mythic),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(19f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "intelligence", Value = MathF.Round(17f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "strength", Value = MathF.Round(17f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.12f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.42f, Tier = 5, IsCrafted = false }
+                },
+                MythicLoreText = "Forged in Nidavellir's golden hearth; every ninth night eight equal rings drip from its band."
+            },
             _ => throw new ArgumentException($"Unknown mythic item template '{templateId}'.", nameof(templateId))
         };
     }
@@ -397,7 +506,7 @@ public static class LootGenerator
     {
         int itemPower = ComputeItemPower(areaLevel, ItemRarity.Unique);
         float scale = 1f + (areaLevel - 1) * 0.08f;
-        int choice = random.Next(10);
+        int choice = random.Next(20);
 
         return choice switch
         {
@@ -571,6 +680,196 @@ public static class LootGenerator
                     new() { StatId = "lightning_resist", Value = 0.18f, Tier = 4, IsCrafted = false }
                 },
                 MythicLoreText = "Cast during midwinter Kaamos when the sun refuses to bother rising over Lapland."
+            },
+            9 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_tyrfing_blade",
+                DisplayName = "Tyrfing, Dwarven Curse-Blade",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(20f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.10f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.34f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "strength", Value = MathF.Round(13f * scale), Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Forged by Durinn and Dvalinn with a gold-hilted edge that never rusts and claims a life whenever unsheathed."
+            },
+            10 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_skofnung_sword",
+                DisplayName = "Skofnung, Blade of Twelve Berserkers",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(19f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "strength", Value = MathF.Round(15f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.25f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "max_health", Value = MathF.Round(65f * scale), Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Renowned in Norse sagas as the sharpest sword of the North, housing the spirits of King Hrólf Kraki's twelve champions."
+            },
+            11 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_freyr_sunblade",
+                DisplayName = "Freyr's Self-Fighting Sun-Blade",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(18f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "dexterity", Value = MathF.Round(14f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.10f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "move_speed", Value = 0.11f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Wielded of old in Vanaheim; leaps in the hand of its own accord if wise and steadfast be the one who bears it."
+            },
+            12 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_laevateinn_staff",
+                DisplayName = "Lævateinn, Bough of Yggdrasil",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "intelligence", Value = MathF.Round(17f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "attack_power", Value = MathF.Round(18f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.26f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.32f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Carved from a storm-split root of the World-Ash and crowned in frost-quartz crackling with ancient Seiðr."
+            },
+            13 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_dainsleif_sword",
+                DisplayName = "Dáinsleif, Blood-Memory Runeblade",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.MainHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.MainHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "attack_power", Value = MathF.Round(19f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.35f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "willpower", Value = MathF.Round(14f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.18f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "King Högni's dwarven heirloom from the Hjaðningavíg saga—its rune-fuller hums until the battle ends."
+            },
+            14 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_skidbladnir_talisman",
+                DisplayName = "Skíðblaðnir Longship Talisman",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Relic,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Relic, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "move_speed", Value = 0.14f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "dexterity", Value = MathF.Round(14f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "attack_power", Value = MathF.Round(16f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.20f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Crafted by the Sons of Ivaldi to fold small enough for a coat-pocket while summoning an eternal tailwind."
+            },
+            15 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_vegvisir_signet",
+                DisplayName = "Vegvísir Runic Wayfinder Signet",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Ring1,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Ring1, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "cold_resist", Value = 0.22f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "lightning_resist", Value = 0.20f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.09f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "willpower", Value = MathF.Round(14f * scale), Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Hexagonal silver Norse compass signet: 'Bear this stave and you shall never lose your way in storm or blizzard.'"
+            },
+            16 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_jormungandr_amulet",
+                DisplayName = "Jörmungandr World-Serpent Medallion",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Amulet,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Amulet, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "max_health", Value = MathF.Round(82f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "armor", Value = MathF.Round(28f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.24f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.20f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Silver-and-bronze Ouroboros dragon biting its own tail around Yggdrasil's golden Valknut."
+            },
+            17 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_aegishjalmur_shield",
+                DisplayName = "Ægishjálmur Buckler of Awe",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.OffHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.OffHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "armor", Value = MathF.Round(38f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "max_health", Value = MathF.Round(76f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "strength", Value = MathF.Round(14f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.20f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Iron-rimmed Viking round shield inscribed with the eight-pronged Helm of Awe to strike dread into foes."
+            },
+            18 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_mimir_focus",
+                DisplayName = "Mímir's Well-Phial & Odin's Eye",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.OffHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.OffHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "intelligence", Value = MathF.Round(17f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "willpower", Value = MathF.Round(16f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.10f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "lightning_resist", Value = 0.20f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "One draught from beneath Yggdrasil's frost-root cost an eye—and bought the secrets of every rune."
             },
             _ => new ItemData
             {
@@ -787,20 +1086,36 @@ public static class LootGenerator
         ItemRarity rarity,
         Random random)
     {
+        string[] warriorWeapons = { "Norse Warhammer", "Bearded Dane-Axe", "Völsung Runeblade", "Ivaldi War-Spear" };
+        string[] sorcererWeapons = { "Yggdrasil Seiðr Staff", "Runic Ash Staff", "Lævateinn Rune-Stave" };
+        string[] amulets = { "Jörmungandr Serpent Amulet", "Valknut Futhark Medallion", "Pohjola Pendant" };
+        string[] rings = { "Vegvísir Compass Signet", "Draupnir Gold Band", "Fenrir Twin-Wolf Ring", "Silver Birch Ring" };
+        string[] relics = { "Gjallarhorn War-Horn", "Skíðblaðnir Ship Talisman", "Spirit Totem" };
+
         string baseNoun = slot switch
         {
             EquipmentSlot.MainHand => preferredClass == CharacterClassType.Warrior
-                ? (random.Next(2) == 0 ? "Battle Maul" : "Bearded Axe")
-                : (random.Next(2) == 0 ? "Runic Staff" : "Birch Wand"),
-            EquipmentSlot.OffHand => preferredClass == CharacterClassType.Warrior ? "Iron Buckler" : "Aurora Focus",
-            EquipmentSlot.Helm => preferredClass == CharacterClassType.Warrior ? "Basalt Greathelm" : "Aurora Circlet",
-            EquipmentSlot.Chest => preferredClass == CharacterClassType.Warrior ? "Ironplate Cuirass" : "Tietäjä Vestments",
-            EquipmentSlot.Gloves => preferredClass == CharacterClassType.Warrior ? "Reaver Gauntlets" : "Woven Handwraps",
-            EquipmentSlot.Pants => preferredClass == CharacterClassType.Warrior ? "Highland Greaves" : "Northern Breeches",
-            EquipmentSlot.Boots => "Snow-Strider Boots",
-            EquipmentSlot.Amulet => "Pohjola Pendant",
-            EquipmentSlot.Ring1 or EquipmentSlot.Ring2 => "Silver Birch Ring",
-            EquipmentSlot.Relic => "Spirit Totem",
+                ? warriorWeapons[random.Next(warriorWeapons.Length)]
+                : sorcererWeapons[random.Next(sorcererWeapons.Length)],
+            EquipmentSlot.OffHand => preferredClass == CharacterClassType.Warrior
+                ? (random.Next(2) == 0 ? "Ægishjálmur Round Shield" : "Iron Viking Buckler")
+                : (random.Next(2) == 0 ? "Mímir's Aurora Phial" : "Odin's Eye Focus"),
+            EquipmentSlot.Helm => preferredClass == CharacterClassType.Warrior
+                ? (random.Next(2) == 0 ? "Gjermundbu Spectacle Helm" : "Basalt Greathelm")
+                : "Aurora Antler Circlet",
+            EquipmentSlot.Chest => preferredClass == CharacterClassType.Warrior
+                ? (random.Next(2) == 0 ? "Ulfhednar Wolf-Pelt Hauberk" : "Ironplate Cuirass")
+                : "Tietäjä Rune-Vestments",
+            EquipmentSlot.Gloves => preferredClass == CharacterClassType.Warrior
+                ? (random.Next(2) == 0 ? "Gleipnir Wolf-Torc Gauntlets" : "Reaver Gauntlets")
+                : "Woven Seiðr Handwraps",
+            EquipmentSlot.Pants => preferredClass == CharacterClassType.Warrior
+                ? "Valkyrie Iron Greaves"
+                : "Northern Rune-Breeches",
+            EquipmentSlot.Boots => random.Next(2) == 0 ? "Draugr Fur Sabatons" : "Snow-Strider Boots",
+            EquipmentSlot.Amulet => amulets[random.Next(amulets.Length)],
+            EquipmentSlot.Ring1 or EquipmentSlot.Ring2 => rings[random.Next(rings.Length)],
+            EquipmentSlot.Relic => relics[random.Next(relics.Length)],
             _ => "Frontier Gear"
         };
 

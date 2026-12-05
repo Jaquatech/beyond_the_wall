@@ -237,10 +237,10 @@ public partial class SystemPausePanel : Control
         lightRow.AddThemeConstantOverride("separation", 8);
         camVBox.AddChild(lightRow);
 
-        _lightAutoButton = CreateLightingButton("🔄 Auto Cycle", LaplandLightingMode.AutoCycle);
+        _lightAutoButton = CreateLightingButton("• Auto Cycle", LaplandLightingMode.AutoCycle);
         _lightDayButton = CreateLightingButton("☀ Nordic Sun", LaplandLightingMode.NordicDaySun);
-        _lightDuskButton = CreateLightingButton("🌅 Ruska Dusk", LaplandLightingMode.RuskaGoldenDusk);
-        _lightNightButton = CreateLightingButton("🌙 Moonlit Night", LaplandLightingMode.MoonlitAuroraNight);
+        _lightDuskButton = CreateLightingButton("★ Ruska Dusk", LaplandLightingMode.RuskaGoldenDusk);
+        _lightNightButton = CreateLightingButton("❖ Moonlit Night", LaplandLightingMode.MoonlitAuroraNight);
         lightRow.AddChild(_lightAutoButton);
         lightRow.AddChild(_lightDayButton);
         lightRow.AddChild(_lightDuskButton);

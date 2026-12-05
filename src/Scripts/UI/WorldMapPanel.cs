@@ -235,7 +235,7 @@ public partial class WorldMapPanel : Control
         rootVBox.AddChild(_portalModeBanner);
 
         _portalModeBannerLabel = UiThemeHelper.CreateStyledLabel(
-            "🌀 WAYSTONE PORTAL ACTIVE — Click any Discovered Roadside Signpost (🪧) or Rovakylä Portal on the Map, then click Step Through Portal!",
+            "❖ WAYSTONE PORTAL ACTIVE — Click any Discovered Roadside Signpost (◆) or Rovakylä Portal on the Map, then click Step Through Portal!",
             UiThemeHelper.CraftedCyan,
             13,
             wrap: true);
@@ -295,7 +295,7 @@ public partial class WorldMapPanel : Control
 
         _tabWaystonesBtn = new Button
         {
-            Text = "🌀 Portal & Road Signs (8)",
+            Text = "❖ Portal & Road Signs (8)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 34f)
         };
@@ -308,7 +308,7 @@ public partial class WorldMapPanel : Control
 
         _tabAreasBtn = new Button
         {
-            Text = "🗺 Frontier Areas (8)",
+            Text = "◆ Frontier Areas (8)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 34f)
         };
@@ -384,7 +384,7 @@ public partial class WorldMapPanel : Control
         // Primary Portal Fast-Travel Action Button right inside the Selected Location area!
         _portalTravelButton = new Button
         {
-            Text = "🌀 Step Through Waystone Portal",
+            Text = "❖ Step Through Waystone Portal",
             CustomMinimumSize = new Vector2(0f, 44f),
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
@@ -393,7 +393,7 @@ public partial class WorldMapPanel : Control
         vbox.AddChild(_portalTravelButton);
 
         Label legendLabel = UiThemeHelper.CreateStyledLabel(
-            "Legend:  🌀 Town Portal   •   🪧 Road Sign Waystone   •   📦 Cache   •   ⛩ Seita Shrine   •   ☠ Corrupted Tower",
+            "Legend:  ❖ Town Portal   •   Road Sign Waystone   •   ◆ Cache   •   ⛩ Seita Shrine   •   ☠ Corrupted Tower",
             UiThemeHelper.PaleGoldText,
             11,
             wrap: true);
@@ -408,7 +408,7 @@ public partial class WorldMapPanel : Control
 
         _pinSelectedButton = new Button
         {
-            Text = "📍 Set Waypoint Pin Here",
+            Text = "◆ Set Waypoint Pin Here",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 34f)
         };
@@ -464,8 +464,8 @@ public partial class WorldMapPanel : Control
 
             string prefix = target.Kind switch
             {
-                SelectionKind.TownPortalHub => "🌀 ",
-                SelectionKind.RoadsideSignpost => unlocked ? "🪧 " : "🔒 ",
+                SelectionKind.TownPortalHub => "❖ ",
+                SelectionKind.RoadsideSignpost => unlocked ? "" : "[Locked] ",
                 _ => unlocked ? "◆ " : "? "
             };
             string statusSuffix = target.Kind is SelectionKind.TownPortalHub or SelectionKind.RoadsideSignpost
@@ -520,7 +520,7 @@ public partial class WorldMapPanel : Control
                 ? "Rovakylä Waystone Portal"
                 : (playerNearSign?.Title ?? "Roadside Signpost");
             _portalModeBannerLabel.Text =
-                $"🌀 STANDING AT {originName.ToUpperInvariant()}  •  {attunedCount}/7 Frontier Road Signs Attuned — Select any Portal or Road Sign on the Map to Travel!";
+                $"❖ STANDING AT {originName.ToUpperInvariant()}  •  {attunedCount}/7 Frontier Road Signs Attuned — Select any Portal or Road Sign on the Map to Travel!";
         }
 
         if (_selectedTarget is { } target)
@@ -540,13 +540,13 @@ public partial class WorldMapPanel : Control
 
             string kindTag = target.Kind switch
             {
-                SelectionKind.TownPortalHub => "[color=#5ce8ff]🌀 TOWN WAYSTONE PORTAL & SAFE HUB[/color]",
+                SelectionKind.TownPortalHub => "[color=#5ce8ff]❖ TOWN WAYSTONE PORTAL & SAFE HUB[/color]",
                 SelectionKind.RoadsideSignpost => waystoneUnlocked
-                    ? "[color=#5ce8ff]🪧 ATTUNED ROADSIDE SIGNPOST (PORTAL DESTINATION)[/color]"
-                    : "[color=#9a9890]🔒 UNATTUNED ROADSIDE SIGNPOST — Ride within 26m to unlock portal[/color]",
+                    ? "[color=#5ce8ff]ATTUNED ROADSIDE SIGNPOST (PORTAL DESTINATION)[/color]"
+                    : "[color=#9a9890][Locked] UNATTUNED ROADSIDE SIGNPOST — Ride within 26m to unlock portal[/color]",
                 SelectionKind.AreaPoi => target.LinkedSignpost is not null && waystoneUnlocked
-                    ? "[color=#5ce8ff]🗺 FRONTIER REGION  •  🪧 Linked Road Sign Attuned[/color]"
-                    : "[color=#d8b455]🗺 FRONTIER REGION LANDMARK[/color]",
+                    ? "[color=#5ce8ff]◆ FRONTIER REGION  •  Linked Road Sign Attuned[/color]"
+                    : "[color=#d8b455]◆ FRONTIER REGION LANDMARK[/color]",
                 _ => "[color=#d8b455]✦ FRONTIER DISCOVERY[/color]"
             };
 
@@ -567,7 +567,7 @@ public partial class WorldMapPanel : Control
         {
             Vector3 playerPos = PlayerController3D.Instance?.GlobalPosition ?? Vector3.Zero;
             float dist = new Vector2(playerPos.X - wp.X, playerPos.Z - wp.Y).Length();
-            _waypointStatusLabel.Text = $"📍 Active Waypoint Pin at ({wp.X:0}, {wp.Y:0}) — {Mathf.RoundToInt(dist)}m away";
+            _waypointStatusLabel.Text = $"◆ Active Waypoint Pin at ({wp.X:0}, {wp.Y:0}) — {Mathf.RoundToInt(dist)}m away";
             _clearWaypointButton.Disabled = false;
         }
         else
@@ -589,7 +589,7 @@ public partial class WorldMapPanel : Control
         if (!canPortalNow)
         {
             _portalTravelButton.Disabled = true;
-            _portalTravelButton.Text = "🪧 Walk to any Road Sign [E] or Rovakylä Portal [V] to Fast-Travel";
+            _portalTravelButton.Text = "Walk to any Road Sign [E] or Rovakylä Portal [V] to Fast-Travel";
             UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
             return;
         }
@@ -600,13 +600,13 @@ public partial class WorldMapPanel : Control
             if (playerInTown)
             {
                 _portalTravelButton.Disabled = true;
-                _portalTravelButton.Text = "✓ Already in Rovakylä — Click a Road Sign (🪧) on the Map to Portal";
+                _portalTravelButton.Text = "✓ Already in Rovakylä — Click a Road Sign (◆) on the Map to Portal";
                 UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
             }
             else
             {
                 _portalTravelButton.Disabled = false;
-                _portalTravelButton.Text = "🌀 Step Through Portal → Rovakylä Timber Village (Safe Hub)";
+                _portalTravelButton.Text = "❖ Step Through Portal → Rovakylä Timber Village (Safe Hub)";
                 UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: true, fontSize: 15);
             }
             return;
@@ -626,19 +626,19 @@ public partial class WorldMapPanel : Control
             if (!targetWaystoneUnlocked)
             {
                 _portalTravelButton.Disabled = true;
-                _portalTravelButton.Text = $"🔒 {destSign.Title} Not Yet Visited — Ride Within 26m Once to Unlock";
+                _portalTravelButton.Text = $"[Locked] {destSign.Title} Not Yet Visited — Ride Within 26m Once to Unlock";
                 UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
                 return;
             }
 
             _portalTravelButton.Disabled = false;
-            _portalTravelButton.Text = $"🌀 Step Through Portal → {destSign.Title}";
+            _portalTravelButton.Text = $"❖ Step Through Portal → {destSign.Title}";
             UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: true, fontSize: 15);
             return;
         }
 
         _portalTravelButton.Disabled = true;
-        _portalTravelButton.Text = "📍 Landmark Only — Select a Road Sign (🪧) or Rovakylä Town to Portal";
+        _portalTravelButton.Text = "◆ Landmark Only — Select a Road Sign (◆) or Rovakylä Town to Portal";
         UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
     }
 
@@ -941,14 +941,14 @@ public partial class WorldMapPanel : Control
     {
         return signpostId switch
         {
-            "sign_ruska_birch" => "🪧 Ruska Sign",
-            "sign_inarinlampi" => "🪧 Inari Sign",
-            "sign_kainuu_tower" => "🪧 Kainuu Sign",
-            "sign_kontio_woods" => "🪧 Kontio Sign",
-            "sign_mustaneva_mire" => "🪧 Mire Sign",
-            "sign_ancient_seita" => "🪧 Seita Sign",
-            "sign_gate_crucible" => "🪧 Gate Sign",
-            _ => "🪧 Road Sign"
+            "sign_ruska_birch" => "Ruska Sign",
+            "sign_inarinlampi" => "Inari Sign",
+            "sign_kainuu_tower" => "Kainuu Sign",
+            "sign_kontio_woods" => "Kontio Sign",
+            "sign_mustaneva_mire" => "Mire Sign",
+            "sign_ancient_seita" => "Seita Sign",
+            "sign_gate_crucible" => "Gate Sign",
+            _ => "Road Sign"
         };
     }
 
@@ -1142,7 +1142,7 @@ public partial class WorldMapPanel : Control
                                 SelectionKind.WorldLandmark,
                                 $"cache_{cache.Name}",
                                 cache.DisplayTitle,
-                                $"📦 Runic Treasure Cache • {zone}",
+                                $"◆ Runic Treasure Cache • {zone}",
                                 "Unopened iron-bound Lapland supply chest containing equipment, gold, and Finnish smithing materials.",
                                 "res://Assets/Storyboards/story_kainuu_watchtower.jpg",
                                 xz,
@@ -1333,7 +1333,7 @@ public partial class WorldMapPanel : Control
                 }
             }
 
-            // 5. High-Visibility Rovakylä Town Waystone Portal + All 7 Frontier Roadside Signposts (🪧)
+            // 5. High-Visibility Rovakylä Town Waystone Portal + All 7 Frontier Roadside Signposts (◆)
             if (worldBuilder is not null)
             {
                 // Rovakylä Town Portal Arch at (0, -10.8)

@@ -137,6 +137,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     /// <summary>Delay in seconds before non-boss enemies respawn after dying.</summary>
     public float RespawnSeconds { get; set; } = 65.0f;
 
+    // Realistic human-eye sight distance (155m) for 3D monster bodies & 46m close range for overhead health bars!
+    private const float MaxMonsterMeshSightMeters = 155.0f;
+    private const float MaxOverheadHealthBarMeters = 46.0f;
+    private const float AggroedOverheadHealthBarMeters = 58.0f;
+
     /// <inheritdoc />
     public string DisplayName { get; private set; } = "Rabid Timber Wolf";
 
@@ -266,21 +271,57 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             RefreshNameplateThreatDisplay(currentPlayerLevel);
         }
 
+        // Human-range 3D monster culling (155m) & close-range overhead HP bar visibility (46m) so distant hills aren't covered in red lines!
+        bool showMesh = true;
+        bool showHud = true;
+        if (Archetype != EnemyArchetype.TrainingDummy && PlayerController3D.Instance is { } hero && IsInstanceValid(hero))
+        {
+            float dx = hero.GlobalPosition.X - GlobalPosition.X;
+            float dz = hero.GlobalPosition.Z - GlobalPosition.Z;
+            float distSq = (dx * dx) + (dz * dz);
+
+            float sightLimit = Archetype == EnemyArchetype.VornaGateWarden ? 210f : MaxMonsterMeshSightMeters;
+            showMesh = distSq <= (sightLimit * sightLimit);
+
+            float barLimit = (_isAggroed || CurrentHealth < MaxHealth * 0.995f || Archetype == EnemyArchetype.VornaGateWarden)
+                ? AggroedOverheadHealthBarMeters
+                : MaxOverheadHealthBarMeters;
+            showHud = showMesh && distSq <= (barLimit * barLimit);
+        }
+
+        if (_visualRoot is not null && _visualRoot.Visible != showMesh)
+        {
+            _visualRoot.Visible = showMesh;
+        }
+
         if (_hudAnchor is not null && IsInstanceValid(_hudAnchor))
         {
-            Camera3D? cam = GetViewport()?.GetCamera3D();
-            if (cam is not null && IsInstanceValid(cam))
+            if (_hudAnchor.Visible != showHud)
             {
-                Vector3 camPos = cam.GlobalPosition;
-                Vector3 anchorPos = _hudAnchor.GlobalPosition;
-                Vector3 toCam = camPos - anchorPos;
-                Vector3 horizToCam = new Vector3(toCam.X, 0f, toCam.Z);
-                if (horizToCam.LengthSquared() > 0.001f)
+                _hudAnchor.Visible = showHud;
+            }
+
+            if (showHud)
+            {
+                Camera3D? cam = GetViewport()?.GetCamera3D();
+                if (cam is not null && IsInstanceValid(cam))
                 {
-                    // Point -Z away from the camera so +Z (bar front face) faces the camera upright.
-                    _hudAnchor.LookAt(anchorPos - horizToCam, Vector3.Up);
+                    Vector3 camPos = cam.GlobalPosition;
+                    Vector3 anchorPos = _hudAnchor.GlobalPosition;
+                    Vector3 toCam = camPos - anchorPos;
+                    Vector3 horizToCam = new Vector3(toCam.X, 0f, toCam.Z);
+                    if (horizToCam.LengthSquared() > 0.001f)
+                    {
+                        // Point -Z away from the camera so +Z (bar front face) faces the camera upright.
+                        _hudAnchor.LookAt(anchorPos - horizToCam, Vector3.Up);
+                    }
                 }
             }
+        }
+
+        if (!showMesh)
+        {
+            return;
         }
 
         if (_hitFlashTimer > 0f)
@@ -472,7 +513,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             FloatingText3D.SpawnStatusCallout(
                 popupHost,
                 TargetCenterGlobal + new Vector3(0f, 0.85f, 0f),
-                "❄ CHILLED",
+                "* CHILLED",
                 new Color(0.46f, 0.94f, 1.0f));
         }
 
@@ -2018,9 +2059,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             Name = "NameTag",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            NoDepthTest = true,
-            RenderPriority = 8,
-            OutlineRenderPriority = 7,
+            NoDepthTest = false,
             FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 32 : (Archetype == EnemyArchetype.TrainingDummy ? 20 : 23),
             OutlineSize = 6,
             PixelSize = Archetype == EnemyArchetype.TrainingDummy ? 0.0052f : 0.0064f,
@@ -2030,7 +2069,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _hudAnchor.AddChild(_nameLabel);
         RefreshNameplateThreatDisplay(GameSession.Instance?.ActiveCharacter?.Level ?? 1);
 
-        // Camera-facing 3D health bar backing + fill (+Z faces the camera).
+        // Camera-facing 3D health bar backing + fill (+Z faces the camera, occluded cleanly by hills & trees!).
         MeshInstance3D bgBar = new MeshInstance3D
         {
             Name = "HpBack",
@@ -2038,8 +2077,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                NoDepthTest = true,
-                RenderPriority = 5,
+                NoDepthTest = false,
                 AlbedoColor = new Color(0.08f, 0.08f, 0.10f, 0.88f),
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha
             },
@@ -2064,8 +2102,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                NoDepthTest = true,
-                RenderPriority = 6,
+                NoDepthTest = false,
                 AlbedoColor = fillColor
             },
             Position = new Vector3(0f, 0f, 0.015f),
@@ -2135,11 +2172,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         string? t = kind switch
         {
-            ChampionAffixKind.Frostbound => "❄ Frostbound",
-            ChampionAffixKind.BogIronPlated => "🛡 Bog-Iron Plated",
-            ChampionAffixKind.Swiftstalker => "⚡ Swiftstalker",
-            ChampionAffixKind.Bloodthirsty => "🩸 Bloodthirsty",
-            ChampionAffixKind.Stormcharged => "🌩 Stormcharged",
+            ChampionAffixKind.Frostbound => "Frostbound",
+            ChampionAffixKind.BogIronPlated => "Bog-Iron Plated",
+            ChampionAffixKind.Swiftstalker => "Swiftstalker",
+            ChampionAffixKind.Bloodthirsty => "Bloodthirsty",
+            ChampionAffixKind.Stormcharged => "Stormcharged",
             _ => null
         };
         if (t is not null)

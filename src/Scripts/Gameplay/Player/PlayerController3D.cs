@@ -210,7 +210,7 @@ namespace BeyondTheWall.Gameplay.Player
             if (character is null || !character.ReindeerUnlocked)
             {
                 GameSession.Instance?.PostNotification(
-                    "🦌 Mount Locked — Speak to Ukko Joulupukki in Rovakylä Village to earn Valkko the Lapland Reindeer!");
+                    "▶ Mount Locked — Speak to Ukko Joulupukki in Rovakylä Village to earn Valkko the Lapland Reindeer!");
                 return false;
             }
 
@@ -605,7 +605,7 @@ namespace BeyondTheWall.Gameplay.Player
                     string skillTitle = lockedNode?.DisplayName ?? actionName;
                     int reqLvl = lockedNode?.RequiredCharacterLevel ?? 2;
                     GameSession.Instance?.PostNotification(
-                        $"🔒 {skillTitle} is locked — press [K] Skills to unlock (Requires Lv {reqLvl}).");
+                        $"[Locked] {skillTitle} is locked — press [K] Skills to unlock (Requires Lv {reqLvl}).");
                 }
                 return false;
             }

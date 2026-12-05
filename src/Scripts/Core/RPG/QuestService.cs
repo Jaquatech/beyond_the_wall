@@ -129,7 +129,7 @@ public static class QuestService
 
 		character.ActiveQuestIds.Add(questId);
 		character.TrackedQuestId = questId;
-		session.PostNotification($"📜 Quest Accepted: {quest.Title}");
+		session.PostNotification($"❖ Quest Accepted: {quest.Title}");
 		session.SaveActiveCharacter();
 		QuestsUpdated?.Invoke();
 		return true;
@@ -199,13 +199,13 @@ public static class QuestService
 		List<SmithingDiagramDefinition> newDiagrams = CraftingService.UnlockDiagramsForQuest(character, quest.QuestId);
 		foreach (SmithingDiagramDefinition diag in newDiagrams)
 		{
-			session.PostNotification($"📜 Smithing Diagram Learned: {diag.GetDisplayNameForClass(character.ClassType)} — Craft at Rovakylä Forge [F]!");
+			session.PostNotification($"❖ Smithing Diagram Learned: {diag.GetDisplayNameForClass(character.ClassType)} — Craft at Rovakylä Forge [F]!");
 		}
 
 		if (quest.QuestId == "q_joulupukki_reindeer")
 		{
 			character.ReindeerUnlocked = true;
-			session.PostNotification("🦌 Mount Unlocked: Valkko the Lapland Reindeer! Press [Z] to ride across the frontier!");
+			session.PostNotification("▶ Mount Unlocked: Valkko the Lapland Reindeer! Press [Z] to ride across the frontier!");
 		}
 
 		if (quest.RewardXp > 0)

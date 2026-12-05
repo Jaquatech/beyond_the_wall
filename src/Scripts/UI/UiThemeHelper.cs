@@ -680,10 +680,10 @@ public static class UiThemeHelper
 
         ItemAffix? temperedAffix = item.GetTemperedAffix();
         string temperHeaderBadge = temperedAffix is not null
-            ? "  [color=#61dbf5][b][lb]⚒ TEMPERED 1/1[rb][/b][/color]"
+            ? "  [color=#61dbf5][b][lb]★ TEMPERED 1/1[rb][/b][/color]"
             : "  [color=#848a94][lb]Untempered 0/1[rb][/color]";
 
-        sb.AppendLine($"[font_size=19][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]{upgradeTitleSuffix}");
+        sb.AppendLine($"[font_size=20][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]{upgradeTitleSuffix}");
         sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {slotLabel}[/color]  {statusTag}{temperHeaderBadge}");
 
         int effectiveItemPower = item.ItemPower + (item.UpgradeRank * 2);
@@ -705,7 +705,7 @@ public static class UiThemeHelper
         }
 
         string levelColor = playerLevel >= item.RequiredLevel ? "e2ddd2" : "df4646";
-        sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]   |   [color=#b9b4a6]⚖ {item.WeightKg:0.1} kg[/color]");
+        sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]   |   [color=#b9b4a6]Wt {item.WeightKg:0.1} kg[/color]");
 
         float effBase = item.EffectiveBaseStatValue;
         string baseStatLabel = item.Slot switch
@@ -730,13 +730,13 @@ public static class UiThemeHelper
                     : $" [color=#ff6464]({baseDiff:0.#}{suffixUnit})[/color]";
             }
         }
-        sb.AppendLine($"[b][color=#f0dcad]{baseStatLabel}[/color][/b]{baseDeltaTag}");
+        sb.AppendLine($"[b][color=#ffd257]{baseStatLabel}[/color][/b]{baseDeltaTag}");
 
         if (temperedAffix is not null)
         {
             float effTemperVal = item.GetEffectiveAffixValue(temperedAffix);
-            string formattedTemper = EscapeBbcode(LootGenerator.FormatStatLabel(temperedAffix.StatId, effTemperVal));
-            sb.AppendLine($"[color=#61dbf5][b]⚒ Tempered: {formattedTemper}[/b] [lb]Tier {temperedAffix.Tier} • 1/1[rb][/color]");
+            string formattedTemper = FormatColoredAffixLine(temperedAffix.StatId, effTemperVal, "5ce8ff", "d8f6ff");
+            sb.AppendLine($"[color=#61dbf5][b]★ Tempered:[/b][/color] {formattedTemper} [color=#7aa6b8][lb]Tier {temperedAffix.Tier} • 1/1[rb][/color]");
         }
 
         bool hasNaturalAffixes = false;
@@ -751,8 +751,8 @@ public static class UiThemeHelper
 
                 hasNaturalAffixes = true;
                 float effVal = item.GetEffectiveAffixValue(affix);
-                string formatted = EscapeBbcode(LootGenerator.FormatStatLabel(affix.StatId, effVal));
-                sb.AppendLine($"[color=#c5d4ec]• {formatted} [color=#848a94][lb]T{affix.Tier}[rb][/color][/color]");
+                string coloredAffix = FormatColoredAffixLine(affix.StatId, effVal, "5ee27a", "e8eef8");
+                sb.AppendLine($"[color=#8fa4c4]•[/color] {coloredAffix} [color=#848a94][lb]T{affix.Tier}[rb][/color]");
             }
         }
 
@@ -769,6 +769,19 @@ public static class UiThemeHelper
         }
 
         return sb.ToString();
+    }
+
+    private static string FormatColoredAffixLine(string statId, float value, string valueHex, string labelHex)
+    {
+        string raw = LootGenerator.FormatStatLabel(statId, value);
+        int sp = raw.IndexOf(' ');
+        if (sp > 0)
+        {
+            string numPart = EscapeBbcode(raw[..sp]);
+            string namePart = EscapeBbcode(raw[(sp + 1)..]);
+            return $"[b][color=#{valueHex}]{numPart}[/color][/b] [color=#{labelHex}]{namePart}[/color]";
+        }
+        return $"[b][color=#{valueHex}]{EscapeBbcode(raw)}[/color][/b]";
     }
 
     public static string EscapeBbcode(string text)

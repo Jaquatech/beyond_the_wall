@@ -150,7 +150,7 @@ public partial class NpcDialoguePanel : Control
         panel.AddChild(vbox);
 
         vbox.AddChild(UiThemeHelper.CreateStyledLabel(
-            $"🎲 KORVATUNTURI MYSTERY SPOILS  •  Lv {character.Level} Gear  (64% Magic • 30% Legendary • 6% Unique)",
+            $"❖ KORVATUNTURI MYSTERY SPOILS  •  Lv {character.Level} Gear  (64% Magic • 30% Legendary • 6% Unique)",
             UiThemeHelper.PaleGoldText,
             13,
             wrap: true));
@@ -161,7 +161,7 @@ public partial class NpcDialoguePanel : Control
 
         var wepBtn = new Button
         {
-            Text = hasSpace ? $"🎲 Gamble Weapon / Relic ({cost:N0}g)" : $"Pack Full ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})",
+            Text = hasSpace ? $"❖ Gamble Weapon / Relic ({cost:N0}g)" : $"Pack Full ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f),
             Disabled = !canAfford
@@ -172,7 +172,7 @@ public partial class NpcDialoguePanel : Control
 
         var armBtn = new Button
         {
-            Text = hasSpace ? $"🎲 Gamble Armor / Jewelry ({cost:N0}g)" : $"Pack Full ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})",
+            Text = hasSpace ? $"❖ Gamble Armor / Jewelry ({cost:N0}g)" : $"Pack Full ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f),
             Disabled = !canAfford
@@ -214,7 +214,7 @@ public partial class NpcDialoguePanel : Control
         NordicAudioService.Play(rolled.Rarity >= ItemRarity.Legendary
             ? NordicSfxKind.LevelUpHorn
             : NordicSfxKind.LootDropPing);
-        session.PostNotification($"🎲 Mystery Spoils: [{rolled.Rarity}] {rolled.DisplayName}!");
+        session.PostNotification($"❖ Mystery Spoils: [{rolled.Rarity}] {rolled.DisplayName}!");
         session.SaveActiveCharacter();
         Refresh();
     }
@@ -231,7 +231,7 @@ public partial class NpcDialoguePanel : Control
         panel.AddChild(vbox);
 
         vbox.AddChild(UiThemeHelper.CreateStyledLabel(
-            $"🧪 ROVAKYLÄ HERBAL PROVISIONS  •  Gold: {character.Gold:N0}  •  Belt Potions: {character.PotionCount}",
+            $"+ ROVAKYLÄ HERBAL PROVISIONS  •  Gold: {character.Gold:N0}  •  Belt Potions: {character.PotionCount}",
             UiThemeHelper.GoldAccent,
             14,
             wrap: true));
@@ -277,7 +277,7 @@ public partial class NpcDialoguePanel : Control
         character.Gold -= goldCost;
         session.AddPotions(qty);
         NordicAudioService.Play(NordicSfxKind.GoldCoinChime);
-        session.PostNotification($"🧪 Purchased +{qty} Healing Potion(s) for {goldCost} Gold.");
+        session.PostNotification($"+ Purchased +{qty} Healing Potion(s) for {goldCost} Gold.");
         session.SaveActiveCharacter();
         Refresh();
     }
@@ -369,7 +369,7 @@ public partial class NpcDialoguePanel : Control
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
 
         Label lbl = UiThemeHelper.CreateStyledLabel(
-            $"🔒 {quest.Title}  (Unlocks at Level {quest.MinimumAcceptLevel} • Recommended Lv {quest.RecommendedLevel})",
+            $"[Locked] {quest.Title}  (Unlocks at Level {quest.MinimumAcceptLevel} • Recommended Lv {quest.RecommendedLevel})",
             UiThemeHelper.MutedText,
             14,
             wrap: true);
@@ -486,7 +486,7 @@ public partial class NpcDialoguePanel : Control
         {
             var pinBtn = new Button
             {
-                Text = "📍 Track & Pin Objective on Map",
+                Text = "◆ Track & Pin Objective on Map",
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 CustomMinimumSize = new Vector2(0f, 36f)
             };

@@ -36,6 +36,7 @@ public partial class ForgeCraftingPanel : Control
     private VBoxContainer _diagramsContainer = null!;
 
     private PanelContainer _targetItemPanel = null!;
+    private ItemArtworkShowcaseControl _targetShowcase = null!;
     private RichTextLabel _targetItemText = null!;
     private RichTextLabel _possibleStatsText = null!;
     private Label _statusBannerLabel = null!;
@@ -52,6 +53,7 @@ public partial class ForgeCraftingPanel : Control
 
     // Smithing Diagrams (Quest Recipes) controls
     private PanelContainer _diagramDetailCard = null!;
+    private ItemArtworkShowcaseControl _diagramShowcase = null!;
     private RichTextLabel _diagramDetailText = null!;
     private Label _diagramStatusLabel = null!;
     private Button _forgeDiagramButton = null!;
@@ -344,7 +346,7 @@ public partial class ForgeCraftingPanel : Control
 
         _modeTemperBtn = new Button
         {
-            Text = "🔥 Temper (1/1) & Upgrade (+1%–20%)",
+            Text = "★ Temper (1/1) & Upgrade (+1%–20%)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f)
         };
@@ -357,7 +359,7 @@ public partial class ForgeCraftingPanel : Control
 
         _modeDiagramsBtn = new Button
         {
-            Text = "📜 Smithing Diagrams (Quest Recipes)",
+            Text = "❖ Smithing Diagrams (Quest Recipes)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f)
         };
@@ -395,13 +397,29 @@ public partial class ForgeCraftingPanel : Control
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 2, 4, 12, 8));
         topSplit.AddChild(_targetItemPanel);
 
+        var targetHBox = new HBoxContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        targetHBox.AddThemeConstantOverride("separation", 12);
+        _targetItemPanel.AddChild(targetHBox);
+
+        _targetShowcase = new ItemArtworkShowcaseControl
+        {
+            CustomMinimumSize = new Vector2(132f, 132f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            Visible = false
+        };
+        targetHBox.AddChild(_targetShowcase);
+
         var targetScroll = new ScrollContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        _targetItemPanel.AddChild(targetScroll);
+        targetHBox.AddChild(targetScroll);
 
         _targetItemText = new RichTextLabel
         {
@@ -489,7 +507,7 @@ public partial class ForgeCraftingPanel : Control
 
         _upgradeButton = new Button
         {
-            Text = "⬆ Upgrade +1%\nAll Stats",
+            Text = "▲ Upgrade +1%\nAll Stats",
             CustomMinimumSize = new Vector2(144f, 52f),
             Disabled = true
         };
@@ -535,6 +553,13 @@ public partial class ForgeCraftingPanel : Control
         diagDetailHBox.AddThemeConstantOverride("separation", 12);
         _diagramDetailCard.AddChild(diagDetailHBox);
 
+        _diagramShowcase = new ItemArtworkShowcaseControl
+        {
+            CustomMinimumSize = new Vector2(132f, 132f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter
+        };
+        diagDetailHBox.AddChild(_diagramShowcase);
+
         var diagTextScroll = new ScrollContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -565,7 +590,7 @@ public partial class ForgeCraftingPanel : Control
 
         _forgeDiagramButton = new Button
         {
-            Text = "⚒ Forge Item\nFrom Diagram",
+            Text = "★ Forge Item\nFrom Diagram",
             CustomMinimumSize = new Vector2(164f, 64f),
             Disabled = true
         };
@@ -609,7 +634,7 @@ public partial class ForgeCraftingPanel : Control
             }
         }
 
-        _modeDiagramsBtn.Text = $"📜 Forge From Diagrams ({unlockedCount}/{allDiagrams.Count} Learned)";
+        _modeDiagramsBtn.Text = $"❖ Forge From Diagrams ({unlockedCount}/{allDiagrams.Count} Learned)";
         UiThemeHelper.ApplyButtonTheme(_modeTemperBtn, isPrimary: _activeRightMode == ForgeRightMode.TemperAndUpgrade, fontSize: 13);
         UiThemeHelper.ApplyButtonTheme(_modeDiagramsBtn, isPrimary: _activeRightMode == ForgeRightMode.SmithingDiagrams, fontSize: 13);
 
@@ -636,7 +661,7 @@ public partial class ForgeCraftingPanel : Control
         float curW = GameSession.Instance?.GetCurrentBagWeightKg(character) ?? 0f;
         float maxW = GameSession.Instance?.GetMaxCarryWeightKg(character) ?? GameSession.BaseCarryWeightKg;
         _bagCapacityHeaderLabel.Text =
-            $"CARRY PACK ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity} ITEMS  •  ⚖ {curW:0.1}/{maxW:0.1} KG)";
+            $"CARRY PACK ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity} ITEMS  •  Wt {curW:0.1}/{maxW:0.1} KG)";
     }
 
     private void RefreshGearLists(CharacterSaveData character, Guid? selectedId)
@@ -699,10 +724,10 @@ public partial class ForgeCraftingPanel : Control
 
         var icon = new ItemSlotIconControl
         {
-            CustomMinimumSize = new Vector2(36f, 36f),
+            CustomMinimumSize = new Vector2(44f, 44f),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
-        icon.Configure(item.Slot, item.Rarity);
+        icon.Configure(item, item.Slot);
         rowContent.AddChild(icon);
 
         var inner = new VBoxContainer
@@ -715,7 +740,7 @@ public partial class ForgeCraftingPanel : Control
 
         string upgBadge = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}%]" : "";
         ItemAffix? tempered = item.GetTemperedAffix();
-        string temperBadge = tempered is not null ? " • ⚒ Tempered" : "";
+        string temperBadge = tempered is not null ? " • ★ Tempered" : "";
 
         Label nameLbl = UiThemeHelper.CreateStyledLabel(
             $"{item.DisplayName}{upgBadge}",
@@ -767,6 +792,7 @@ public partial class ForgeCraftingPanel : Control
     {
         if (target is null)
         {
+            _targetShowcase.Visible = false;
             _targetItemPanel.AddThemeStyleboxOverride(
                 "panel",
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 12, 8));
@@ -774,6 +800,9 @@ public partial class ForgeCraftingPanel : Control
             _possibleStatsText.Text = "[color=#96948c]Possible slot stats & dismantle components appear here when an item is selected.[/color]";
             return;
         }
+
+        _targetShowcase.SetItem(target, target.Slot);
+        _targetShowcase.Visible = true;
 
         _targetItemPanel.AddThemeStyleboxOverride(
             "panel",
@@ -802,7 +831,7 @@ public partial class ForgeCraftingPanel : Control
         if (tempered is not null)
         {
             string statStr = LootGenerator.FormatStatLabel(tempered.StatId, target.GetEffectiveAffixValue(tempered));
-            _statusBannerLabel.Text = $"⚒ {target.DisplayName}: Tempered ({statStr})  •  Upgrade Rank +{target.UpgradeRank}/20 (+{target.UpgradeRank}% All Stats).";
+            _statusBannerLabel.Text = $"★ {target.DisplayName}: Tempered ({statStr})  •  Upgrade Rank +{target.UpgradeRank}/20 (+{target.UpgradeRank}% All Stats).";
             _statusBannerLabel.AddThemeColorOverride("font_color", UiThemeHelper.CraftedCyan);
         }
         else
@@ -821,7 +850,7 @@ public partial class ForgeCraftingPanel : Control
             _upgradeReasonLabel.Text = "Select an item on the left.";
             _upgradeReasonLabel.AddThemeColorOverride("font_color", UiThemeHelper.MutedText);
             _upgradeButton.Disabled = true;
-            _upgradeButton.Text = "⬆ Upgrade +1%\nAll Stats";
+            _upgradeButton.Text = "▲ Upgrade +1%\nAll Stats";
             return;
         }
 
@@ -857,7 +886,7 @@ public partial class ForgeCraftingPanel : Control
         _upgradeReasonLabel.Text = reason;
         _upgradeReasonLabel.AddThemeColorOverride("font_color", canUpgrade ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed);
         _upgradeButton.Disabled = !canUpgrade;
-        _upgradeButton.Text = $"⬆ Upgrade +{nextRank}%\n(+1% All Stats)";
+        _upgradeButton.Text = $"▲ Upgrade +{nextRank}%\n(+1% All Stats)";
         UiThemeHelper.ApplyButtonTheme(_upgradeButton, isPrimary: canUpgrade, fontSize: 13);
     }
 
@@ -890,7 +919,7 @@ public partial class ForgeCraftingPanel : Control
             lockedCard.AddChild(v);
 
             v.AddChild(UiThemeHelper.CreateStyledLabel(
-                $"⚒ Active Tempered Mod: {statStr}  [Tier {existingTemper.Tier}]",
+                $"★ Active Tempered Mod: {statStr}  [Tier {existingTemper.Tier}]",
                 UiThemeHelper.CraftedCyan,
                 14,
                 wrap: true));
@@ -927,11 +956,18 @@ public partial class ForgeCraftingPanel : Control
         applyInfo.AddThemeConstantOverride("separation", 2);
         applyRow.AddChild(applyInfo);
 
-        applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
-            $"Selected Mod: {FormatRecipeTitle(chosen)}",
-            UiThemeHelper.CraftedCyan,
-            13,
-            wrap: true));
+        var selectedModRtl = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Text = FormatRecipeBbcode(chosen, "★", isSelected: true)
+        };
+        selectedModRtl.AddThemeFontSizeOverride("normal_font_size", 13);
+        selectedModRtl.AddThemeFontSizeOverride("bold_font_size", 13);
+        applyInfo.AddChild(selectedModRtl);
 
         int ownedChosenMat = character.CraftingMaterials.GetValueOrDefault(chosen.MaterialId, 0);
         applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
@@ -947,7 +983,7 @@ public partial class ForgeCraftingPanel : Control
 
         var forgeChosenBtn = new Button
         {
-            Text = "⚒ Add Selected\nMod (1/1)",
+            Text = "★ Add Selected\nMod (1/1)",
             CustomMinimumSize = new Vector2(144f, 50f),
             Disabled = !canCraftChosen
         };
@@ -994,13 +1030,20 @@ public partial class ForgeCraftingPanel : Control
             rowMargin.AddChild(h);
 
             string radio = isSelectedMod ? "◉" : "○";
-            Label nameL = UiThemeHelper.CreateStyledLabel(
-                $"{radio}  {FormatRecipeTitle(recipe)}",
-                isSelectedMod ? UiThemeHelper.CraftedCyan : UiThemeHelper.PaleGoldText,
-                12);
-            nameL.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            nameL.MouseFilter = MouseFilterEnum.Ignore;
-            h.AddChild(nameL);
+            var nameRtl = new RichTextLabel
+            {
+                BbcodeEnabled = true,
+                FitContent = true,
+                ScrollActive = false,
+                AutowrapMode = TextServer.AutowrapMode.Off,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                MouseFilter = MouseFilterEnum.Ignore,
+                Text = FormatRecipeBbcode(recipe, radio, isSelectedMod)
+            };
+            nameRtl.AddThemeFontSizeOverride("normal_font_size", 13);
+            nameRtl.AddThemeFontSizeOverride("bold_font_size", 13);
+            h.AddChild(nameRtl);
 
             string statusRight = canCraft
                 ? $"{recipe.MaterialCost}x {CraftingService.GetMaterialShortName(recipe.MaterialId)} • {recipe.GoldCost}g"
@@ -1040,12 +1083,21 @@ public partial class ForgeCraftingPanel : Control
                 isUnlocked ? UiThemeHelper.GetRarityBorderColor(selected.Rarity) : UiThemeHelper.IronBorder,
                 2, 4, 12, 10));
 
+        var previewDiagramItem = new ItemData
+        {
+            TemplateId = selected.DiagramId,
+            DisplayName = selected.GetDisplayNameForClass(character.ClassType),
+            Rarity = selected.Rarity,
+            Slot = selected.Slot
+        };
+        _diagramShowcase.SetItem(isUnlocked ? previewDiagramItem : null, selected.Slot);
+
         _diagramDetailText.Text = BuildDiagramDetailBbcode(character, selected, isUnlocked);
         _forgeDiagramButton.Disabled = !canForge;
         _forgeDiagramButton.Text = !isUnlocked
-            ? "🔒 Diagram\nLocked"
+            ? "Diagram\nLocked"
             : canForge
-                ? $"⚒ Forge Item\n({selected.GoldCost} Gold)"
+                ? $"★ Forge Item\n({selected.GoldCost} Gold)"
                 : "Missing\nMaterials";
         UiThemeHelper.ApplyButtonTheme(_forgeDiagramButton, isPrimary: canForge, fontSize: 13);
 
@@ -1100,10 +1152,19 @@ public partial class ForgeCraftingPanel : Control
 
             var icon = new ItemSlotIconControl
             {
-                CustomMinimumSize = new Vector2(36f, 36f),
+                CustomMinimumSize = new Vector2(44f, 44f),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter
             };
-            icon.Configure(diag.Slot, unlocked ? diag.Rarity : null);
+            var diagItemPreview = unlocked
+                ? new ItemData
+                {
+                    TemplateId = diag.DiagramId,
+                    DisplayName = diag.GetDisplayNameForClass(character.ClassType),
+                    Rarity = diag.Rarity,
+                    Slot = diag.Slot
+                }
+                : null;
+            icon.Configure(diagItemPreview, diag.Slot);
             row.AddChild(icon);
 
             var textCol = new VBoxContainer
@@ -1114,7 +1175,7 @@ public partial class ForgeCraftingPanel : Control
             textCol.AddThemeConstantOverride("separation", 1);
             row.AddChild(textCol);
 
-            string lockPrefix = unlocked ? (craftable ? "✓ " : "📜 ") : "🔒 ";
+            string lockPrefix = unlocked ? (craftable ? "✓ " : "❖ ") : "[Locked] ";
             string titleStr = $"{lockPrefix}{diag.GetDisplayNameForClass(character.ClassType)}";
             Color titleCol = unlocked ? UiThemeHelper.GetRarityColor(diag.Rarity) : UiThemeHelper.MutedText;
             Label tLbl = UiThemeHelper.CreateStyledLabel(titleStr, titleCol, 13, wrap: true);
@@ -1147,7 +1208,7 @@ public partial class ForgeCraftingPanel : Control
         int craftLevel = Math.Clamp(Math.Max(character.Level, diag.MinimumLevel), 1, 20);
 
         sb.AppendLine($"[font_size=17][b][color=#{hex}]{itemName}[/color][/b][/font_size]   [color=#d8b455](Forges at Lv {craftLevel})[/color]");
-        sb.AppendLine($"[color=#{hex}]{diag.Rarity} {UiThemeHelper.FormatSlotName(diag.Slot)}[/color]   •   [color=#b9b4a6]⚖ {ItemData.GetSlotWeightKg(diag.Slot):0.1} kg[/color]   •   [color=#96948c]{UiThemeHelper.EscapeBbcode(diag.SourceDescription)}[/color]");
+        sb.AppendLine($"[color=#{hex}]{diag.Rarity} {UiThemeHelper.FormatSlotName(diag.Slot)}[/color]   •   [color=#b9b4a6]Wt {ItemData.GetSlotWeightKg(diag.Slot):0.1} kg[/color]   •   [color=#96948c]{UiThemeHelper.EscapeBbcode(diag.SourceDescription)}[/color]");
 
         int ownedMain = character.CraftingMaterials.GetValueOrDefault(diag.MainMaterialId, 0);
         string mainHex = ownedMain >= diag.MainMaterialAmount ? "5ee27a" : "ff6b6b";
@@ -1174,7 +1235,7 @@ public partial class ForgeCraftingPanel : Control
 
         if (!isUnlocked)
         {
-            sb.Append($"[color=#ff8a7a][b]🔒 Locked Diagram:[/b] Complete {UiThemeHelper.EscapeBbcode(diag.SourceDescription)} to learn this recipe![/color]");
+            sb.Append($"[color=#ff8a7a][b][Locked] Locked Diagram:[/b] Complete {UiThemeHelper.EscapeBbcode(diag.SourceDescription)} to learn this recipe![/color]");
         }
         else
         {
@@ -1220,25 +1281,50 @@ public partial class ForgeCraftingPanel : Control
         Refresh();
     }
 
-    private static string FormatRecipeTitle(CraftingRecipeOption recipe)
+    private static string FormatRecipeBbcode(CraftingRecipeOption recipe, string radio, bool isSelected)
     {
-        if (recipe.DisplayLabel.Contains('(', StringComparison.Ordinal))
+        // Split craft title from parenthesized roll if present so Craft Name is Bold White/Gold and Stat is Vibrant Colored!
+        string craftTitle = recipe.DisplayLabel;
+        int parenIdx = craftTitle.IndexOf('(');
+        if (parenIdx > 0)
         {
-            return $"[Tier {recipe.Tier}] {recipe.DisplayLabel}";
+            craftTitle = craftTitle[..parenIdx].Trim();
         }
 
-        bool isPercentStat = recipe.StatId is "cold_resist"
+        bool isPct = recipe.StatId is "cold_resist"
             or "lightning_resist"
             or "crit_chance"
             or "crit_damage"
             or "move_speed"
             or "core_skill_damage";
 
-        string range = isPercentStat
-            ? $"{recipe.MinRoll * 100f:0.#}% – {recipe.MaxRoll * 100f:0.#}%"
-            : $"{recipe.MinRoll:0.##} – {recipe.MaxRoll:0.##}";
+        string rangeNums = isPct
+            ? $"+{recipe.MinRoll * 100f:0.#}% to +{recipe.MaxRoll * 100f:0.#}%"
+            : $"+{recipe.MinRoll:0.##} to +{recipe.MaxRoll:0.##}";
 
-        return $"[Tier {recipe.Tier}] {recipe.DisplayLabel}  ({range})";
+        (string statLabel, string statHex) = recipe.StatId switch
+        {
+            "attack_power" => ("Attack Power", "ffd257"),
+            "crit_chance" => ("Crit Chance", "ffd257"),
+            "crit_damage" => ("Crit Damage", "ffd257"),
+            "core_skill_damage" => ("Core Skill Damage", "ffad5c"),
+            "max_health" => ("Maximum Life", "ff7878"),
+            "armor" => ("Armor", "d6e2f5"),
+            "strength" => ("Strength (Voima)", "5ee27a"),
+            "dexterity" => ("Dexterity (Ketteryys)", "5ee27a"),
+            "move_speed" => ("Move Speed", "5ee27a"),
+            "intelligence" => ("Intelligence (Viisaus)", "5ce8ff"),
+            "willpower" => ("Willpower (Sisu)", "5ce8ff"),
+            "cold_resist" => ("Cold Resist", "66ecff"),
+            "lightning_resist" => ("Lightning Resist", "c79eff"),
+            _ => (recipe.StatId, "5ee27a")
+        };
+
+        string radioHex = isSelected ? "5ce8ff" : "9a968c";
+        string nameHex = isSelected ? "ffffff" : "f2e4c4";
+        return $"[color=#{radioHex}]{radio}[/color]  [color=#8c8a82][lb]T{recipe.Tier}[rb][/color]  " +
+               $"[b][color=#{nameHex}]{UiThemeHelper.EscapeBbcode(craftTitle)}[/color][/b]   " +
+               $"[color=#787670]→[/color]   [b][color=#{statHex}]{rangeNums} {statLabel}[/color][/b]";
     }
 
     private ItemData? ResolveSelectedTarget(CharacterSaveData character, out bool isEquipped)

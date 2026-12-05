@@ -174,11 +174,11 @@ public partial class CursedCairnEvent3D : Node3D
             : $"Waves Cleared: {_wavesCleared} / {RequiredWavesForChest} (Need 6 for Chest)";
 
         ActiveSurvivalHudBanner =
-            $"☠ {DisplayTitle.ToUpperInvariant()}   •   ⏱ {timeStr}   •   {masteryTag}   •   Wave {_currentWaveNumber} ({aliveCount} Left)";
+            $"☠ {DisplayTitle.ToUpperInvariant()}   •   {timeStr}   •   {masteryTag}   •   Wave {_currentWaveNumber} ({aliveCount} Left)";
 
         if (_label3D is not null)
         {
-            _label3D.Text = $"☠ {DisplayTitle}  [⏱ {timeStr}]\n<{masteryTag} • Wave {_currentWaveNumber}>";
+            _label3D.Text = $"☠ {DisplayTitle}  [{timeStr}]\n<{masteryTag} • Wave {_currentWaveNumber}>";
             _label3D.Modulate = masteryMet ? new Color(1.0f, 0.86f, 0.30f) : new Color(1.0f, 0.38f, 0.22f);
         }
 
@@ -264,7 +264,7 @@ public partial class CursedCairnEvent3D : Node3D
                 session.GrantExperience(consolationXp);
                 NordicAudioService.Play(NordicSfxKind.FrostWind, 0.95f);
                 session.PostNotification(
-                    $"⏱ Survived 1:00 at {DisplayTitle}, but cleared {_wavesCleared}/{RequiredWavesForChest} waves! Clear 6+ waves in 1:00 to claim the Mastery Chest — Press [E] to retry!");
+                    $"Survived 1:00 at {DisplayTitle}, but cleared {_wavesCleared}/{RequiredWavesForChest} waves! Clear 6+ waves in 1:00 to claim the Mastery Chest — Press [E] to retry!");
             }
             SyncVisuals();
             return;

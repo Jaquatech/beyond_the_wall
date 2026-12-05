@@ -487,7 +487,7 @@ public partial class TitleAndIntroOverlay : Control
 
         var prologueBtn = new Button
         {
-            Text = "📖  PROLOGUE — TALE OF THE ROUTAMUURI",
+            Text = "❖  PROLOGUE — TALE OF THE ROUTAMUURI",
             CustomMinimumSize = new Vector2(0f, 44f)
         };
         UiThemeHelper.ApplyButtonTheme(prologueBtn, isPrimary: false, fontSize: 14);
@@ -578,7 +578,7 @@ public partial class TitleAndIntroOverlay : Control
 
         var storyShortcutBtn = new Button
         {
-            Text = "📖 Watch Prologue",
+            Text = "❖ Watch Prologue",
             CustomMinimumSize = new Vector2(180f, 38f)
         };
         UiThemeHelper.ApplyButtonTheme(storyShortcutBtn, fontSize: 13);

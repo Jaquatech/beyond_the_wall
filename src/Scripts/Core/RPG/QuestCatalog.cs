@@ -153,7 +153,7 @@ public static class QuestCatalog
             RewardPotions = 5,
             RewardSkillPoints = 2,
             RewardMaterials = new Dictionary<string, int> { ["heart_of_pohjola"] = 1, ["sampo_shard"] = 2, ["thunder_flint"] = 3 },
-            RewardItemSummary = "Unique Relic: Seal of the Routamuuri Watch + 📜 Diagram: Pohjola Sampo-Forged Weapon"
+            RewardItemSummary = "Unique Relic: Seal of the Routamuuri Watch + ❖ Diagram: Pohjola Sampo-Forged Weapon"
         },
         new()
         {
@@ -176,7 +176,7 @@ public static class QuestCatalog
             RewardGold = 180,
             RewardPotions = 2,
             RewardMaterials = new Dictionary<string, int> { ["reindeer_hide"] = 5, ["iron_scraps"] = 4, ["rune_dust"] = 2 },
-            RewardItemSummary = "Ilmari's Tempered Weapon + 📜 Diagram: Ruska Wolf-Pelt Gloves"
+            RewardItemSummary = "Ilmari's Tempered Weapon + ❖ Diagram: Ruska Wolf-Pelt Gloves"
         },
         new()
         {
@@ -199,7 +199,7 @@ public static class QuestCatalog
             RewardGold = 210,
             RewardPotions = 2,
             RewardMaterials = new Dictionary<string, int> { ["silver_gold_ore"] = 3, ["ukko_amber"] = 2, ["pakkanen_quartz"] = 1 },
-            RewardItemSummary = "🦌 Valkko Reindeer Mount ([Z]) + Sleigh-Bell Charm + 📜 Diagram: Storm-Amber Amulet"
+            RewardItemSummary = "▶ Valkko Reindeer Mount ([Z]) + Sleigh-Bell Charm + ❖ Diagram: Storm-Amber Amulet"
         },
         new()
         {
@@ -222,7 +222,7 @@ public static class QuestCatalog
             RewardGold = 260,
             RewardPotions = 2,
             RewardMaterials = new Dictionary<string, int> { ["silver_gold_ore"] = 4, ["pakkanen_quartz"] = 2, ["curly_birch"] = 3 },
-            RewardItemSummary = "Aino's Frost-Silver Band + 📜 Diagram: Inarinlampi Twin-Gem Ring"
+            RewardItemSummary = "Aino's Frost-Silver Band + ❖ Diagram: Inarinlampi Twin-Gem Ring"
         },
         new()
         {
@@ -245,7 +245,7 @@ public static class QuestCatalog
             RewardGold = 380,
             RewardPotions = 2,
             RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 6, ["silver_gold_ore"] = 3, ["reindeer_hide"] = 4, ["thunder_flint"] = 1 },
-            RewardItemSummary = "Jarl Hrafn's Weapon + 📜 Diagram: Fjord-Jarl's Greaves"
+            RewardItemSummary = "Jarl Hrafn's Weapon + ❖ Diagram: Fjord-Jarl's Greaves"
         },
         new()
         {
@@ -269,7 +269,7 @@ public static class QuestCatalog
             RewardGold = 480,
             RewardPotions = 3,
             RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 8, ["reindeer_hide"] = 4, ["thunder_flint"] = 2 },
-            RewardItemSummary = "Kainuu Vanguard Harness + 📜 Diagram: Kainuu Warden's Brigandine"
+            RewardItemSummary = "Kainuu Vanguard Harness + ❖ Diagram: Kainuu Warden's Brigandine"
         },
         new()
         {
@@ -292,7 +292,7 @@ public static class QuestCatalog
             RewardGold = 650,
             RewardSkillPoints = 1,
             RewardMaterials = new Dictionary<string, int> { ["reindeer_hide"] = 6, ["thunder_flint"] = 2, ["pakkanen_quartz"] = 2 },
-            RewardItemSummary = "Kontio Gloves + 1 Skill Point + 📜 Diagram: Otava Greathelm"
+            RewardItemSummary = "Kontio Gloves + 1 Skill Point + ❖ Diagram: Otava Greathelm"
         },
         new()
         {
@@ -317,7 +317,7 @@ public static class QuestCatalog
             RewardGold = 1300,
             RewardSkillPoints = 1,
             RewardMaterials = new Dictionary<string, int> { ["sampo_shard"] = 2, ["curly_birch"] = 6, ["pakkanen_quartz"] = 2, ["ukko_amber"] = 2 },
-            RewardItemSummary = "Unique Amulet: Väinämö's Seita Ward + 1 Skill Point + 📜 Diagram: Sampo Off-Hand"
+            RewardItemSummary = "Unique Amulet: Väinämö's Seita Ward + 1 Skill Point + ❖ Diagram: Sampo Off-Hand"
         }
     };
 

@@ -49,8 +49,8 @@ public partial class SeitaShrine3D : Node3D
 
     public static string GetBlessingShortSummary(SeitaBlessingKind kind) => kind switch
     {
-        SeitaBlessingKind.UkkoStormHaste => "⚡ Ukko's Storm-Haste (+25% Move Speed & Cooldown Recovery)",
-        SeitaBlessingKind.TapioBearMight => "🐻 Tapio's Bear-Might (+28% Damage, +15% Crit & 25% Mitigation)",
+        SeitaBlessingKind.UkkoStormHaste => "★ Ukko's Storm-Haste (+25% Move Speed & Cooldown Recovery)",
+        SeitaBlessingKind.TapioBearMight => "★ Tapio's Bear-Might (+28% Damage, +15% Crit & 25% Mitigation)",
         SeitaBlessingKind.AhtiHoardSight => "✦ Ahti's Hoard-Sight (+65% Gold, +35% XP & Richer Drops)",
         _ => ""
     };

@@ -183,6 +183,57 @@ public static class CraftingService
             SignatureAffixes = new[] { ("cold_resist", 0.12f, 0.004f), ("max_health", 20f, 3.0f) },
             LoreText = "Panned Lapland silver set with a pale Routakide frost-quartz to turn aside Pakkanen's bite."
         },
+        new()
+        {
+            DiagramId = "diag_norse_volsung_weapon",
+            WarriorItemName = "Völsung Damascus Runeblade",
+            SorcererItemName = "Yggdrasil Frost-Quartz Seiðr Staff",
+            Slot = EquipmentSlot.MainHand,
+            Rarity = ItemRarity.Legendary,
+            MinimumLevel = 3,
+            GoldCost = 105,
+            SourceQuestId = null,
+            SourceDescription = "Norse Saga Smithing Codex (Rovakylä Forge)",
+            MainMaterialId = MaterialIronScraps,
+            MainMaterialAmount = 6,
+            SecondaryMaterials = new[] { (MaterialCurlyBirch, 3), (MaterialSilverGold, 2), (MaterialRuneDust, 2) },
+            SignatureAffixes = new[] { ("primary_stat", 8f, 1.0f), ("attack_power", 7f, 0.9f), ("crit_chance", 0.05f, 0.002f) },
+            LoreText = "Pattern-welded after the Norse saga-blades Gram and Tyrfing, or carved from ash-heartwood for Tietäjä seers."
+        },
+        new()
+        {
+            DiagramId = "diag_norse_vegvisir_signet",
+            WarriorItemName = "Vegvísir Futhark Compass Signet",
+            SorcererItemName = "Vegvísir Runic Wayfinder Ring",
+            Slot = EquipmentSlot.Ring1,
+            Rarity = ItemRarity.Legendary,
+            MinimumLevel = 2,
+            GoldCost = 85,
+            SourceQuestId = null,
+            SourceDescription = "Norse Saga Jeweler Codex (Rovakylä Forge)",
+            MainMaterialId = MaterialSilverGold,
+            MainMaterialAmount = 3,
+            SecondaryMaterials = new[] { (MaterialFrostQuartz, 1), (MaterialStormAmber, 1), (MaterialRuneDust, 2) },
+            SignatureAffixes = new[] { ("cold_resist", 0.13f, 0.004f), ("lightning_resist", 0.11f, 0.004f), ("crit_damage", 0.12f, 0.005f) },
+            LoreText = "Hexagonal Norse silver signet inscribed with the eight-stave Vegvísir compass so its bearer never loses the trail."
+        },
+        new()
+        {
+            DiagramId = "diag_norse_gjallarhorn_relic",
+            WarriorItemName = "Gjallarhorn Gold-Banded Watch-Horn",
+            SorcererItemName = "Skíðblaðnir Runic Longship Talisman",
+            Slot = EquipmentSlot.Relic,
+            Rarity = ItemRarity.Legendary,
+            MinimumLevel = 4,
+            GoldCost = 120,
+            SourceQuestId = null,
+            SourceDescription = "Norse Folklore Relic Codex (Rovakylä Forge)",
+            MainMaterialId = MaterialSilverGold,
+            MainMaterialAmount = 4,
+            SecondaryMaterials = new[] { (MaterialCurlyBirch, 3), (MaterialFrostQuartz, 1), (MaterialRuneDust, 3) },
+            SignatureAffixes = new[] { ("max_health", 32f, 3.8f), ("core_skill_damage", 0.10f, 0.004f), ("move_speed", 0.06f, 0.002f) },
+            LoreText = "Modeled on Heimdall's echoing horn and the Sons of Ivaldi's pocket-folded dragon longship."
+        },
 
         // --- Act I Quest-Unlocked Smithing Diagrams ---
         new()
@@ -552,7 +603,7 @@ public static class CraftingService
             MythicLoreText = diagram.LoreText
         };
 
-        message = $"⚒ Forged [{forgedItem.Rarity}] {forgedItem.DisplayName} (iPwr {forgedItem.ItemPower}, Lv {forgedItem.RequiredLevel})!";
+        message = $"★ Forged [{forgedItem.Rarity}] {forgedItem.DisplayName} (iPwr {forgedItem.ItemPower}, Lv {forgedItem.RequiredLevel})!";
         return true;
     }
 

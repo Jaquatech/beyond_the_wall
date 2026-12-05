@@ -52,6 +52,7 @@ public partial class TownStashPanel : Control
     private Label _emptyBagLabel = null!;
 
     private PanelContainer _inspectPanel = null!;
+    private ItemArtworkShowcaseControl _inspectShowcase = null!;
     private RichTextLabel _inspectText = null!;
     private PanelContainer _comparePanel = null!;
     private RichTextLabel _compareText = null!;
@@ -131,9 +132,9 @@ public partial class TownStashPanel : Control
         float curWeight = session.GetCurrentBagWeightKg(character);
         float maxWeight = session.GetMaxCarryWeightKg(character);
 
-        _headerTitleLabel.Text = $"🗄 ROVAKYLÄ TOWN STORAGE  —  {classBanner}";
+        _headerTitleLabel.Text = $"❖ ROVAKYLÄ TOWN STORAGE  —  {classBanner}";
         _headerMetaLabel.Text =
-            $"Gold: {character.Gold:N0}   •   Pack: {character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity}   •   ⚖ {curWeight:0.0}/{maxWeight:0.0} kg";
+            $"Gold: {character.Gold:N0}   •   Pack: {character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity}   •   Wt {curWeight:0.0}/{maxWeight:0.0} kg";
 
         RefreshTabsBar(character, stash);
         RefreshFilterAndSortStyles();
@@ -235,7 +236,7 @@ public partial class TownStashPanel : Control
 
         _unlockNextTabButton = new Button
         {
-            Text = "🔓 Unlock Next Tab",
+            Text = "+ Unlock Next Tab",
             CustomMinimumSize = new Vector2(215f, 34f)
         };
         UiThemeHelper.ApplyButtonTheme(_unlockNextTabButton, isPrimary: true, fontSize: 12);
@@ -302,7 +303,7 @@ public partial class TownStashPanel : Control
 
         _withdrawAllTabButton = new Button
         {
-            Text = "⬆ Take All Shown",
+            Text = "▲ Take All Shown",
             CustomMinimumSize = new Vector2(132f, 28f),
             TooltipText = "Withdraw as many visible items from this tab as your Carry Pack can hold."
         };
@@ -356,7 +357,7 @@ public partial class TownStashPanel : Control
 
         _storeAllBagButton = new Button
         {
-            Text = "⬇ Store All Shown",
+            Text = "▼ Store All Shown",
             CustomMinimumSize = new Vector2(132f, 28f),
             TooltipText = "Deposit all visible Carry Pack items (matching the active filter) into the Strongbox."
         };
@@ -420,13 +421,29 @@ public partial class TownStashPanel : Control
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 2, 4, 10, 8));
         vbox.AddChild(_inspectPanel);
 
+        var inspectHBox = new HBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        inspectHBox.AddThemeConstantOverride("separation", 12);
+        _inspectPanel.AddChild(inspectHBox);
+
+        _inspectShowcase = new ItemArtworkShowcaseControl
+        {
+            CustomMinimumSize = new Vector2(124f, 124f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            Visible = false
+        };
+        inspectHBox.AddChild(_inspectShowcase);
+
         var inspectScroll = new ScrollContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        _inspectPanel.AddChild(inspectScroll);
+        inspectHBox.AddChild(inspectScroll);
 
         _inspectText = CreateRichBox();
         inspectScroll.AddChild(_inspectText);
@@ -547,7 +564,7 @@ public partial class TownStashPanel : Control
             {
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 CustomMinimumSize = new Vector2(0f, 34f),
-                Text = unlocked ? $"{numeral} ({count}/{TownStashSaveData.SlotsPerTab})" : $"🔒 {numeral}"
+                Text = unlocked ? $"{numeral} ({count}/{TownStashSaveData.SlotsPerTab})" : $"[×] {numeral}"
             };
 
             if (unlocked)
@@ -590,7 +607,7 @@ public partial class TownStashPanel : Control
             int nextIdx = stash.UnlockedTabCount;
             long cost = TownStashSaveData.GetTabUnlockGoldCost(nextIdx);
             bool canAfford = character.Gold >= cost;
-            _unlockNextTabButton.Text = $"🔓 Buy {TownStashSaveData.GetDefaultTabTitle(nextIdx)} ({cost:N0}g)";
+            _unlockNextTabButton.Text = $"+ Buy {TownStashSaveData.GetDefaultTabTitle(nextIdx)} ({cost:N0}g)";
             _unlockNextTabButton.Disabled = !canAfford;
             UiThemeHelper.ApplyButtonTheme(_unlockNextTabButton, isPrimary: canAfford, fontSize: 12);
         }
@@ -706,7 +723,7 @@ public partial class TownStashPanel : Control
             {
                 BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.LootDropPing, 0.55f);
                 _selectedStashSlotIndex = null;
-                _lastFeedbackText = $"⬆ {msg}";
+                _lastFeedbackText = $"▲ {msg}";
                 _lastFeedbackColor = UiThemeHelper.SuccessGreen;
             }
             else
@@ -733,10 +750,10 @@ public partial class TownStashPanel : Control
 
         var icon = new ItemSlotIconControl
         {
-            CustomMinimumSize = new Vector2(36f, 36f),
+            CustomMinimumSize = new Vector2(44f, 44f),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
-        icon.Configure(item.Slot, item.Rarity);
+        icon.Configure(item, item.Slot);
         row.AddChild(icon);
 
         var textCol = new VBoxContainer
@@ -748,7 +765,7 @@ public partial class TownStashPanel : Control
         row.AddChild(textCol);
 
         string upgTag = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}]" : "";
-        string temperTag = item.IsTempered ? " ⚒" : "";
+        string temperTag = item.IsTempered ? " ★" : "";
         Label nameLbl = UiThemeHelper.CreateStyledLabel(
             $"{item.DisplayName}{upgTag}{temperTag}",
             UiThemeHelper.GetRarityColor(item.Rarity),
@@ -778,7 +795,7 @@ public partial class TownStashPanel : Control
         float curW = session.GetCurrentBagWeightKg(character);
         float maxW = session.GetMaxCarryWeightKg(character);
         _bagSummaryLabel.Text =
-            $"CARRY PACK ({character.InventoryItems.Count} / {GameSession.MaxInventoryCapacity}  •  ⚖ {curW:0.1} / {maxW:0.1} KG)";
+            $"CARRY PACK ({character.InventoryItems.Count} / {GameSession.MaxInventoryCapacity}  •  Wt {curW:0.1} / {maxW:0.1} KG)";
 
         IEnumerable<ItemData> query = character.InventoryItems.Where(i => MatchesCategory(i, _activeFilter));
         query = ApplySortToItems(query);
@@ -839,7 +856,7 @@ public partial class TownStashPanel : Control
                 {
                     BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.LootDropPing, 0.55f);
                     _selectedBagItemId = null;
-                    _lastFeedbackText = $"⬇ {msg}";
+                    _lastFeedbackText = $"▼ {msg}";
                     _lastFeedbackColor = UiThemeHelper.CraftedCyan;
                 }
                 else
@@ -866,10 +883,10 @@ public partial class TownStashPanel : Control
 
             var icon = new ItemSlotIconControl
             {
-                CustomMinimumSize = new Vector2(34f, 34f),
+                CustomMinimumSize = new Vector2(42f, 42f),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter
             };
-            icon.Configure(item.Slot, item.Rarity);
+            icon.Configure(item, item.Slot);
             row.AddChild(icon);
 
             var textCol = new VBoxContainer
@@ -950,6 +967,7 @@ public partial class TownStashPanel : Control
 
         if (selectedItem is null)
         {
+            _inspectShowcase.Visible = false;
             _inspectPanel.AddThemeStyleboxOverride(
                 "panel",
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 10, 8));
@@ -969,6 +987,8 @@ public partial class TownStashPanel : Control
             ? $"[color=#61dbf5][lb]IN {TownStashSaveData.GetDefaultTabTitle(_activeTabIndex).ToUpperInvariant()}[rb][/color]"
             : "[color=#96948c][lb]IN CARRY PACK[rb][/color]";
 
+        _inspectShowcase.SetItem(selectedItem, selectedItem.Slot);
+        _inspectShowcase.Visible = true;
         _inspectPanel.AddThemeStyleboxOverride(
             "panel",
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(selectedItem.Rarity), 2, 4, 10, 8));
@@ -1003,7 +1023,7 @@ public partial class TownStashPanel : Control
         {
             bool canCarry = session.CanCarryAdditionalItem(selectedItem, out string carryReason);
             _transferActionButton.Text = canCarry
-                ? $"⬆ Withdraw to Carry Pack ({selectedItem.WeightKg:0.1} kg)"
+                ? $"▲ Withdraw to Carry Pack ({selectedItem.WeightKg:0.1} kg)"
                 : "Pack Full / Too Heavy";
             _transferActionButton.Disabled = !canCarry;
             _transferActionButton.TooltipText = canCarry ? "Move this item into your 20-slot Carry Pack." : carryReason;
@@ -1026,9 +1046,9 @@ public partial class TownStashPanel : Control
             }
 
             _transferActionButton.Text = tabHasSpace
-                ? $"⬇ Store in {TownStashSaveData.GetDefaultTabTitle(_activeTabIndex)} (-{selectedItem.WeightKg:0.1} kg)"
+                ? $"▼ Store in {TownStashSaveData.GetDefaultTabTitle(_activeTabIndex)} (-{selectedItem.WeightKg:0.1} kg)"
                 : anyTabSpace
-                    ? "⬇ Store in Next Free Unlocked Tab"
+                    ? "▼ Store in Next Free Unlocked Tab"
                     : "Strongbox Full — Unlock Tab";
             _transferActionButton.Disabled = !anyTabSpace;
             UiThemeHelper.ApplyButtonTheme(_transferActionButton, isPrimary: anyTabSpace, fontSize: 14);
@@ -1128,7 +1148,7 @@ public partial class TownStashPanel : Control
         {
             BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.GoldCoinChime, 0.75f);
             _selectedStashSlotIndex = null;
-            _lastFeedbackText = moved == 1 ? $"⬆ {lastMsg}" : $"⬆ Withdrew {moved} items to Carry Pack!";
+            _lastFeedbackText = moved == 1 ? $"▲ {lastMsg}" : $"▲ Withdrew {moved} items to Carry Pack!";
             _lastFeedbackColor = UiThemeHelper.SuccessGreen;
         }
         else
@@ -1171,7 +1191,7 @@ public partial class TownStashPanel : Control
         {
             BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.GoldCoinChime, 0.75f);
             _selectedBagItemId = null;
-            _lastFeedbackText = moved == 1 ? $"⬇ {lastMsg}" : $"⬇ Stored {moved} items into Strongbox!";
+            _lastFeedbackText = moved == 1 ? $"▼ {lastMsg}" : $"▼ Stored {moved} items into Strongbox!";
             _lastFeedbackColor = UiThemeHelper.CraftedCyan;
         }
         else

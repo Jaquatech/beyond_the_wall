@@ -181,7 +181,7 @@ public partial class FloatingText3D : Label3D
     }
 
     /// <summary>
-    /// Spawns a tactical status callout (such as <c>❄ CHILLED</c>) above an enemy or hero.
+    /// Spawns a tactical status callout (such as <c>* CHILLED</c>) above an enemy or hero.
     /// </summary>
     public static FloatingText3D SpawnStatusCallout(Node parent, Vector3 globalPosition, string statusText, Color color)
     {
