@@ -411,9 +411,15 @@ public static class QuestService
 			return true;
 		}
 
+		if (string.Equals(targetTag, "OutlawHighwayman", StringComparison.OrdinalIgnoreCase) &&
+			archetypeName is "VikingRaider" or "DraugrBerserker")
+		{
+			return true;
+		}
+
 		if (string.Equals(targetTag, "FrontierScavenger", StringComparison.OrdinalIgnoreCase))
 		{
-			return archetypeName is "RabidTimberWolf" or "OutlawHighwayman";
+			return archetypeName is "RabidTimberWolf" or "OutlawHighwayman" or "VikingRaider";
 		}
 
 		return false;

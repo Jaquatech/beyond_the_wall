@@ -22,7 +22,9 @@ public enum EnemyArchetype
     TrainingDummy = 4,
     KontioBear = 5,
     AhmaWolverine = 6,
-    LouhiCultist = 7
+    LouhiCultist = 7,
+    VikingRaider = 8,
+    DraugrBerserker = 9
 }
 
 /// <summary>
@@ -604,6 +606,40 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _hpBarWidth = 1.5f;
                 RespawnSeconds = 2.0f;
                 break;
+
+            case EnemyArchetype.VikingRaider:
+                DisplayName = "Norse Fjord-Raider";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = MathF.Round(225f * hpScale);
+                _moveSpeed = 5.3f;
+                _attackRange = 2.65f;
+                _attackDamage = MathF.Round(15.5f * atkScale);
+                _attackCooldown = 1.18f;
+                _aggroRadius = 17.5f;
+                _leashRadius = 35f;
+                _targetCenterHeight = 1.18f;
+                _physicalMitigation = 0.22f; // Round wooden Viking shield
+                _coldMitigation = 0.14f;
+                _hpBarWidth = 1.45f;
+                RespawnSeconds = 65.0f;
+                break;
+
+            case EnemyArchetype.DraugrBerserker:
+                DisplayName = "Draugr Frost-Berserker";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = MathF.Round(340f * hpScale);
+                _moveSpeed = 5.6f;
+                _attackRange = 3.0f;
+                _attackDamage = MathF.Round(19.5f * atkScale);
+                _attackCooldown = 1.15f;
+                _aggroRadius = 18.5f;
+                _leashRadius = 36f;
+                _targetCenterHeight = 1.35f;
+                _physicalMitigation = 0.24f;
+                _coldMitigation = 0.36f;
+                _hpBarWidth = 1.75f;
+                RespawnSeconds = 80.0f;
+                break;
         }
 
         if (ChampionAffix != ChampionAffixKind.None &&
@@ -801,6 +837,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             EnemyArchetype.RabidTimberWolf => "Savage Wolf Bite",
             EnemyArchetype.OutlawHighwayman => "Highwayman Cutlass",
+            EnemyArchetype.VikingRaider => "Viking Bearded-Axe Cleave",
+            EnemyArchetype.DraugrBerserker => "Berserker Dane-Axe Smash",
             EnemyArchetype.KontioBear => "Crushing Kontio Maul",
             EnemyArchetype.AhmaWolverine => "Ahma Frost-Claws",
             EnemyArchetype.LouhiCultist => "Louhi Frost-Bolt",
@@ -1319,6 +1357,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             EnemyArchetype.VornaGateWarden => 1.15f,
             EnemyArchetype.KontioBear => 0.72f,
+            EnemyArchetype.DraugrBerserker => 0.64f,
             EnemyArchetype.RimeSwornGeneral => 0.65f,
             EnemyArchetype.RabidTimberWolf => 0.48f,
             EnemyArchetype.AhmaWolverine => 0.46f,
@@ -1328,6 +1367,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             EnemyArchetype.VornaGateWarden => 4.0f,
             EnemyArchetype.RimeSwornGeneral => 2.5f,
+            EnemyArchetype.DraugrBerserker => 2.35f,
+            EnemyArchetype.VikingRaider => 2.05f,
             EnemyArchetype.LouhiCultist => 2.1f,
             EnemyArchetype.KontioBear => 2.0f,
             EnemyArchetype.RabidTimberWolf => 1.3f,
@@ -1375,6 +1416,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 break;
             case EnemyArchetype.TrainingDummy:
                 BuildTrainingDummyMesh(_visualRoot);
+                break;
+            case EnemyArchetype.VikingRaider:
+                BuildVikingRaiderMesh(_visualRoot);
+                break;
+            case EnemyArchetype.DraugrBerserker:
+                BuildDraugrBerserkerMesh(_visualRoot);
                 break;
         }
 
@@ -1473,6 +1520,74 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         root.AddChild(_weaponPivot);
         AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.12f, 0.75f, 0.12f) }, cloakMat, new Vector3(0f, -0.25f, 0.22f), new Vector3(0.85f, 0f, 0f));
         AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.06f, 0.36f, 0.28f) }, ironMat, new Vector3(0f, -0.45f, 0.55f));
+    }
+
+    private void BuildVikingRaiderMesh(Node3D root)
+    {
+        StandardMaterial3D mailMat = CreateFlashableMaterial(new Color(0.30f, 0.32f, 0.36f), 0.65f, 0.44f);
+        StandardMaterial3D ironMat = CreateFlashableMaterial(new Color(0.48f, 0.50f, 0.56f), 0.82f, 0.32f);
+        StandardMaterial3D furMat = CreateFlashableMaterial(new Color(0.32f, 0.24f, 0.18f), 0.02f, 0.88f);
+        StandardMaterial3D skinMat = CreateFlashableMaterial(new Color(0.76f, 0.60f, 0.50f), 0f, 0.72f);
+        StandardMaterial3D beardMat = CreateFlashableMaterial(new Color(0.68f, 0.32f, 0.14f), 0f, 0.85f);
+        StandardMaterial3D shieldPaintMat = CreateFlashableMaterial(new Color(0.58f, 0.14f, 0.14f), 0.05f, 0.72f);
+        StandardMaterial3D woodMat = CreateFlashableMaterial(new Color(0.34f, 0.22f, 0.13f), 0.02f, 0.82f);
+
+        // Boots, Chainmail Hauberk & Fur Shoulder Cloak
+        AddPart(root, new CylinderMesh { TopRadius = 0.15f, BottomRadius = 0.14f, Height = 0.78f }, furMat, new Vector3(-0.19f, 0.39f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.15f, BottomRadius = 0.14f, Height = 0.78f }, furMat, new Vector3(0.19f, 0.39f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.72f, 0.88f, 0.42f) }, mailMat, new Vector3(0f, 1.18f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.84f, 0.22f, 0.48f) }, furMat, new Vector3(0f, 1.54f, -0.02f));
+
+        // Head, Braided Red Norse Beard & Spectacle Gjermundbu Viking Helm
+        AddPart(root, new SphereMesh { Radius = 0.22f, Height = 0.44f }, skinMat, new Vector3(0f, 1.80f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.28f, 0.30f, 0.16f) }, beardMat, new Vector3(0f, 1.66f, 0.16f));
+        AddPart(root, new SphereMesh { Radius = 0.24f, Height = 0.30f }, ironMat, new Vector3(0f, 1.90f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.06f, 0.18f, 0.06f) }, ironMat, new Vector3(0f, 1.80f, 0.22f));
+
+        // Round Painted Viking Shield with Iron Boss on Left Arm (-X)
+        AddPart(root, new CylinderMesh { TopRadius = 0.46f, BottomRadius = 0.46f, Height = 0.07f, RadialSegments = 18 }, shieldPaintMat,
+            new Vector3(-0.48f, 1.18f, 0.18f), new Vector3(0f, 0.35f, Mathf.Pi * 0.5f));
+        AddPart(root, new SphereMesh { Radius = 0.12f, Height = 0.20f }, ironMat,
+            new Vector3(-0.52f, 1.18f, 0.20f));
+
+        // Right-Handed Norse Bearded Axe (+Z forward)
+        _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.46f, 1.42f, 0.08f) };
+        root.AddChild(_weaponPivot);
+        AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.04f, Height = 0.92f }, woodMat,
+            new Vector3(0f, -0.22f, 0.30f), new Vector3(0.92f, 0f, 0f));
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.05f, 0.34f, 0.26f) }, ironMat,
+            new Vector3(0f, -0.44f, 0.62f));
+    }
+
+    private void BuildDraugrBerserkerMesh(Node3D root)
+    {
+        StandardMaterial3D frostSkinMat = CreateFlashableMaterial(new Color(0.36f, 0.44f, 0.52f), 0.08f, 0.72f);
+        StandardMaterial3D darkIronMat = CreateFlashableMaterial(new Color(0.20f, 0.23f, 0.28f), 0.85f, 0.30f);
+        StandardMaterial3D bearPeltMat = CreateFlashableMaterial(new Color(0.22f, 0.17f, 0.14f), 0.02f, 0.90f);
+        StandardMaterial3D draugrEyeMat = CreateFlashableMaterial(new Color(0.32f, 0.92f, 1.0f), 0f, 0.15f, new Color(0.28f, 0.88f, 1.0f), 3.0f);
+
+        // Towering Frost-Bitten Norse Berserker (1.18x bulk) + Horned Viking Helm + Glowing Draugr Eyes + 2H Dane-Axe
+        AddPart(root, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.16f, Height = 0.88f }, bearPeltMat, new Vector3(-0.22f, 0.44f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.16f, Height = 0.88f }, bearPeltMat, new Vector3(0.22f, 0.44f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.88f, 1.04f, 0.48f) }, frostSkinMat, new Vector3(0f, 1.34f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.98f, 0.34f, 0.56f) }, bearPeltMat, new Vector3(0f, 1.72f, -0.04f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.90f, 0.24f, 0.50f) }, darkIronMat, new Vector3(0f, 0.94f, 0f));
+
+        AddPart(root, new SphereMesh { Radius = 0.25f, Height = 0.50f }, frostSkinMat, new Vector3(0f, 2.08f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.27f, Height = 0.34f }, darkIronMat, new Vector3(0f, 2.20f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.045f, Height = 0.09f }, draugrEyeMat, new Vector3(-0.09f, 2.10f, 0.22f));
+        AddPart(root, new SphereMesh { Radius = 0.045f, Height = 0.09f }, draugrEyeMat, new Vector3(0.09f, 2.10f, 0.22f));
+
+        // Curved Viking Helm Horns
+        AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.065f, Height = 0.38f }, darkIronMat, new Vector3(-0.26f, 2.34f, 0.04f), new Vector3(0.25f, 0f, 0.55f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.065f, Height = 0.38f }, darkIronMat, new Vector3(0.26f, 2.34f, 0.04f), new Vector3(0.25f, 0f, -0.55f));
+
+        _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.54f, 1.62f, 0.10f) };
+        root.AddChild(_weaponPivot);
+        AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.045f, BottomRadius = 0.05f, Height = 1.48f }, bearPeltMat,
+            new Vector3(0f, -0.32f, 0.42f), new Vector3(0.96f, 0f, 0f));
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.07f, 0.56f, 0.38f) }, darkIronMat,
+            new Vector3(0f, -0.68f, 0.88f));
     }
 
     private void BuildRimeGeneralMesh(Node3D root)
@@ -1787,7 +1902,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         string roleSuffix = Archetype switch
         {
             EnemyArchetype.VornaGateWarden => " [BOSS]",
-            EnemyArchetype.RimeSwornGeneral => " [ELITE]",
+            EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker => " [ELITE]",
             _ => string.Empty
         };
 

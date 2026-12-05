@@ -1623,9 +1623,39 @@ public partial class LaplandWorldBuilder : Node3D
             {
                 LightColor = new Color(1.0f, 0.56f, 0.18f),
                 LightEnergy = 2.6f,
+                LightIndirectEnergy = 1.0f,
                 OmniRange = 14f,
                 Position = new Vector3(0f, 1.2f, 0f)
             });
+        }
+
+        // Wrecked Frozen Viking Longship ("Drakkar") locked into the western ice-bank of Inarinlampi (-148, -152)
+        Vector2 shipPos = FrozenTarnCenter + new Vector2(-23f, -7f);
+        float shipY = MathF.Max(-0.28f, SampleLaplandHeight(shipPos.X, shipPos.Y));
+        Node3D drakkar = new Node3D
+        {
+            Name = "FrozenVikingLongship",
+            Position = new Vector3(shipPos.X, shipY, shipPos.Y),
+            Rotation = new Vector3(0.10f, 0.62f, -0.14f)
+        };
+        tarnRoot.AddChild(drakkar);
+
+        var shieldRedMat = new StandardMaterial3D { AlbedoColor = new Color(0.58f, 0.14f, 0.14f), Roughness = 0.72f };
+        AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(2.4f, 1.15f, 10.5f) }, roofMat, new Vector3(0f, 0.45f, 0f), withCollider: true);
+        // Curved dragon-prow stempost rising from the bow
+        AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.26f, Height = 3.4f }, roofMat,
+            new Vector3(0f, 2.0f, -5.2f), new Vector3(-0.35f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(0.32f, 0.48f, 0.75f) }, roofMat,
+            new Vector3(0f, 3.55f, -5.85f), withCollider: false);
+        // Broken mast + row of round red Viking shields hung along the gunwales
+        AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.16f, Height = 4.6f }, pierWoodMat,
+            new Vector3(0f, 2.5f, 0.2f), new Vector3(0.18f, 0f, 0.12f), withCollider: false);
+        for (int sh = -3; sh <= 3; sh += 2)
+        {
+            AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.42f, BottomRadius = 0.42f, Height = 0.08f, RadialSegments = 14 }, shieldRedMat,
+                new Vector3(-1.24f, 0.92f, sh * 1.15f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.42f, BottomRadius = 0.42f, Height = 0.08f, RadialSegments = 14 }, shieldRedMat,
+                new Vector3(1.24f, 0.92f, sh * 1.15f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
         }
     }
 
@@ -2324,30 +2354,30 @@ void fragment() {
             (EnemyArchetype.RabidTimberWolf, 4),
             (EnemyArchetype.RabidTimberWolf, 4));
 
-        // --- Region 3: Western Frozen Tarn (Inarinlampi, Lv 2–5) ---
+        // --- Region 3: Western Frozen Tarn & Wrecked Viking Longship (Inarinlampi, Lv 2–5) ---
         SpawnEnemyPack(enemiesRoot, FrozenTarnCenter + new Vector2(28f, 14f), 9.5f, seed: 201,
-            (EnemyArchetype.OutlawHighwayman, 3),
+            (EnemyArchetype.VikingRaider, 3),
             (EnemyArchetype.OutlawHighwayman, 4),
-            (EnemyArchetype.OutlawHighwayman, 4),
+            (EnemyArchetype.VikingRaider, 4),
             (EnemyArchetype.RabidTimberWolf, 3));
 
         SpawnEnemyPack(enemiesRoot, FrozenTarnCenter + new Vector2(-24f, -14f), 11.0f, seed: 202,
-            (EnemyArchetype.RabidTimberWolf, 3),
-            (EnemyArchetype.RabidTimberWolf, 4),
+            (EnemyArchetype.VikingRaider, 4),
+            (EnemyArchetype.VikingRaider, 4),
             (EnemyArchetype.RabidTimberWolf, 4),
             (EnemyArchetype.KontioBear, 5));
 
         // --- Region 4a: Kainuu Fell Watchtower Ruin (East) & Central Fells (Lv 5–9) ---
         SpawnEnemyPack(enemiesRoot, new Vector2(88f, -238f), 10.0f, seed: 301,
-            (EnemyArchetype.OutlawHighwayman, 5),
+            (EnemyArchetype.VikingRaider, 5),
             (EnemyArchetype.OutlawHighwayman, 6),
-            (EnemyArchetype.OutlawHighwayman, 6));
+            (EnemyArchetype.VikingRaider, 6));
 
         SpawnEnemyPack(enemiesRoot, WatchtowerCenter + new Vector2(-4f, 9f), 11.5f, seed: 302,
             (EnemyArchetype.OutlawHighwayman, 6),
+            (EnemyArchetype.VikingRaider, 7),
             (EnemyArchetype.OutlawHighwayman, 7),
-            (EnemyArchetype.OutlawHighwayman, 7),
-            (EnemyArchetype.OutlawHighwayman, 8));
+            (EnemyArchetype.DraugrBerserker, 8));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(14f, -232f), 11.0f, seed: 303,
             (EnemyArchetype.OutlawHighwayman, 6),
@@ -2438,33 +2468,33 @@ void fragment() {
             (EnemyArchetype.OutlawHighwayman, 4));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(-168f, -96f), 10.5f, seed: 604,
-            (EnemyArchetype.RabidTimberWolf, 3),
-            (EnemyArchetype.RabidTimberWolf, 4),
+            (EnemyArchetype.VikingRaider, 3),
+            (EnemyArchetype.VikingRaider, 4),
             (EnemyArchetype.OutlawHighwayman, 4));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(44f, -196f), 11.0f, seed: 605,
+            (EnemyArchetype.VikingRaider, 5),
             (EnemyArchetype.OutlawHighwayman, 5),
-            (EnemyArchetype.OutlawHighwayman, 5),
-            (EnemyArchetype.RabidTimberWolf, 5));
+            (EnemyArchetype.VikingRaider, 6));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(-64f, -208f), 11.0f, seed: 606,
-            (EnemyArchetype.OutlawHighwayman, 5),
+            (EnemyArchetype.VikingRaider, 6),
             (EnemyArchetype.KontioBear, 6),
             (EnemyArchetype.AhmaWolverine, 6));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(172f, -242f), 11.5f, seed: 607,
-            (EnemyArchetype.OutlawHighwayman, 6),
-            (EnemyArchetype.OutlawHighwayman, 7),
-            (EnemyArchetype.AhmaWolverine, 7));
+            (EnemyArchetype.VikingRaider, 7),
+            (EnemyArchetype.VikingRaider, 7),
+            (EnemyArchetype.DraugrBerserker, 8));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(-24f, -315f), 11.5f, seed: 608,
             (EnemyArchetype.KontioBear, 8),
-            (EnemyArchetype.AhmaWolverine, 8),
-            (EnemyArchetype.AhmaWolverine, 9));
+            (EnemyArchetype.VikingRaider, 8),
+            (EnemyArchetype.DraugrBerserker, 9));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(68f, -342f), 11.5f, seed: 609,
-            (EnemyArchetype.OutlawHighwayman, 9),
-            (EnemyArchetype.AhmaWolverine, 9),
+            (EnemyArchetype.VikingRaider, 9),
+            (EnemyArchetype.DraugrBerserker, 10),
             (EnemyArchetype.LouhiCultist, 10));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(-172f, -356f), 11.5f, seed: 610,
@@ -2494,11 +2524,11 @@ void fragment() {
 
         SpawnEnemyPack(enemiesRoot, new Vector2(-68f, -612f), 12.0f, seed: 615,
             (EnemyArchetype.LouhiCultist, 17),
-            (EnemyArchetype.AhmaWolverine, 17),
+            (EnemyArchetype.DraugrBerserker, 18),
             (EnemyArchetype.KontioBear, 18));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(68f, -616f), 12.0f, seed: 616,
-            (EnemyArchetype.LouhiCultist, 17),
+            (EnemyArchetype.DraugrBerserker, 18),
             (EnemyArchetype.LouhiCultist, 18),
             (EnemyArchetype.RimeSwornGeneral, 19));
     }

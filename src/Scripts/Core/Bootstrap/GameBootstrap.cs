@@ -521,11 +521,18 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("SalvageAllByMaxRarity failed to salvage Common item.");
 				}
 
-				// 20. Verify Illustrated Nordic Storyboard Catalog (Prologue + Side Tales)
+				// 20. Verify Illustrated Nordic Storyboard Catalog & Norse Viking Enemy Spawns
 				if (NordicStoryCatalog.GetStory(NordicStoryCatalog.PrologueStoryId) is not { Slides.Count: >= 4 } ||
 					NordicStoryCatalog.GetStoryForQuest("q_joulupukki_reindeer") is not { Slides.Count: >= 2 })
 				{
 					throw new InvalidOperationException("NordicStoryCatalog missing Prologue or Korvatunturi side story slides.");
+				}
+				bool hasVikings = GetTree().GetNodesInGroup("damageable_enemies")
+					.OfType<EnemyAgent3D>()
+					.Any(e => e.Archetype is EnemyArchetype.VikingRaider or EnemyArchetype.DraugrBerserker);
+				if (!hasVikings)
+				{
+					throw new InvalidOperationException("Expected VikingRaider and DraugrBerserker monsters spawned in Lapland.");
 				}
 
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
