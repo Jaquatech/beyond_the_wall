@@ -248,14 +248,21 @@ public partial class SystemPausePanel : Control
         };
         camVBox.AddChild(_sfxVolumeSlider);
 
-        // 3. Travel Hint (Town teleportation moved to Roadside Signposts [E] & Reindeer Mount [Z])
-        Label travelNote = UiThemeHelper.CreateStyledLabel(
-            "🪧 Town Recall: Use any Roadside Signpost [E] in the frontier or ride Valkko [Z] back to Rovakylä Village.",
+        // 3. Controls & Frontier Travel Quick Reference
+        var keysCard = new PanelContainer();
+        keysCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 12, 9));
+        rootVBox.AddChild(keysCard);
+
+        Label keysLabel = UiThemeHelper.CreateStyledLabel(
+            "CONTROLS:  [WASD] Move  •  [Shift] Dodge / Reindeer Gallop  •  [Space] Jump  •  [R] Potion  •  [Z] Reindeer Mount\n" +
+            "[E] Talk / Open Runic Cache / Roadside Signpost Travel  •  [F] Town Forge  •  [Q] Hide Quests  •  [G] Hide FPS Graph",
             UiThemeHelper.MutedText,
-            12,
+            11,
             wrap: true);
-        travelNote.HorizontalAlignment = HorizontalAlignment.Center;
-        rootVBox.AddChild(travelNote);
+        keysLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        keysCard.AddChild(keysLabel);
 
         // 4. Save & Return to Character Select
         var charSelectButton = new Button
