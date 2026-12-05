@@ -8,6 +8,17 @@ using TokisanGames;
 namespace BeyondTheWall.Gameplay.World;
 
 /// <summary>
+/// Selectable sky and celestial lighting mood for Act I: The Lapland Frontier.
+/// </summary>
+public enum LaplandLightingMode
+{
+    AutoCycle = 0,
+    NordicDaySun = 1,
+    RuskaGoldenDusk = 2,
+    MoonlitAuroraNight = 3
+}
+
+/// <summary>
 /// Procedurally constructs the open Lapland Frontier 3D world: Terrain3D with native 1:1 Jolt Physics
 /// collision (plus headless trimesh fallback), 6 scenic Lapland points of interest across East, Center &amp; West,
 /// autumn Ruska birches &amp; snow-dusted spruces, the Routamuuri Wall &amp; Iron Gate, and 2D roaming enemy packs.
@@ -56,6 +67,23 @@ public partial class LaplandWorldBuilder : Node3D
     private Node3D? _waypointBeaconRoot;
     private readonly System.Collections.Generic.List<RoadsideSignpostInfo> _roadsideSignposts = new();
     private bool _subscribedToSession;
+
+    // Dynamic Nordic Sun / Ruska Sunset / Moonlit Polar Night state
+    private const float FullDayCycleDurationSeconds = 540.0f; // 9-minute atmospheric Nordic day/night cycle
+    private float _dayNightPhase = 0.24f; // Start in crisp golden afternoon sun, rolling toward Ruska Dusk & Moonlit Night
+    private ShaderMaterial? _skyShaderMaterial;
+    private DirectionalLight3D? _celestialLight;
+    private Godot.Environment? _worldEnvironment;
+
+    /// <summary>
+    /// Active sky and sun/moon lighting mode (defaults to smooth 9-minute <see cref="LaplandLightingMode.AutoCycle"/>).
+    /// </summary>
+    public LaplandLightingMode LightingMode { get; private set; } = LaplandLightingMode.AutoCycle;
+
+    /// <summary>
+    /// Normalized time-of-day phase in <c>[0..1)</c> (<c>0.24</c> = Nordic Day Sun, <c>0.46</c> = Ruska Dusk, <c>0.70</c> = Moonlit Aurora Night).
+    /// </summary>
+    public float CurrentDayNightPhase => _dayNightPhase;
 
     /// <summary>
     /// Metadata for a roadside signpost in the Lapland Frontier (wilderness signposts act as bidirectional town waystones once discovered).
@@ -128,7 +156,13 @@ public partial class LaplandWorldBuilder : Node3D
         {
             UpgradeLaplandAuroraSky();
             terrain3DActive = TryBuildTerrain3D();
+            BuildDistantLaplandHorizonVista();
         }
+        else
+        {
+            CacheLightingNodes();
+        }
+        UpdateCelestialLighting(0f);
 
         _waypointBeaconRoot?.QueueFree();
         _roadsideSignposts.Clear();
@@ -173,8 +207,47 @@ public partial class LaplandWorldBuilder : Node3D
     /// <inheritdoc />
     public override void _Process(double delta)
     {
-        UpdateWaypointBeacon3D((float)delta);
+        float dt = (float)delta;
+        UpdateCelestialLighting(dt);
+        UpdateWaypointBeacon3D(dt);
         CheckPlayerSignpostDiscovery();
+    }
+
+    /// <summary>
+    /// Switches between automatic Nordic day/night cycling and instant Sun, Ruska Dusk, or Moonlit Night presets.
+    /// </summary>
+    public void SetLightingMode(LaplandLightingMode mode)
+    {
+        LightingMode = mode;
+        _dayNightPhase = mode switch
+        {
+            LaplandLightingMode.NordicDaySun => 0.24f,
+            LaplandLightingMode.RuskaGoldenDusk => 0.45f,
+            LaplandLightingMode.MoonlitAuroraNight => 0.70f,
+            _ => _dayNightPhase
+        };
+        UpdateCelestialLighting(0f);
+    }
+
+    /// <summary>
+    /// Human-readable HUD badge for the current Lapland sky and celestial light state.
+    /// </summary>
+    public string GetCurrentSkyMoodLabel()
+    {
+        float p = _dayNightPhase;
+        if (p >= 0.53f && p < 0.87f)
+        {
+            return "🌙 Moonlit Night";
+        }
+        if (p >= 0.39f && p < 0.53f)
+        {
+            return "🌅 Ruska Dusk";
+        }
+        if (p >= 0.87f || p < 0.13f)
+        {
+            return "🌅 Arctic Dawn";
+        }
+        return "☀ Nordic Sun";
     }
 
     /// <inheritdoc />
@@ -839,7 +912,7 @@ public partial class LaplandWorldBuilder : Node3D
             material.ProjectionEnabled = true;
             material.MacroVariationEnabled = true;
             material.DualScalingEnabled = true;
-            material.WorldBackground = Terrain3DMaterial.WorldBackgroundEnum.Flat;
+            material.WorldBackground = Terrain3DMaterial.WorldBackgroundEnum.None;
             terrain.Material = material;
 
             Terrain3DAssets assets = terrain.Assets ?? Terrain3DAssets.Instantiate();
@@ -1829,21 +1902,29 @@ public partial class LaplandWorldBuilder : Node3D
         (string id, float x, float z, float yaw, string shortTitle, string zoneSummary, string artResPath, string text, Color tint, bool isTownCrossroad)[] signposts =
         {
             ("sign_rovakyla_crossroad", -5.0f, -13.5f, 0.28f, "Rovakylä Crossroad", "Rovakylä Village Hub", "res://Assets/Storyboards/story_rovakyla_village.jpg", "Rovakylä Crossroad\n<- West: Inarinlampi Tarn (Lv 2–5)\n^ North: Fells & Routamuuri\nEast: Ruska Birch Grove (Lv 1–4) ->", new Color(0.98f, 0.92f, 68f / 100f), true),
-            ("sign_ruska_birch", 90.5f, -72.0f, -0.58f, "Ruska Birch Signpost", "Lv 1–4  •  Eastern Autumn Birch Woods & Wolf Den", "res://Assets/Storyboards/story_ruska_wolves.jpg", "Eastern Ruska Birch Grove (Lv 1–4)\nWolf Den & Autumn Birch Woods\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.82f, 0.42f), false),
-            ("sign_inarinlampi", -78.0f, -122.0f, 0.58f, "Inarinlampi Signpost", "Lv 2–5  •  Frozen Lake & Viking Longship", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires\n[Press E — Travel to Rovakylä Town]", new Color(0.68f, 0.92f, 1.0f), false),
-            ("sign_kainuu_tower", 118.2f, -252.0f, -0.25f, "Kainuu Watchtower Signpost", "Lv 5–8  •  Eastern Bandit Crest", "res://Assets/Storyboards/story_kainuu_watchtower.jpg", "Kainuu Fell Watchtower Ruin (Lv 5–8)\nBandit Stronghold on the East Crest\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.78f, 0.40f), false),
-            ("sign_kontio_woods", -121.8f, -263.0f, 0.28f, "Kontio Bear Woods Signpost", "Lv 7–9  •  Western Grizzly Forest", "res://Assets/Storyboards/story_kontio_bear_woods.jpg", "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves\n[Press E — Travel to Rovakylä Town]", new Color(0.76f, 0.96f, 0.68f), false),
-            ("sign_mustaneva_mire", -98.0f, -423.0f, 0.25f, "Mustaneva Mire Signpost", "Lv 10–15  •  Sunken Boardwalks & Wolverines", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli\n[Press E — Travel to Rovakylä Town]", new Color(0.62f, 0.90f, 1.0f), false),
-            ("sign_ancient_seita", 107.2f, -445.0f, -0.25f, "Ancient Seita Signpost", "Lv 10–15  •  Seven Monoliths & Frost-Cultists", "res://Assets/Storyboards/story_seven_seita.jpg", "Ancient Seita Stone Circle (Lv 10–15)\nSacred Standing Stones & Rime-Sworn\n[Press E — Travel to Rovakylä Town]", new Color(0.72f, 0.88f, 1.0f), false),
-            ("sign_gate_crucible", 5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Lv 16–20  •  Vorna's Northern Arena", "res://Assets/Storyboards/story_routamuuri_wall.jpg", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.42f, 0.36f), false)
+            ("sign_ruska_birch", 90.5f, -72.0f, -0.58f, "Ruska Birch Signpost", "Lv 1–4  •  Eastern Autumn Birch Woods & Wolf Den", "res://Assets/Storyboards/story_ruska_wolves.jpg", "Eastern Ruska Birch Grove (Lv 1–4)\nWolf Den & Autumn Birch Woods\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.82f, 0.42f), false),
+            ("sign_inarinlampi", -78.0f, -122.0f, 0.58f, "Inarinlampi Signpost", "Lv 2–5  •  Frozen Lake & Viking Longship", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires\n[Press E — Waystone Map & Portal]", new Color(0.68f, 0.92f, 1.0f), false),
+            ("sign_kainuu_tower", 118.2f, -252.0f, -0.25f, "Kainuu Watchtower Signpost", "Lv 5–8  •  Eastern Bandit Crest", "res://Assets/Storyboards/story_kainuu_watchtower.jpg", "Kainuu Fell Watchtower Ruin (Lv 5–8)\nBandit Stronghold on the East Crest\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.78f, 0.40f), false),
+            ("sign_kontio_woods", -121.8f, -263.0f, 0.28f, "Kontio Bear Woods Signpost", "Lv 7–9  •  Western Grizzly Forest", "res://Assets/Storyboards/story_kontio_bear_woods.jpg", "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves\n[Press E — Waystone Map & Portal]", new Color(0.76f, 0.96f, 0.68f), false),
+            ("sign_mustaneva_mire", -98.0f, -423.0f, 0.25f, "Mustaneva Mire Signpost", "Lv 10–15  •  Sunken Boardwalks & Wolverines", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli\n[Press E — Waystone Map & Portal]", new Color(0.62f, 0.90f, 1.0f), false),
+            ("sign_ancient_seita", 107.2f, -445.0f, -0.25f, "Ancient Seita Signpost", "Lv 10–15  •  Seven Monoliths & Frost-Cultists", "res://Assets/Storyboards/story_seven_seita.jpg", "Ancient Seita Stone Circle (Lv 10–15)\nSacred Standing Stones & Rime-Sworn\n[Press E — Waystone Map & Portal]", new Color(0.72f, 0.88f, 1.0f), false),
+            ("sign_gate_crucible", 5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Lv 16–20  •  Vorna's Northern Arena", "res://Assets/Storyboards/story_routamuuri_wall.jpg", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.42f, 0.36f), false)
         };
 
         var waystoneGlowMat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(1.0f, 0.84f, 0.38f),
+            AlbedoColor = new Color(1.0f, 0.86f, 0.40f),
             EmissionEnabled = true,
-            Emission = new Color(1.0f, 0.76f, 0.24f),
-            EmissionEnergyMultiplier = 2.4f
+            Emission = new Color(1.0f, 0.78f, 0.24f),
+            EmissionEnergyMultiplier = 2.8f
+        };
+        var waystoneCyanRingMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = new Color(0.32f, 0.90f, 1.0f, 0.70f)
         };
 
         foreach ((string id, float sx, float sz, float yaw, string shortTitle, string zoneSummary, string artResPath, string labelText, Color tint, bool isTownCrossroad) in signposts)
@@ -1859,26 +1940,40 @@ public partial class LaplandWorldBuilder : Node3D
             };
             signsRoot.AddChild(signNode);
 
-            AddStaticBoxOrMesh(signNode, new CylinderMesh { TopRadius = 0.11f, BottomRadius = 0.14f, Height = 3.4f }, postMat,
-                new Vector3(0f, 1.0f, 0f), withCollider: true);
-            AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(2.4f, 0.95f, 0.14f) }, boardMat,
-                new Vector3(0f, 2.35f, 0f), withCollider: false);
-            AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(2.46f, 0.10f, 0.20f) }, NordicPbrLibrary.ArcticSnowCap,
-                new Vector3(0f, 2.86f, 0f), withCollider: false);
+            // Tall 4.1m carved timber signpost + granite base cairn + pitched snow-capped hood
+            AddStaticBoxOrMesh(signNode, new CylinderMesh { TopRadius = 0.48f, BottomRadius = 0.62f, Height = 0.42f, RadialSegments = 10 }, NordicPbrLibrary.GraniteRock,
+                new Vector3(0f, 0.14f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(signNode, new CylinderMesh { TopRadius = 0.13f, BottomRadius = 0.17f, Height = 4.15f }, postMat,
+                new Vector3(0f, 1.85f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(2.85f, 1.12f, 0.16f) }, boardMat,
+                new Vector3(0f, 2.95f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(3.05f, 0.14f, 0.28f) }, postMat,
+                new Vector3(0f, 3.56f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(3.08f, 0.12f, 0.30f) }, NordicPbrLibrary.ArcticSnowCap,
+                new Vector3(0f, 3.66f, 0f), withCollider: false);
 
             if (!isTownCrossroad)
             {
-                // Glowing Waystone Travel Lantern hanging on wilderness signposts!
-                AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(0.55f, 0.08f, 0.08f) }, postMat,
-                    new Vector3(1.18f, 2.55f, 0f), withCollider: false);
-                AddStaticBoxOrMesh(signNode, new SphereMesh { Radius = 0.13f, Height = 0.26f }, waystoneGlowMat,
-                    new Vector3(1.38f, 2.34f, 0f), withCollider: false);
+                // High-visibility Waystone Beacon: glowing cyan ground ring + hanging golden lantern + top cyan rune finial!
+                signNode.AddChild(new MeshInstance3D
+                {
+                    Mesh = new TorusMesh { InnerRadius = 1.08f, OuterRadius = 1.32f, Rings = 20, RingSegments = 8 },
+                    MaterialOverride = waystoneCyanRingMat,
+                    Position = new Vector3(0f, 0.14f, 0f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                });
+                AddStaticBoxOrMesh(signNode, new SphereMesh { Radius = 0.18f, Height = 0.36f }, waystoneCyanRingMat,
+                    new Vector3(0f, 4.02f, 0f), withCollider: false);
+                AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(0.68f, 0.09f, 0.09f) }, postMat,
+                    new Vector3(1.48f, 3.22f, 0f), withCollider: false);
+                AddStaticBoxOrMesh(signNode, new SphereMesh { Radius = 0.17f, Height = 0.34f }, waystoneGlowMat,
+                    new Vector3(1.74f, 2.96f, 0f), withCollider: false);
                 signNode.AddChild(new OmniLight3D
                 {
-                    LightColor = new Color(1.0f, 0.82f, 0.36f),
-                    LightEnergy = 1.6f,
-                    OmniRange = 7.5f,
-                    Position = new Vector3(1.38f, 2.34f, 0.2f)
+                    LightColor = new Color(1.0f, 0.84f, 0.40f),
+                    LightEnergy = 2.65f,
+                    OmniRange = 11.5f,
+                    Position = new Vector3(1.65f, 3.05f, 0.3f)
                 });
             }
 
@@ -1887,13 +1982,16 @@ public partial class LaplandWorldBuilder : Node3D
                 Name = "SignpostLabel",
                 Text = labelText,
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                NoDepthTest = false,
-                FontSize = 24,
-                OutlineSize = 6,
-                PixelSize = 0.0062f,
+                NoDepthTest = true,
+                FontSize = 32,
+                OutlineSize = 9,
+                PixelSize = 0.0072f,
                 Modulate = tint,
-                OutlineModulate = new Color(0.03f, 0.02f, 0.02f, 0.95f),
-                Position = new Vector3(0f, 3.48f, 0f)
+                OutlineModulate = new Color(0.02f, 0.02f, 0.03f, 0.98f),
+                Position = new Vector3(0f, 4.65f, 0f),
+                VisibilityRangeEnd = 74.0f,
+                VisibilityRangeEndMargin = 10.0f,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
             };
             signNode.AddChild(signLabel);
         }
@@ -2686,10 +2784,25 @@ void fragment() {
         }
     }
 
+    private void CacheLightingNodes()
+    {
+        Node? parent = GetParent();
+        if (parent is null)
+        {
+            return;
+        }
+
+        _celestialLight = parent.GetNodeOrNull<DirectionalLight3D>("DirectionalLight3D");
+        if (parent.GetNodeOrNull<WorldEnvironment>("WorldEnvironment") is { Environment: { } env })
+        {
+            _worldEnvironment = env;
+        }
+    }
+
     private void UpgradeLaplandAuroraSky()
     {
-        if (RenderingServer.GetRenderingDevice() is null ||
-            GetParent()?.GetNodeOrNull<WorldEnvironment>("WorldEnvironment") is not { Environment: { } env })
+        CacheLightingNodes();
+        if (RenderingServer.GetRenderingDevice() is null || _worldEnvironment is not { } env)
         {
             return;
         }
@@ -2698,6 +2811,19 @@ void fragment() {
         {
             Code = @"
 shader_type sky;
+
+uniform vec3 sky_zenith_color = vec3(0.09, 0.24, 0.54);
+uniform vec3 sky_mid_color = vec3(0.24, 0.44, 0.72);
+uniform vec3 sky_horizon_color = vec3(0.56, 0.65, 0.76);
+uniform vec3 sky_ground_color = vec3(0.18, 0.22, 0.27);
+uniform vec3 sun_dir = vec3(0.38, 0.42, 0.82);
+uniform vec3 sun_color = vec3(1.0, 0.88, 0.66);
+uniform float sun_visibility = 1.0;
+uniform vec3 moon_dir = vec3(-0.34, 0.50, -0.80);
+uniform float moon_visibility = 0.0;
+uniform float star_visibility = 0.0;
+uniform float aurora_strength = 0.28;
+uniform vec3 cloud_tint = vec3(0.86, 0.88, 0.92);
 
 float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -2720,41 +2846,81 @@ void sky() {
     vec3 dir = normalize(EYEDIR);
     float up = clamp(dir.y, -1.0, 1.0);
 
-    vec3 zenithCol = vec3(0.14, 0.33, 0.64);
-    vec3 midSkyCol = vec3(0.36, 0.56, 0.80);
-    vec3 horizonCol = vec3(0.86, 0.80, 0.73);
-    vec3 groundCol = vec3(0.28, 0.31, 0.28);
-
     vec3 col;
     if (up >= 0.0) {
-        float t1 = pow(1.0 - up, 2.8);
-        col = mix(mix(zenithCol, midSkyCol, smoothstep(0.65, 0.18, up)), horizonCol, t1);
+        float t1 = pow(1.0 - up, 3.0);
+        col = mix(mix(sky_zenith_color, sky_mid_color, smoothstep(0.68, 0.16, up)), sky_horizon_color, t1);
+
+        // Warm sunset / dawn glow around the solar azimuth near the horizon
+        if (sun_visibility > 0.01) {
+            float sunHoriz = max(0.0, dot(normalize(vec3(dir.x, 0.0, dir.z) + vec3(0.0001)), normalize(vec3(sun_dir.x, 0.0, sun_dir.z) + vec3(0.0001))));
+            float glowBand = pow(sunHoriz, 3.0) * exp(-up * 4.2) * sun_visibility;
+            col += sun_color * glowBand * 0.28;
+        }
+
+        // Crisp twinkling Polar night stars
+        if (star_visibility > 0.01 && up > 0.04) {
+            vec2 starUv = dir.xz / (up + 0.38) * 145.0;
+            vec2 starCell = floor(starUv);
+            vec2 starFrac = fract(starUv) - 0.5;
+            float rnd = hash21(starCell);
+            if (rnd > 0.968) {
+                float dist = length(starFrac);
+                float twinkle = 0.68 + 0.32 * sin(TIME * 2.4 + rnd * 62.8);
+                float spark = smoothstep(0.24, 0.02, dist) * twinkle;
+                vec3 starTint = mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.94, 0.82), fract(rnd * 31.7));
+                col += starTint * spark * star_visibility * smoothstep(0.05, 0.28, up) * 1.15;
+            }
+        }
 
         // Soft drifting boreal cirrus clouds
-        vec2 cloudUv = (dir.xz / max(0.14, up + 0.12)) * 1.35 + vec2(TIME * 0.008, -TIME * 0.004);
+        vec2 cloudUv = (dir.xz / max(0.14, up + 0.12)) * 1.35 + vec2(TIME * 0.007, -TIME * 0.0035);
         float cNoise = value_noise(cloudUv) * 0.65 + value_noise(cloudUv * 2.3 + 4.1) * 0.35;
-        float cloudMask = smoothstep(0.54, 0.84, cNoise) * smoothstep(0.03, 0.28, up) * 0.34;
-        col = mix(col, vec3(0.95, 0.93, 0.90), cloudMask);
+        float cloudMask = smoothstep(0.54, 0.84, cNoise) * smoothstep(0.04, 0.28, up) * 0.30;
+        col = mix(col, cloud_tint, cloudMask);
 
-        // Shimmering Northern Aurora Borealis (Revontulet) above the Routamuuri (-Z)
-        float northFactor = smoothstep(-0.05, -0.55, dir.z) * smoothstep(0.06, 0.24, up) * smoothstep(0.82, 0.30, up);
-        if (northFactor > 0.001) {
-            float wave = sin(dir.x * 8.5 + TIME * 0.38 + sin(dir.z * 5.0 - TIME * 0.22) * 1.6);
-            float curtain = pow(0.5 + 0.5 * wave, 2.4);
-            float vertical = smoothstep(0.08, 0.32, up) * (1.0 - smoothstep(0.32, 0.72, up));
-            vec3 auroraEmerald = vec3(0.16, 0.92, 0.66);
-            vec3 auroraCyan = vec3(0.22, 0.74, 0.98);
-            vec3 auroraCol = mix(auroraEmerald, auroraCyan, 0.5 + 0.5 * sin(dir.x * 4.0 - TIME * 0.25));
-            col += auroraCol * curtain * vertical * northFactor * 0.52;
+        // Shimmering Northern Aurora Borealis (Revontulet) across the Lapland sky
+        float northFactor = smoothstep(0.25, -0.55, dir.z) * smoothstep(0.05, 0.22, up) * smoothstep(0.88, 0.26, up);
+        if (northFactor > 0.001 && aurora_strength > 0.01) {
+            float wave1 = sin(dir.x * 8.5 + TIME * 0.36 + sin(dir.z * 5.0 - TIME * 0.20) * 1.6);
+            float wave2 = sin(dir.x * 14.0 - TIME * 0.28 + cos(dir.z * 7.2 + TIME * 0.16) * 1.3);
+            float curtain = pow(0.5 + 0.5 * wave1, 2.3) * 0.72 + pow(0.5 + 0.5 * wave2, 3.0) * 0.38;
+            float vertical = smoothstep(0.06, 0.28, up) * (1.0 - smoothstep(0.32, 0.76, up));
+            vec3 auroraEmerald = vec3(0.12, 0.95, 0.62);
+            vec3 auroraCyan = vec3(0.20, 0.76, 1.00);
+            vec3 auroraViolet = vec3(0.58, 0.26, 0.88);
+            vec3 baseAurora = mix(auroraEmerald, auroraCyan, 0.5 + 0.5 * sin(dir.x * 4.0 - TIME * 0.24));
+            vec3 finalAurora = mix(baseAurora, auroraViolet, smoothstep(0.42, 0.72, up) * 0.45);
+            col += finalAurora * curtain * vertical * northFactor * aurora_strength;
+        }
+
+        // Low-angle Nordic Sun disc & soft corona
+        if (sun_visibility > 0.01) {
+            float sunDot = max(0.0, dot(dir, normalize(sun_dir)));
+            float sunDisc = smoothstep(0.9990, 0.99945, sunDot);
+            col += sun_color * sunDisc * 2.2 * sun_visibility;
+            col += sun_color * pow(sunDot, 140.0) * 0.85 * sun_visibility;
+            col += sun_color * pow(sunDot, 12.0) * 0.14 * sun_visibility;
+        }
+
+        // Full Silver Polar Moon disc with subtle lunar maria shading & frosty halo
+        if (moon_visibility > 0.01) {
+            vec3 mDir = normalize(moon_dir);
+            float moonDot = max(0.0, dot(dir, mDir));
+            float moonDisc = smoothstep(0.9988, 0.99925, moonDot);
+            if (moonDisc > 0.001) {
+                vec3 rightAxis = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
+                vec3 upAxis = cross(mDir, rightAxis);
+                vec2 moonLocal = vec2(dot(dir, rightAxis), dot(dir, upAxis)) * 34.0;
+                float maria = value_noise(moonLocal * 2.4 + vec2(3.7, 8.1)) * 0.34;
+                vec3 moonSurface = mix(vec3(0.90, 0.95, 1.0), vec3(0.62, 0.70, 0.82), maria);
+                col = mix(col, moonSurface * 1.45, moonDisc * moon_visibility);
+            }
+            col += vec3(0.56, 0.72, 0.96) * pow(moonDot, 90.0) * 0.52 * moon_visibility;
+            col += vec3(0.36, 0.52, 0.82) * pow(moonDot, 16.0) * 0.14 * moon_visibility;
         }
     } else {
-        col = mix(horizonCol, groundCol, smoothstep(0.0, -0.35, up));
-    }
-
-    if (LIGHT0_ENABLED) {
-        float sunDot = max(0.0, dot(dir, LIGHT0_DIRECTION));
-        col += LIGHT0_COLOR * pow(sunDot, 220.0) * 1.8;
-        col += LIGHT0_COLOR * pow(sunDot, 10.0) * 0.22;
+        col = mix(sky_horizon_color, sky_ground_color, smoothstep(0.0, -0.30, up));
     }
 
     COLOR = col;
@@ -2762,8 +2928,418 @@ void sky() {
 "
         };
 
+        _skyShaderMaterial = new ShaderMaterial { Shader = skyShader };
         env.Sky ??= new Sky();
-        env.Sky.SkyMaterial = new ShaderMaterial { Shader = skyShader };
+        env.Sky.SkyMaterial = _skyShaderMaterial;
+    }
+
+    private void UpdateCelestialLighting(float dt)
+    {
+        if (LightingMode == LaplandLightingMode.AutoCycle && dt > 0f)
+        {
+            _dayNightPhase = (_dayNightPhase + (dt / FullDayCycleDurationSeconds)) % 1.0f;
+            if (_dayNightPhase < 0f)
+            {
+                _dayNightPhase += 1.0f;
+            }
+        }
+
+        // Convert phase [0..1) into solar elevation & azimuth:
+        // phase 0.25 = Midday Nordic Sun (elev ~ +28 deg), phase 0.45 = Ruska Sunset, phase 0.72 = Moonlit Midnight
+        float angle = (_dayNightPhase - 0.25f) * Mathf.Tau;
+        float sunElevSin = MathF.Cos(angle); // +1 at 0.25 (day), 0 at 0.50 (dusk) & 0.00 (dawn), -1 at 0.75 (midnight)
+        float sunAzimuth = 0.55f + MathF.Sin(angle) * 0.85f;
+
+        float sunPitchRad = Mathf.Lerp(Mathf.DegToRad(-8f), Mathf.DegToRad(31f), Mathf.Clamp((sunElevSin + 0.25f) / 1.25f, 0f, 1f));
+        Vector3 sunDir = new Vector3(
+            MathF.Cos(sunPitchRad) * MathF.Sin(sunAzimuth),
+            MathF.Sin(sunPitchRad),
+            MathF.Cos(sunPitchRad) * MathF.Cos(sunAzimuth)).Normalized();
+
+        // Moon sits high in the opposite northern-western Lapland sky during polar night
+        float moonAzimuth = -0.48f + MathF.Cos(angle) * 0.28f;
+        float moonPitchRad = Mathf.DegToRad(36f);
+        Vector3 moonDir = new Vector3(
+            MathF.Cos(moonPitchRad) * MathF.Sin(moonAzimuth),
+            MathF.Sin(moonPitchRad),
+            -MathF.Cos(moonPitchRad) * MathF.Cos(moonAzimuth)).Normalized();
+
+        float dayWeight = SmoothStep(0.12f, 0.55f, sunElevSin);
+        float nightWeight = SmoothStep(0.05f, -0.38f, sunElevSin);
+        float duskDawnWeight = Mathf.Clamp(1.0f - dayWeight - nightWeight, 0f, 1f);
+
+        // Palette keyframes: Day -> Ruska Dusk/Dawn -> Moonlit Polar Night (carefully balanced so snow never whites out!)
+        Color zenith = new Color(0.08f, 0.23f, 0.52f) * dayWeight
+                     + new Color(0.08f, 0.13f, 0.30f) * duskDawnWeight
+                     + new Color(0.018f, 0.036f, 0.095f) * nightWeight;
+
+        Color midSky = new Color(0.22f, 0.43f, 0.70f) * dayWeight
+                     + new Color(0.32f, 0.26f, 0.44f) * duskDawnWeight
+                     + new Color(0.042f, 0.082f, 0.185f) * nightWeight;
+
+        Color horizon = new Color(0.55f, 0.65f, 0.76f) * dayWeight
+                      + new Color(0.78f, 0.45f, 0.28f) * duskDawnWeight
+                      + new Color(0.085f, 0.145f, 0.255f) * nightWeight;
+
+        Color groundCol = new Color(0.22f, 0.26f, 0.30f) * dayWeight
+                        + new Color(0.20f, 0.16f, 0.18f) * duskDawnWeight
+                        + new Color(0.04f, 0.06f, 0.10f) * nightWeight;
+
+        Color sunTint = new Color(1.00f, 0.91f, 0.76f).Lerp(new Color(1.00f, 0.56f, 0.28f), duskDawnWeight);
+        Color cloudTint = new Color(0.84f, 0.87f, 0.91f) * dayWeight
+                        + new Color(0.88f, 0.58f, 0.44f) * duskDawnWeight
+                        + new Color(0.14f, 0.20f, 0.32f) * nightWeight;
+
+        float sunVis = SmoothStep(-0.14f, 0.18f, sunElevSin);
+        float moonVis = SmoothStep(0.02f, -0.32f, sunElevSin);
+        float starVis = SmoothStep(-0.04f, -0.42f, sunElevSin);
+        float auroraStr = Mathf.Lerp(0.18f, 0.58f, duskDawnWeight) + (nightWeight * 1.15f);
+
+        if (_skyShaderMaterial is not null)
+        {
+            _skyShaderMaterial.SetShaderParameter("sky_zenith_color", new Vector3(zenith.R, zenith.G, zenith.B));
+            _skyShaderMaterial.SetShaderParameter("sky_mid_color", new Vector3(midSky.R, midSky.G, midSky.B));
+            _skyShaderMaterial.SetShaderParameter("sky_horizon_color", new Vector3(horizon.R, horizon.G, horizon.B));
+            _skyShaderMaterial.SetShaderParameter("sky_ground_color", new Vector3(groundCol.R, groundCol.G, groundCol.B));
+            _skyShaderMaterial.SetShaderParameter("sun_dir", sunDir);
+            _skyShaderMaterial.SetShaderParameter("sun_color", new Vector3(sunTint.R, sunTint.G, sunTint.B));
+            _skyShaderMaterial.SetShaderParameter("sun_visibility", sunVis);
+            _skyShaderMaterial.SetShaderParameter("moon_dir", moonDir);
+            _skyShaderMaterial.SetShaderParameter("moon_visibility", moonVis);
+            _skyShaderMaterial.SetShaderParameter("star_visibility", starVis);
+            _skyShaderMaterial.SetShaderParameter("aurora_strength", auroraStr);
+            _skyShaderMaterial.SetShaderParameter("cloud_tint", new Vector3(cloudTint.R, cloudTint.G, cloudTint.B));
+        }
+
+        if (_celestialLight is not null && IsInstanceValid(_celestialLight))
+        {
+            // Smoothly hand off directional shadow casting between the Sun (Day/Dusk) and Silver Moon (Polar Night)
+            bool useMoonLight = nightWeight > 0.52f;
+            Vector3 activeCelestialDir = useMoonLight
+                ? moonDir
+                : new Vector3(sunDir.X, MathF.Max(0.22f, sunDir.Y), sunDir.Z).Normalized();
+
+            _celestialLight.GlobalBasis = Basis.LookingAt(-activeCelestialDir, Vector3.Up);
+
+            Color dayDuskLightCol = new Color(1.00f, 0.91f, 0.78f).Lerp(new Color(1.00f, 0.62f, 0.36f), duskDawnWeight);
+            Color moonLightCol = new Color(0.64f, 0.79f, 0.98f);
+            _celestialLight.LightColor = dayDuskLightCol.Lerp(moonLightCol, nightWeight);
+
+            // Dip slightly right at the sun/moon handoff (nightWeight ~ 0.52) so shadows never pop harshly
+            float handoffDip = 1.0f - (0.38f * MathF.Exp(-MathF.Pow((nightWeight - 0.52f) / 0.11f, 2f)));
+            float baseEnergy = (1.02f * dayWeight) + (0.80f * duskDawnWeight) + (0.60f * nightWeight);
+            _celestialLight.LightEnergy = baseEnergy * handoffDip;
+            _celestialLight.ShadowOpacity = Mathf.Lerp(0.74f, 0.62f, nightWeight);
+        }
+
+        if (_worldEnvironment is { } env)
+        {
+            env.TonemapExposure = (0.85f * dayWeight) + (0.88f * duskDawnWeight) + (0.94f * nightWeight);
+            env.AmbientLightColor = new Color(0.66f, 0.76f, 0.88f) * dayWeight
+                                  + new Color(0.58f, 0.46f, 0.52f) * duskDawnWeight
+                                  + new Color(0.24f, 0.34f, 0.50f) * nightWeight;
+            env.AmbientLightEnergy = (0.58f * dayWeight) + (0.52f * duskDawnWeight) + (0.48f * nightWeight);
+            env.VolumetricFogDensity = (0.0016f * dayWeight) + (0.0021f * duskDawnWeight) + (0.0022f * nightWeight);
+            env.VolumetricFogAlbedo = new Color(0.72f, 0.80f, 0.88f) * dayWeight
+                                    + new Color(0.78f, 0.54f, 0.44f) * duskDawnWeight
+                                    + new Color(0.18f, 0.27f, 0.42f) * nightWeight;
+        }
+    }
+
+    /// <summary>
+    /// Builds a 360-degree non-playable panoramic horizon skirt of snow-mantled Lapland Tunturi fells,
+    /// distant mountain ranges, and outer foothill pine forests so looking beyond the playable frontier
+    /// shows vast Nordic lands instead of an empty or flat plane.
+    /// </summary>
+    private void BuildDistantLaplandHorizonVista()
+    {
+        Node3D vistaRoot = new Node3D { Name = "DistantLaplandHorizonVista" };
+        AddChild(vistaRoot);
+
+        // Stitch directly just inside the Terrain3D outer perimeter (X in [-254..254], Z in [-766..254])
+        const float boxMinX = -253.5f;
+        const float boxMaxX = 253.5f;
+        const float boxMinZ = -765.5f;
+        const float boxMaxZ = 253.5f;
+        Vector2 center = new(0f, -256f);
+
+        float[] ringOffsets =
+        {
+            0f, 26f, 65f, 125f, 205f, 305f, 430f, 580f, 760f, 980f, 1240f, 1550f, 1920f, 2350f
+        };
+        const int azSteps = 128;
+        int ringCount = ringOffsets.Length;
+        int vertCols = azSteps + 1;
+        int vertCount = ringCount * vertCols;
+
+        Vector3[] vertices = new Vector3[vertCount];
+        Vector3[] normals = new Vector3[vertCount];
+        Color[] colors = new Color[vertCount];
+
+        for (int a = 0; a <= azSteps; a++)
+        {
+            float theta = (a % azSteps) * (Mathf.Tau / azSteps);
+            Vector2 dir = new(MathF.Cos(theta), MathF.Sin(theta));
+            Vector2 borderPt = RayExitTerrainBox(center, dir, boxMinX, boxMaxX, boxMinZ, boxMaxZ);
+            float borderY = SampleLaplandHeight(borderPt.X, borderPt.Y) - 0.32f;
+
+            for (int r = 0; r < ringCount; r++)
+            {
+                float outDist = ringOffsets[r];
+                Vector2 wp = borderPt + (dir * outDist);
+                float h = SampleDistantHorizonHeight(wp.X, wp.Y, outDist, borderY);
+                int idx = (r * vertCols) + a;
+                vertices[idx] = new Vector3(wp.X, h, wp.Y);
+            }
+        }
+
+        // Compute smooth finite-difference normals & alpine snow/rock/forest vertex shading
+        for (int r = 0; r < ringCount; r++)
+        {
+            int rPrev = Math.Max(0, r - 1);
+            int rNext = Math.Min(ringCount - 1, r + 1);
+            float outDist = ringOffsets[r];
+
+            for (int a = 0; a <= azSteps; a++)
+            {
+                int aWrapped = a % azSteps;
+                int aPrev = (aWrapped - 1 + azSteps) % azSteps;
+                int aNext = (aWrapped + 1) % azSteps;
+
+                int idx = (r * vertCols) + a;
+                Vector3 pos = vertices[idx];
+                Vector3 dRadial = vertices[(rNext * vertCols) + aWrapped] - vertices[(rPrev * vertCols) + aWrapped];
+                Vector3 dAngular = vertices[(r * vertCols) + aNext] - vertices[(r * vertCols) + aPrev];
+                Vector3 n = dAngular.Cross(dRadial).Normalized();
+                if (n.Y < 0f)
+                {
+                    n = -n;
+                }
+                if (n.LengthSquared() < 0.01f)
+                {
+                    n = Vector3.Up;
+                }
+                normals[idx] = n;
+
+                float slope = 1.0f - n.Y;
+                float northness = SmoothStep(180f, -650f, pos.Z);
+                float snowLine = Mathf.Lerp(20f, 7.5f, northness);
+                float drift = MathF.Sin(pos.X * 0.012f + 0.6f) * MathF.Cos(pos.Z * 0.011f - 0.4f) * 4.5f;
+                float snowMask = SmoothStep(snowLine - 6f, snowLine + 14f, pos.Y + drift);
+
+                Color borealBase = new Color(0.32f, 0.40f, 0.28f).Lerp(new Color(0.58f, 0.46f, 0.30f),
+                    0.45f * (0.5f + 0.5f * MathF.Sin(pos.X * 0.009f - pos.Z * 0.008f)));
+                Color slateRock = new Color(0.42f, 0.45f, 0.50f);
+                Color tunturiSnow = new Color(0.89f, 0.93f, 0.98f);
+
+                Color c = borealBase.Lerp(tunturiSnow, MathF.Max(snowMask, northness * 0.72f));
+                float cragMask = SmoothStep(0.18f, 0.46f, slope);
+                c = c.Lerp(slateRock, cragMask * 0.68f);
+
+                // Subtle distant Arctic aerial perspective beyond 900m
+                float haze = SmoothStep(750f, 2300f, outDist) * 0.38f;
+                c = c.Lerp(new Color(0.68f, 0.77f, 0.88f), haze);
+                colors[idx] = c;
+            }
+        }
+
+        int[] indices = new int[(ringCount - 1) * azSteps * 6];
+        int ptr = 0;
+        for (int r = 0; r < ringCount - 1; r++)
+        {
+            for (int a = 0; a < azSteps; a++)
+            {
+                int i0 = (r * vertCols) + a;
+                int i1 = i0 + 1;
+                int i2 = ((r + 1) * vertCols) + a;
+                int i3 = i2 + 1;
+
+                // Ensure upward-facing counter-clockwise winding
+                indices[ptr++] = i0;
+                indices[ptr++] = i2;
+                indices[ptr++] = i1;
+
+                indices[ptr++] = i1;
+                indices[ptr++] = i2;
+                indices[ptr++] = i3;
+            }
+        }
+
+        Godot.Collections.Array arrays = new();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+        arrays[(int)Mesh.ArrayType.Normal] = normals;
+        arrays[(int)Mesh.ArrayType.Color] = colors;
+        arrays[(int)Mesh.ArrayType.Index] = indices;
+
+        ArrayMesh vistaMesh = new ArrayMesh();
+        vistaMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+
+        var vistaMat = new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true,
+            Roughness = 0.88f,
+            Metallic = 0.0f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+        };
+
+        vistaRoot.AddChild(new MeshInstance3D
+        {
+            Name = "DistantLaplandFellsMesh",
+            Mesh = vistaMesh,
+            MaterialOverride = vistaMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+
+        // Outer foothill boreal spruce forest ring (instanced in 1 draw call, zero colliders!)
+        const int outerTrees = 850;
+        ArrayMesh distantSpruceMesh = BuildDistantHorizonSpruceMesh();
+        MultiMesh treeMm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            Mesh = distantSpruceMesh,
+            InstanceCount = outerTrees
+        };
+
+        Random rng = new Random(8411);
+        int placed = 0;
+        for (int attempt = 0; attempt < outerTrees * 3 && placed < outerTrees; attempt++)
+        {
+            float theta = (float)rng.NextDouble() * Mathf.Tau;
+            Vector2 dir = new(MathF.Cos(theta), MathF.Sin(theta));
+            Vector2 borderPt = RayExitTerrainBox(center, dir, boxMinX, boxMaxX, boxMinZ, boxMaxZ);
+            float outDist = Mathf.Lerp(10f, 340f, (float)rng.NextDouble());
+            Vector2 wp = borderPt + (dir * outDist);
+            float borderY = SampleLaplandHeight(borderPt.X, borderPt.Y) - 0.32f;
+            float wy = SampleDistantHorizonHeight(wp.X, wp.Y, outDist, borderY);
+            if (wy > 34f)
+            {
+                continue; // Above alpine tunturi snowline
+            }
+
+            float sc = Mathf.Lerp(1.1f, 2.2f, (float)rng.NextDouble());
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            Basis b = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(new Vector3(sc, sc * 1.12f, sc));
+            treeMm.SetInstanceTransform(placed, new Transform3D(b, new Vector3(wp.X, wy - 0.25f, wp.Y)));
+            placed++;
+        }
+        treeMm.VisibleInstanceCount = placed;
+
+        vistaRoot.AddChild(new MultiMeshInstance3D
+        {
+            Name = "DistantHorizonSpruceRing",
+            Multimesh = treeMm,
+            MaterialOverride = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.88f
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+    }
+
+    private static Vector2 RayExitTerrainBox(
+        Vector2 origin,
+        Vector2 dir,
+        float minX,
+        float maxX,
+        float minZ,
+        float maxZ)
+    {
+        float tx = float.MaxValue;
+        if (MathF.Abs(dir.X) > 0.0001f)
+        {
+            tx = dir.X > 0f ? (maxX - origin.X) / dir.X : (minX - origin.X) / dir.X;
+        }
+
+        float tz = float.MaxValue;
+        if (MathF.Abs(dir.Y) > 0.0001f)
+        {
+            tz = dir.Y > 0f ? (maxZ - origin.Y) / dir.Y : (minZ - origin.Y) / dir.Y;
+        }
+
+        float t = MathF.Min(tx, tz);
+        return origin + (dir * t);
+    }
+
+    private static float SampleDistantHorizonHeight(float x, float z, float outDist, float borderY)
+    {
+        if (outDist <= 0.01f)
+        {
+            return borderY;
+        }
+
+        // Smooth blend from exact playable border height out into grand Lapland Tunturi mountain silhouettes
+        float blend = SmoothStep(0f, 165f, outDist);
+        float nearFoothill =
+            MathF.Sin(x * 0.0095f + 0.5f) * MathF.Cos(z * 0.0088f - 0.3f) * 14.0f +
+            MathF.Sin((x + z) * 0.0055f) * 11.0f;
+
+        // Broad rounded Finnish Tunturi domes & distant mountain ridges
+        float ridge1 = MathF.Abs(MathF.Sin(x * 0.0032f + MathF.Cos(z * 0.0026f) * 1.4f));
+        float ridge2 = MathF.Abs(MathF.Cos(z * 0.0029f - MathF.Sin(x * 0.0024f) * 1.3f));
+        float tunturiDomes = (MathF.Pow(ridge1, 1.35f) * 68f + MathF.Pow(ridge2, 1.45f) * 56f) * SmoothStep(160f, 1150f, outDist);
+
+        // Towering Permafrost Peaks far north Beyond the Routamuuri (Z < -780)
+        float northCrown = SmoothStep(-740f, -1550f, z) * SmoothStep(120f, 950f, outDist) *
+            (58f + 46f * (0.5f + 0.5f * MathF.Cos(x * 0.0046f + 0.8f)));
+
+        // Gentle glacial valley dip at mid-distance (180..420m) before the high distant fells rise
+        float valleyDip = -7.5f * MathF.Exp(-MathF.Pow((outDist - 240f) / 130f, 2f));
+
+        float distantTarget = borderY + 4.0f + nearFoothill + valleyDip + tunturiDomes + northCrown;
+        return Mathf.Lerp(borderY, distantTarget, blend);
+    }
+
+    private static ArrayMesh BuildDistantHorizonSpruceMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        Color darkPine = new Color(0.14f, 0.24f, 0.18f);
+        Color snowTip = new Color(0.84f, 0.90f, 0.96f);
+
+        AddConeSectionToSurfaceTool(st, 0.4f, 4.4f, 1.85f, 0.12f, darkPine, snowTip, 6);
+        AddConeSectionToSurfaceTool(st, 2.8f, 6.6f, 1.35f, 0.06f, darkPine, snowTip, 6);
+        return st.Commit();
+    }
+
+    private static void AddConeSectionToSurfaceTool(
+        SurfaceTool st,
+        float yBottom,
+        float yTop,
+        float rBottom,
+        float rTop,
+        Color bottomCol,
+        Color topCol,
+        int segments)
+    {
+        for (int i = 0; i < segments; i++)
+        {
+            float a0 = i * (Mathf.Tau / segments);
+            float a1 = (i + 1) * (Mathf.Tau / segments);
+
+            Vector3 b0 = new(MathF.Cos(a0) * rBottom, yBottom, MathF.Sin(a0) * rBottom);
+            Vector3 b1 = new(MathF.Cos(a1) * rBottom, yBottom, MathF.Sin(a1) * rBottom);
+            Vector3 t0 = new(MathF.Cos(a0) * rTop, yTop, MathF.Sin(a0) * rTop);
+            Vector3 t1 = new(MathF.Cos(a1) * rTop, yTop, MathF.Sin(a1) * rTop);
+
+            Vector3 normal = (b1 - b0).Cross(t0 - b0).Normalized();
+            if (normal.Y < 0f)
+            {
+                normal = -normal;
+            }
+
+            st.SetNormal(normal);
+            st.SetColor(bottomCol); st.AddVertex(b0);
+            st.SetColor(topCol); st.AddVertex(t0);
+            st.SetColor(bottomCol); st.AddVertex(b1);
+
+            st.SetNormal(normal);
+            st.SetColor(bottomCol); st.AddVertex(b1);
+            st.SetColor(topCol); st.AddVertex(t0);
+            st.SetColor(topCol); st.AddVertex(t1);
+        }
     }
 
     private static void SpawnFireAndEmbersVfx(Node3D parent, Vector3 localPos, float scale = 1.0f, bool frostTint = false)

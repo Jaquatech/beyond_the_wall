@@ -6,10 +6,10 @@
 [ext_resource type="Script" path="res://Scripts/UI/GameUiRoot.cs" id="4_ui"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_nordic"]
-sky_top_color = Color(0.20, 0.40, 0.70, 1)
-sky_horizon_color = Color(0.82, 0.79, 0.74, 1)
-ground_bottom_color = Color(0.26, 0.30, 0.25, 1)
-ground_horizon_color = Color(0.62, 0.62, 0.58, 1)
+sky_top_color = Color(0.10, 0.25, 0.54, 1)
+sky_horizon_color = Color(0.56, 0.65, 0.76, 1)
+ground_bottom_color = Color(0.20, 0.24, 0.28, 1)
+ground_horizon_color = Color(0.46, 0.52, 0.60, 1)
 sun_angle_max = 26.0
 
 [sub_resource type="Sky" id="Sky_nordic"]
@@ -19,11 +19,11 @@ sky_material = SubResource("ProceduralSkyMaterial_nordic")
 background_mode = 2
 sky = SubResource("Sky_nordic")
 ambient_light_source = 3
-ambient_light_color = Color(0.76, 0.82, 0.90, 1)
-ambient_light_sky_contribution = 0.68
-ambient_light_energy = 0.88
+ambient_light_color = Color(0.68, 0.76, 0.88, 1)
+ambient_light_sky_contribution = 0.62
+ambient_light_energy = 0.62
 tonemap_mode = 3
-tonemap_exposure = 0.98
+tonemap_exposure = 0.86
 ssao_enabled = true
 ssao_radius = 1.6
 ssao_intensity = 2.1
@@ -32,8 +32,8 @@ glow_enabled = true
 glow_intensity = 0.42
 glow_bloom = 0.08
 volumetric_fog_enabled = true
-volumetric_fog_density = 0.0024
-volumetric_fog_albedo = Color(0.88, 0.89, 0.94, 1)
+volumetric_fog_density = 0.0018
+volumetric_fog_albedo = Color(0.74, 0.80, 0.88, 1)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_bootstrap")
@@ -43,8 +43,8 @@ environment = SubResource("Environment_nordic")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.394005, 0.307831, 0, 0.615661, 0.788011, -0.5, -0.682438, 0.532745, 0, 32, 0)
-light_color = Color(1, 0.92, 0.80, 1)
-light_energy = 1.32
+light_color = Color(1, 0.91, 0.76, 1)
+light_energy = 1.04
 shadow_enabled = true
 shadow_opacity = 0.76
 shadow_blur = 1.2

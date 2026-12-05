@@ -307,6 +307,7 @@ public partial class HudOverlay : Control
     public event Action? ForgeButtonPressed;
     public event Action? StashButtonPressed;
     public event Action? PortalButtonPressed;
+    public event Action<LaplandWorldBuilder.RoadsideSignpostInfo>? SignpostInteractPressed;
     public event Action? MapButtonPressed;
     public event Action? QuestsButtonPressed;
     public event Action<NpcDefinition>? NpcInteractPressed;
@@ -1336,11 +1337,9 @@ public partial class HudOverlay : Control
             {
                 _nearbyCairn.TryTriggerAmbush(cairnPlayer);
             }
-            else if (_nearbySignpost is not null &&
-                     PlayerController3D.Instance is { } player &&
-                     LaplandWorldBuilder.Instance is { } world)
+            else if (_nearbySignpost is not null)
             {
-                world.TeleportPlayerToRovakylaTown(player, _nearbySignpost);
+                SignpostInteractPressed?.Invoke(_nearbySignpost);
             }
         };
         _npcPromptPanel.AddChild(_npcPromptButton);
@@ -1393,7 +1392,7 @@ public partial class HudOverlay : Control
 
         _portalPromptButton = new Button
         {
-            Text = "🌀 Press [E] / [V] — Open Frontier Waystone Portal"
+            Text = "🌀 Press [E] / [V] — Open Waystone Portal Map"
         };
         UiThemeHelper.ApplyButtonTheme(_portalPromptButton, isPrimary: true, fontSize: 15);
         _portalPromptButton.Pressed += () => PortalButtonPressed?.Invoke();
@@ -1770,7 +1769,8 @@ public partial class HudOverlay : Control
             pinSuffix = $"  |  📍 Pin {Mathf.RoundToInt(pinDist)}m";
         }
 
-        _zoneLocationLabel.Text = $"{subZone}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m{pinSuffix}{deathstoneSuffix}";
+        string skyBadge = world is not null ? $"  •  {world.GetCurrentSkyMoodLabel()}" : "";
+        _zoneLocationLabel.Text = $"{subZone}{skyBadge}  •  Camp {Mathf.RoundToInt(campDist)}m  |  Gate {Mathf.RoundToInt(gateDist)}m{pinSuffix}{deathstoneSuffix}";
     }
 
     private void UpdatePauseBanner()
@@ -1983,7 +1983,7 @@ public partial class HudOverlay : Control
             _nearbyShrine = null;
             _nearbyCairn = null;
             _nearbySignpost = signpost;
-            _npcPromptButton.Text = $"🪧 Press [E] — Travel to Rovakylä Village ({signpost.Title})";
+            _npcPromptButton.Text = $"🪧 Press [E] — Open Waystone Map & Portal ({signpost.Title})";
             _npcPromptPanel.Visible = true;
         }
         else

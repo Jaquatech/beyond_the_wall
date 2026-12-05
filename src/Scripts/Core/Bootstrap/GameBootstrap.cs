@@ -661,6 +661,26 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("Studio neural narration MP3 asset missing or empty.");
 				}
 
+				// 24. Verify Sun / Ruska Dusk / Moonlit Aurora Lighting Modes & Map-Integrated Waystone Portal
+				world.SetLightingMode(LaplandLightingMode.MoonlitAuroraNight);
+				if (world.LightingMode != LaplandLightingMode.MoonlitAuroraNight || !world.GetCurrentSkyMoodLabel().Contains("Moonlit", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("MoonlitAuroraNight lighting preset failed to update sky mood.");
+				}
+				world.SetLightingMode(LaplandLightingMode.RuskaGoldenDusk);
+				if (world.LightingMode != LaplandLightingMode.RuskaGoldenDusk || !world.GetCurrentSkyMoodLabel().Contains("Dusk", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("RuskaGoldenDusk lighting preset failed to update sky mood.");
+				}
+				world.SetLightingMode(LaplandLightingMode.NordicDaySun);
+				if (world.LightingMode != LaplandLightingMode.NordicDaySun || !world.GetCurrentSkyMoodLabel().Contains("Sun", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("NordicDaySun lighting preset failed to update sky mood.");
+				}
+				world.SetLightingMode(LaplandLightingMode.AutoCycle);
+				GameUiRoot.Instance?.OpenWaystonePortalMap(inariSign);
+				GameUiRoot.Instance?.CloseAllModals();
+
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);

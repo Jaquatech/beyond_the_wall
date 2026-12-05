@@ -43,9 +43,11 @@ public partial class TownStashPanel : Control
     private readonly Dictionary<StashSortMode, Button> _sortButtons = new();
 
     private Label _activeTabSummaryLabel = null!;
+    private Button _withdrawAllTabButton = null!;
     private GridContainer _stashSlotsGrid = null!;
 
     private Label _bagSummaryLabel = null!;
+    private Button _storeAllBagButton = null!;
     private GridContainer _bagGrid = null!;
     private Label _emptyBagLabel = null!;
 
@@ -214,7 +216,7 @@ public partial class TownStashPanel : Control
         bannerCard.AddChild(bannerOverlay);
 
         Label sharedHint = UiThemeHelper.CreateStyledLabel(
-            "Shared across ALL characters of the same class — store special weapons, resistance jewelry, and relics to test new builds on future heroes!",
+            "FAST TRANSFER:  Hover any item to inspect & compare   •   Left-Click any Strongbox or Pack item to immediately Withdraw / Store!",
             UiThemeHelper.PaleGoldText,
             12,
             wrap: true);
@@ -290,8 +292,23 @@ public partial class TownStashPanel : Control
         vbox.AddThemeConstantOverride("separation", 6);
         panel.AddChild(vbox);
 
-        _activeTabSummaryLabel = UiThemeHelper.CreateSectionHeader("STRONGBOX TAB I (0 / 24 SLOTS — 1 ITEM PER SLOT)", 14);
-        vbox.AddChild(_activeTabSummaryLabel);
+        var tabHdrRow = new HBoxContainer();
+        tabHdrRow.AddThemeConstantOverride("separation", 8);
+        vbox.AddChild(tabHdrRow);
+
+        _activeTabSummaryLabel = UiThemeHelper.CreateSectionHeader("STRONGBOX TAB I (0 / 24 SLOTS)", 13);
+        _activeTabSummaryLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        tabHdrRow.AddChild(_activeTabSummaryLabel);
+
+        _withdrawAllTabButton = new Button
+        {
+            Text = "⬆ Take All Shown",
+            CustomMinimumSize = new Vector2(132f, 28f),
+            TooltipText = "Withdraw as many visible items from this tab as your Carry Pack can hold."
+        };
+        UiThemeHelper.ApplyButtonTheme(_withdrawAllTabButton, fontSize: 11);
+        _withdrawAllTabButton.Pressed += OnWithdrawAllShownPressed;
+        tabHdrRow.AddChild(_withdrawAllTabButton);
 
         var scroll = new ScrollContainer
         {
@@ -329,8 +346,23 @@ public partial class TownStashPanel : Control
         vbox.AddThemeConstantOverride("separation", 6);
         panel.AddChild(vbox);
 
-        _bagSummaryLabel = UiThemeHelper.CreateSectionHeader("HERO CARRY PACK (0 / 20 • 0.0 / 60.0 KG)", 14);
-        vbox.AddChild(_bagSummaryLabel);
+        var bagHdrRow = new HBoxContainer();
+        bagHdrRow.AddThemeConstantOverride("separation", 8);
+        vbox.AddChild(bagHdrRow);
+
+        _bagSummaryLabel = UiThemeHelper.CreateSectionHeader("HERO CARRY PACK (0 / 20)", 13);
+        _bagSummaryLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        bagHdrRow.AddChild(_bagSummaryLabel);
+
+        _storeAllBagButton = new Button
+        {
+            Text = "⬇ Store All Shown",
+            CustomMinimumSize = new Vector2(132f, 28f),
+            TooltipText = "Deposit all visible Carry Pack items (matching the active filter) into the Strongbox."
+        };
+        UiThemeHelper.ApplyButtonTheme(_storeAllBagButton, fontSize: 11);
+        _storeAllBagButton.Pressed += OnStoreAllShownPressed;
+        bagHdrRow.AddChild(_storeAllBagButton);
 
         _emptyBagLabel = UiThemeHelper.CreateStyledLabel(
             "Your carry pack is empty.",
@@ -573,7 +605,12 @@ public partial class TownStashPanel : Control
 
         TownStashTabData tab = stash.Tabs[_activeTabIndex];
         _activeTabSummaryLabel.Text =
-            $"{TownStashSaveData.GetDefaultTabTitle(_activeTabIndex).ToUpperInvariant()}  ({tab.OccupiedSlots.Count} / {TownStashSaveData.SlotsPerTab} SLOTS  •  {stash.GetTotalStoredItemCount()} TOTAL STORED)";
+            $"{TownStashSaveData.GetDefaultTabTitle(_activeTabIndex).ToUpperInvariant()}  ({tab.OccupiedSlots.Count}/{TownStashSaveData.SlotsPerTab}  •  {stash.GetTotalStoredItemCount()} STORED)";
+        if (_withdrawAllTabButton is not null)
+        {
+            bool hasMatching = tab.OccupiedSlots.Any(e => e.Item is not null && MatchesCategory(e.Item, _activeFilter));
+            _withdrawAllTabButton.Disabled = !hasMatching || character.InventoryItems.Count >= GameSession.MaxInventoryCapacity;
+        }
 
         // When showing SlotOrder + All filter, render all 24 physical compartments (occupied or empty) so 1-item-per-slot is tactile!
         if (_activeFilter == StashCategoryFilter.All && _activeSort == StashSortMode.SlotOrder)
@@ -633,11 +670,52 @@ public partial class TownStashPanel : Control
         }
 
         UiThemeHelper.ApplyCardButtonTheme(btn, UiThemeHelper.GetRarityBorderColor(item.Rarity), isSelected: isSelected, paddingH: 6, paddingV: 4);
+        btn.ButtonMask = MouseButtonMask.Left | MouseButtonMask.Right;
+        btn.TooltipText = "Left-Click: Withdraw to Carry Pack  •  Hover / Right-Click: Inspect & Compare";
         int capturedSlot = slotIdx;
+        btn.MouseEntered += () =>
+        {
+            if (_selectedStashSlotIndex != capturedSlot || _selectedBagItemId is not null)
+            {
+                _selectedStashSlotIndex = capturedSlot;
+                _selectedBagItemId = null;
+                if (GameSession.Instance is { ActiveCharacter: { } c, ActiveClassStash: { } s } sess)
+                {
+                    RefreshInspectionColumn(sess, c, s);
+                }
+            }
+        };
+        btn.GuiInput += @event =>
+        {
+            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+            {
+                _selectedStashSlotIndex = capturedSlot;
+                _selectedBagItemId = null;
+                Refresh();
+                btn.AcceptEvent();
+            }
+        };
         btn.Pressed += () =>
         {
-            _selectedStashSlotIndex = capturedSlot;
-            _selectedBagItemId = null;
+            if (GameSession.Instance is not { } sess)
+            {
+                return;
+            }
+
+            if (sess.TryWithdrawStashItemToBag(_activeTabIndex, capturedSlot, out string msg))
+            {
+                BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.LootDropPing, 0.55f);
+                _selectedStashSlotIndex = null;
+                _lastFeedbackText = $"⬆ {msg}";
+                _lastFeedbackColor = UiThemeHelper.SuccessGreen;
+            }
+            else
+            {
+                _selectedStashSlotIndex = capturedSlot;
+                _selectedBagItemId = null;
+                _lastFeedbackText = msg;
+                _lastFeedbackColor = UiThemeHelper.DangerRed;
+            }
             Refresh();
         };
 
@@ -706,6 +784,11 @@ public partial class TownStashPanel : Control
         query = ApplySortToItems(query);
         var filteredBag = query.ToList();
 
+        if (_storeAllBagButton is not null)
+        {
+            _storeAllBagButton.Disabled = filteredBag.Count == 0;
+        }
+
         _emptyBagLabel.Visible = filteredBag.Count == 0;
         _emptyBagLabel.Text = character.InventoryItems.Count == 0
             ? "Carry pack is empty — ready for frontier looting!"
@@ -720,11 +803,52 @@ public partial class TownStashPanel : Control
                 CustomMinimumSize = new Vector2(0f, 66f)
             };
             UiThemeHelper.ApplyCardButtonTheme(btn, UiThemeHelper.GetRarityBorderColor(item.Rarity), isSelected: isSelected, paddingH: 6, paddingV: 4);
+            btn.ButtonMask = MouseButtonMask.Left | MouseButtonMask.Right;
+            btn.TooltipText = "Left-Click: Store in Strongbox  •  Hover / Right-Click: Inspect & Compare";
             Guid capturedId = item.InstanceId;
+            btn.MouseEntered += () =>
+            {
+                if (_selectedBagItemId != capturedId || _selectedStashSlotIndex is not null)
+                {
+                    _selectedBagItemId = capturedId;
+                    _selectedStashSlotIndex = null;
+                    if (GameSession.Instance is { ActiveCharacter: { } c, ActiveClassStash: { } s } sess)
+                    {
+                        RefreshInspectionColumn(sess, c, s);
+                    }
+                }
+            };
+            btn.GuiInput += @event =>
+            {
+                if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+                {
+                    _selectedBagItemId = capturedId;
+                    _selectedStashSlotIndex = null;
+                    Refresh();
+                    btn.AcceptEvent();
+                }
+            };
             btn.Pressed += () =>
             {
-                _selectedBagItemId = capturedId;
-                _selectedStashSlotIndex = null;
+                if (GameSession.Instance is not { } sess)
+                {
+                    return;
+                }
+
+                if (sess.TryStoreInventoryItemInStash(capturedId, _activeTabIndex, out string msg))
+                {
+                    BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.LootDropPing, 0.55f);
+                    _selectedBagItemId = null;
+                    _lastFeedbackText = $"⬇ {msg}";
+                    _lastFeedbackColor = UiThemeHelper.CraftedCyan;
+                }
+                else
+                {
+                    _selectedBagItemId = capturedId;
+                    _selectedStashSlotIndex = null;
+                    _lastFeedbackText = msg;
+                    _lastFeedbackColor = UiThemeHelper.DangerRed;
+                }
                 Refresh();
             };
 
@@ -820,7 +944,7 @@ public partial class TownStashPanel : Control
         }
         else
         {
-            _statusLabel.Text = "Click any Pack item to store in Strongbox, or any Strongbox slot to withdraw.";
+            _statusLabel.Text = "Left-Click any Strongbox slot to Withdraw or any Pack item to Store (Hover to compare!).";
             _statusLabel.AddThemeColorOverride("font_color", UiThemeHelper.PaleGoldText);
         }
 
@@ -968,6 +1092,93 @@ public partial class TownStashPanel : Control
             }
         }
 
+        Refresh();
+    }
+
+    private void OnWithdrawAllShownPressed()
+    {
+        if (GameSession.Instance is not { ActiveClassStash: { } stash } session)
+        {
+            return;
+        }
+
+        TownStashTabData tab = stash.Tabs[_activeTabIndex];
+        List<int> matchingSlots = ApplySortToStashEntries(
+                tab.OccupiedSlots.Where(e => e.Item is not null && MatchesCategory(e.Item, _activeFilter)))
+            .Select(e => e.SlotIndex)
+            .ToList();
+
+        int moved = 0;
+        string lastMsg = "No matching items in this tab.";
+        foreach (int slotIdx in matchingSlots)
+        {
+            if (session.TryWithdrawStashItemToBag(_activeTabIndex, slotIdx, out string msg))
+            {
+                moved++;
+                lastMsg = msg;
+            }
+            else
+            {
+                lastMsg = msg;
+                break;
+            }
+        }
+
+        if (moved > 0)
+        {
+            BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.GoldCoinChime, 0.75f);
+            _selectedStashSlotIndex = null;
+            _lastFeedbackText = moved == 1 ? $"⬆ {lastMsg}" : $"⬆ Withdrew {moved} items to Carry Pack!";
+            _lastFeedbackColor = UiThemeHelper.SuccessGreen;
+        }
+        else
+        {
+            _lastFeedbackText = lastMsg;
+            _lastFeedbackColor = UiThemeHelper.DangerRed;
+        }
+        Refresh();
+    }
+
+    private void OnStoreAllShownPressed()
+    {
+        if (GameSession.Instance is not { ActiveCharacter: { } character } session)
+        {
+            return;
+        }
+
+        List<Guid> matchingIds = ApplySortToItems(
+                character.InventoryItems.Where(i => MatchesCategory(i, _activeFilter)))
+            .Select(i => i.InstanceId)
+            .ToList();
+
+        int moved = 0;
+        string lastMsg = "No matching items in Carry Pack.";
+        foreach (Guid id in matchingIds)
+        {
+            if (session.TryStoreInventoryItemInStash(id, _activeTabIndex, out string msg))
+            {
+                moved++;
+                lastMsg = msg;
+            }
+            else
+            {
+                lastMsg = msg;
+                break;
+            }
+        }
+
+        if (moved > 0)
+        {
+            BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.GoldCoinChime, 0.75f);
+            _selectedBagItemId = null;
+            _lastFeedbackText = moved == 1 ? $"⬇ {lastMsg}" : $"⬇ Stored {moved} items into Strongbox!";
+            _lastFeedbackColor = UiThemeHelper.CraftedCyan;
+        }
+        else
+        {
+            _lastFeedbackText = lastMsg;
+            _lastFeedbackColor = UiThemeHelper.DangerRed;
+        }
         Refresh();
     }
 

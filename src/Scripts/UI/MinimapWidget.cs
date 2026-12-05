@@ -194,7 +194,39 @@ public partial class MinimapWidget : PanelContainer
                 }
             }
 
-            // 2. POIs & Quest NPC (! / ?) Markers within radar view (discovered only)
+            // 2. POIs, Roadside Waystone Signposts & Quest NPC (! / ?) Markers within radar view
+            if (LaplandWorldBuilder.Instance is { } worldBuilder)
+            {
+                // Rovakylä Town Portal Arch on Minimap
+                Vector2 portalXZ = new(worldBuilder.PortalWorldPosition.X, worldBuilder.PortalWorldPosition.Z);
+                Vector2 pp = centerPx + (portalXZ - playerXZ) * pxPerMeter;
+                if (rect.Grow(-5f).HasPoint(pp))
+                {
+                    DrawCircle(pp, 5.2f, new Color(0.04f, 0.08f, 0.12f, 0.95f));
+                    DrawArc(pp, 5.2f, 0f, Mathf.Tau, 16, UiThemeHelper.CraftedCyan, 1.8f);
+                    DrawCircle(pp, 2.0f, UiThemeHelper.CraftedCyan);
+                }
+
+                // Roadside Signposts (T-post + glowing cyan-gold signboard icon)
+                foreach (LaplandWorldBuilder.RoadsideSignpostInfo sign in worldBuilder.RoadsideSignposts)
+                {
+                    if (sign.IsTownCrossroad)
+                    {
+                        continue;
+                    }
+                    Vector2 signXZ = new(sign.WorldPosition.X, sign.WorldPosition.Z);
+                    Vector2 sp = centerPx + (signXZ - playerXZ) * pxPerMeter;
+                    if (!rect.Grow(-5f).HasPoint(sp))
+                    {
+                        continue;
+                    }
+                    DrawCircle(sp, 5.6f, new Color(0.04f, 0.06f, 0.09f, 0.95f));
+                    DrawArc(sp, 5.6f, 0f, Mathf.Tau, 14, UiThemeHelper.CraftedCyan, 1.5f);
+                    DrawLine(sp + new Vector2(0f, -3.5f), sp + new Vector2(0f, 3.8f), UiThemeHelper.PaleGoldText, 1.6f);
+                    DrawRect(new Rect2(sp + new Vector2(-3.6f, -3.2f), new Vector2(7.2f, 3.4f)), UiThemeHelper.GoldAccent, true);
+                }
+            }
+
             foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
             {
                 if (!WorldMapService.IsWorldXZExplored(poi.WorldXZ) && poi.Kind != MapPoiKind.TownHub)

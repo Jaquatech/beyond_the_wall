@@ -27,7 +27,6 @@ public partial class GameUiRoot : CanvasLayer
     private SkillTreePanel _skillTreePanel = null!;
     private ForgeCraftingPanel _forgePanel = null!;
     private TownStashPanel _townStashPanel = null!;
-    private TownPortalPanel _townPortalPanel = null!;
     private WorldMapPanel _worldMapPanel = null!;
     private QuestJournalPanel _questJournalPanel = null!;
     private NpcDialoguePanel _npcDialoguePanel = null!;
@@ -103,7 +102,6 @@ public partial class GameUiRoot : CanvasLayer
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
         _townStashPanel.Visible = false;
-        _townPortalPanel.Visible = false;
         _worldMapPanel.Visible = false;
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
@@ -183,7 +181,7 @@ public partial class GameUiRoot : CanvasLayer
                 return;
             }
 
-            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _townStashPanel.Visible || _townPortalPanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _victoryOverlay.Visible)
+            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _townStashPanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _victoryOverlay.Visible)
             {
                 CloseAllModals();
             }
@@ -281,7 +279,7 @@ public partial class GameUiRoot : CanvasLayer
 
                     if (world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
                     {
-                        world.TeleportPlayerToRovakylaTown(player, signpost);
+                        OpenWaystonePortalMap(signpost);
                         GetViewport().SetInputAsHandled();
                         return;
                     }
@@ -391,7 +389,7 @@ public partial class GameUiRoot : CanvasLayer
         _worldMapPanel.Visible = nextState;
         if (nextState)
         {
-            _worldMapPanel.Refresh();
+            _worldMapPanel.OpenStandardMap();
         }
         SyncModalAndMouseState();
     }
@@ -481,24 +479,41 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
-    /// Toggles the Rovakylä Town Waystone Portal modal (<c>[V]</c> in town or <c>[E]</c> at the Portal Arch).
+    /// Opens or toggles the interactive World Map in Waystone Portal Travel Mode (<c>[V]</c> in town,
+    /// <c>[E]</c> at Rovakylä's Portal Arch, or <c>[E]</c> at any Frontier Roadside Signpost).
     /// </summary>
     public void ToggleTownPortalPanel()
     {
-        if (!_townPortalPanel.Visible && !IsPlayerInTownForForge())
+        if (_worldMapPanel.Visible)
         {
-            GameSession.Instance?.PostNotification(
-                "🌀 The Waystone Portal Arch stands in Rovakylä Village — use a Roadside Signpost [E] in the wilds to return to town!");
+            CloseAllModals();
             return;
         }
 
-        bool nextState = !_townPortalPanel.Visible;
-        CloseAllModalsInternal();
-        _townPortalPanel.Visible = nextState;
-        if (nextState)
+        LaplandWorldBuilder.RoadsideSignpostInfo? nearSign = null;
+        if (PlayerController3D.Instance is { } player && LaplandWorldBuilder.Instance is { } world)
         {
-            _townPortalPanel.Refresh();
+            nearSign = world.FindNearestTeleportSignpost(player.GlobalPosition, 6.0f);
         }
+
+        if (!IsPlayerInTownForForge() && nearSign is null)
+        {
+            GameSession.Instance?.PostNotification(
+                "🌀 Stand in Rovakylä Village [V] or beside any Frontier Road Sign [E] to step through a Waystone Portal!");
+            return;
+        }
+
+        OpenWaystonePortalMap(nearSign);
+    }
+
+    /// <summary>
+    /// Opens the interactive World Map focused on Waystone Portal &amp; Roadside Signpost travel.
+    /// </summary>
+    public void OpenWaystonePortalMap(LaplandWorldBuilder.RoadsideSignpostInfo? fromSignpost = null)
+    {
+        CloseAllModalsInternal();
+        _worldMapPanel.Visible = true;
+        _worldMapPanel.OpenForWaystonePortal(fromSignpost);
         SyncModalAndMouseState();
     }
 
@@ -612,9 +627,6 @@ public partial class GameUiRoot : CanvasLayer
         _townStashPanel = new TownStashPanel { Name = "TownStashPanel" };
         AddChild(_townStashPanel);
 
-        _townPortalPanel = new TownPortalPanel { Name = "TownPortalPanel" };
-        AddChild(_townPortalPanel);
-
         _worldMapPanel = new WorldMapPanel { Name = "WorldMapPanel" };
         AddChild(_worldMapPanel);
 
@@ -646,6 +658,7 @@ public partial class GameUiRoot : CanvasLayer
         _hudOverlay.ForgeButtonPressed += ToggleForgePanel;
         _hudOverlay.StashButtonPressed += ToggleTownStashPanel;
         _hudOverlay.PortalButtonPressed += ToggleTownPortalPanel;
+        _hudOverlay.SignpostInteractPressed += OpenWaystonePortalMap;
         _hudOverlay.MapButtonPressed += ToggleWorldMapPanel;
         _hudOverlay.QuestsButtonPressed += ToggleQuestJournalPanel;
         _hudOverlay.NpcInteractPressed += OpenNpcDialogue;
@@ -660,7 +673,6 @@ public partial class GameUiRoot : CanvasLayer
         _forgePanel.GearModified += OnForgeGearModified;
 
         _townStashPanel.CloseRequested += CloseAllModals;
-        _townPortalPanel.CloseRequested += CloseAllModals;
 
         _worldMapPanel.CloseRequested += CloseAllModals;
         _questJournalPanel.CloseRequested += CloseAllModals;
@@ -747,7 +759,6 @@ public partial class GameUiRoot : CanvasLayer
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
         _townStashPanel.Visible = false;
-        _townPortalPanel.Visible = false;
         _worldMapPanel.Visible = false;
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
@@ -763,7 +774,6 @@ public partial class GameUiRoot : CanvasLayer
             || _skillTreePanel.Visible
             || _forgePanel.Visible
             || _townStashPanel.Visible
-            || _townPortalPanel.Visible
             || _worldMapPanel.Visible
             || _questJournalPanel.Visible
             || _npcDialoguePanel.Visible

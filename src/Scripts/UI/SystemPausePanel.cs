@@ -32,6 +32,10 @@ public partial class SystemPausePanel : Control
 
     private Button _skillsMenuButton = null!;
     private Button _forgeMenuButton = null!;
+    private Button _lightAutoButton = null!;
+    private Button _lightDayButton = null!;
+    private Button _lightDuskButton = null!;
+    private Button _lightNightButton = null!;
     private HSlider _sensitivitySlider = null!;
     private Label _sensitivityValueLabel = null!;
     private HSlider _sfxVolumeSlider = null!;
@@ -85,6 +89,29 @@ public partial class SystemPausePanel : Control
             _forgeMenuButton.TooltipText = inTown
                 ? "Open Seppä Ilmari's Blacksmith Forge."
                 : "Return to Rovakylä Village to salvage or temper gear.";
+        }
+
+        RefreshLightingButtons();
+    }
+
+    private void RefreshLightingButtons()
+    {
+        LaplandLightingMode mode = LaplandWorldBuilder.Instance?.LightingMode ?? LaplandLightingMode.AutoCycle;
+        if (_lightAutoButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_lightAutoButton, isPrimary: mode == LaplandLightingMode.AutoCycle, fontSize: 12);
+        }
+        if (_lightDayButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_lightDayButton, isPrimary: mode == LaplandLightingMode.NordicDaySun, fontSize: 12);
+        }
+        if (_lightDuskButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_lightDuskButton, isPrimary: mode == LaplandLightingMode.RuskaGoldenDusk, fontSize: 12);
+        }
+        if (_lightNightButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_lightNightButton, isPrimary: mode == LaplandLightingMode.MoonlitAuroraNight, fontSize: 12);
         }
     }
 
@@ -204,6 +231,21 @@ public partial class SystemPausePanel : Control
         presetsRow.AddChild(CreatePresetButton("Balanced Third-Person", -35f, 11.0f));
         presetsRow.AddChild(CreatePresetButton("Close Action View", -20f, 6.8f));
 
+        camVBox.AddChild(UiThemeHelper.CreateStyledLabel("Lapland Sky & Sun / Moon Lighting", UiThemeHelper.PaleGoldText, 14));
+
+        var lightRow = new HBoxContainer();
+        lightRow.AddThemeConstantOverride("separation", 8);
+        camVBox.AddChild(lightRow);
+
+        _lightAutoButton = CreateLightingButton("🔄 Auto Cycle", LaplandLightingMode.AutoCycle);
+        _lightDayButton = CreateLightingButton("☀ Nordic Sun", LaplandLightingMode.NordicDaySun);
+        _lightDuskButton = CreateLightingButton("🌅 Ruska Dusk", LaplandLightingMode.RuskaGoldenDusk);
+        _lightNightButton = CreateLightingButton("🌙 Moonlit Night", LaplandLightingMode.MoonlitAuroraNight);
+        lightRow.AddChild(_lightAutoButton);
+        lightRow.AddChild(_lightDayButton);
+        lightRow.AddChild(_lightDuskButton);
+        lightRow.AddChild(_lightNightButton);
+
         var sensHeaderRow = new HBoxContainer();
         sensHeaderRow.AddThemeConstantOverride("separation", 10);
         camVBox.AddChild(sensHeaderRow);
@@ -310,6 +352,23 @@ public partial class SystemPausePanel : Control
         };
         UiThemeHelper.ApplyButtonTheme(button, fontSize: 14);
         button.Pressed += onClick;
+        return button;
+    }
+
+    private Button CreateLightingButton(string label, LaplandLightingMode mode)
+    {
+        var button = new Button
+        {
+            Text = label,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 34f)
+        };
+        UiThemeHelper.ApplyButtonTheme(button, fontSize: 12);
+        button.Pressed += () =>
+        {
+            LaplandWorldBuilder.Instance?.SetLightingMode(mode);
+            RefreshLightingButtons();
+        };
         return button;
     }
 
