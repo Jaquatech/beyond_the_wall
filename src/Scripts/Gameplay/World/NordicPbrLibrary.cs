@@ -122,9 +122,12 @@ public static class NordicPbrLibrary
             uvScale: 0.62f, roughness: 0.80f, normalScale: 0.85f, backlight: new Color(0.42f, 0.16f, 0.05f));
 
         ArcticSnowCap = CreateTriplanarPbr(
-            new Color(0.94f, 0.97f, 1.00f),
+            new Color(0.95f, 0.97f, 1.00f),
             snowAlb, snowNor, snowRgh,
-            uvScale: 0.32f, roughness: 0.62f, normalScale: 0.90f);
+            uvScale: 0.32f, roughness: 0.56f, normalScale: 0.95f);
+        ArcticSnowCap.RimEnabled = true;
+        ArcticSnowCap.Rim = 0.36f;
+        ArcticSnowCap.RimTint = 0.22f;
 
         ForgedIronArmor = CreateTriplanarPbr(
             new Color(0.46f, 0.49f, 0.54f),

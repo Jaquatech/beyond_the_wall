@@ -110,6 +110,7 @@ public partial class LaplandWorldBuilder : Node3D
 
         if (hasGpu)
         {
+            UpgradeLaplandAuroraSky();
             terrain3DActive = TryBuildTerrain3D();
         }
 
@@ -1250,6 +1251,7 @@ public partial class LaplandWorldBuilder : Node3D
             OmniRange = 16.0f,
             Position = new Vector3(0f, 1.35f, 0f)
         });
+        SpawnFireAndEmbersVfx(campfire, new Vector3(0f, 0.24f, 0f), scale: 1.15f);
 
         // Town Blacksmith Forge & Anvil at ForgeWorldPosition.
         Node3D forgeNode = new Node3D { Name = "RovakylaBlacksmithForge", Position = ForgeWorldPosition };
@@ -1266,6 +1268,8 @@ public partial class LaplandWorldBuilder : Node3D
             OmniRange = 11.0f,
             Position = new Vector3(0.8f, 1.8f, 0f)
         });
+        SpawnFireAndEmbersVfx(forgeNode, new Vector3(1.2f, 1.44f, 0f), scale: 0.92f);
+        SpawnChimneySmokeVfx(forgeNode, new Vector3(2.1f, 3.55f, 0f));
 
         AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.42f, BottomRadius = 0.48f, Height = 0.65f }, timberMat, new Vector3(-0.35f, 0.32f, 0f), withCollider: true);
         AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.85f, 0.38f, 0.42f) }, ironMat, new Vector3(-0.35f, 0.82f, 0f), withCollider: true);
@@ -1459,8 +1463,9 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.55f, 4.20f, 5.15f) }, stoneMat, new Vector3(0f, -1.65f, 0f), withCollider: true);
         // Front doorway stone threshold & steps grounded into the slope
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.85f, 3.90f, 1.05f) }, stoneMat, new Vector3(0f, -1.68f, 2.75f), withCollider: true);
-        // Hearth chimney grounded down through the plinth
+        // Hearth chimney grounded down through the plinth + curling woodsmoke plume
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(0.95f, 7.6f, 0.95f) }, stoneMat, new Vector3(2.2f, 1.0f, -1.6f), withCollider: true);
+        SpawnChimneySmokeVfx(cabin, new Vector3(2.2f, 4.90f, -1.6f));
 
         // Pitched timber roof slopes + winter snow blanket on top (dark timber eaves visible underneath!).
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.9f, 0.24f, 3.5f) }, roofMat,
@@ -1642,10 +1647,13 @@ public partial class LaplandWorldBuilder : Node3D
         // 48m-wide shimmering pale-blue translucent ice sheet covering the -1.25m basin at Y = -0.32m.
         StandardMaterial3D iceSheetMat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.72f, 0.89f, 0.98f, 0.76f),
+            AlbedoColor = new Color(0.70f, 0.88f, 0.98f, 0.80f),
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            Roughness = 0.14f,
-            Metallic = 0.12f
+            Roughness = 0.11f,
+            Metallic = 0.16f,
+            ClearcoatEnabled = true,
+            Clearcoat = 0.85f,
+            ClearcoatRoughness = 0.10f
         };
 
         MeshInstance3D iceMesh = new MeshInstance3D
@@ -1715,11 +1723,12 @@ public partial class LaplandWorldBuilder : Node3D
         Vector2[] poacherFires =
         {
             FrozenTarnCenter + new Vector2(28f, 12f),
-            FrozenTarnCenter + new Vector2(-26f, 18f)
+            FrozenTarnCenter + new Vector2(-26f, 18f),
+            FrozenTarnCenter + new Vector2(-19.5f, -4.5f)
         };
         foreach (Vector2 pf in poacherFires)
         {
-            float py = SampleLaplandHeight(pf.X, pf.Y);
+            float py = MathF.Max(-0.24f, SampleLaplandHeight(pf.X, pf.Y));
             Node3D fire = new Node3D { Position = new Vector3(pf.X, py, pf.Y) };
             tarnRoot.AddChild(fire);
             AddStaticBoxOrMesh(fire, new CylinderMesh { TopRadius = 0.45f, BottomRadius = 0.65f, Height = 0.22f }, emberMat,
@@ -1734,6 +1743,7 @@ public partial class LaplandWorldBuilder : Node3D
                 OmniRange = 14f,
                 Position = new Vector3(0f, 1.2f, 0f)
             });
+            SpawnFireAndEmbersVfx(fire, new Vector3(0f, 0.22f, 0f), scale: 1.0f);
         }
 
         // Wrecked Frozen Viking Longship ("Drakkar") locked into the western ice-bank of Inarinlampi (-148, -152)
@@ -1810,6 +1820,7 @@ public partial class LaplandWorldBuilder : Node3D
             OmniRange = 16.0f,
             Position = new Vector3(0f, brazierGroundY + 1.4f, 4.6f)
         });
+        SpawnFireAndEmbersVfx(tower, new Vector3(0f, brazierGroundY + 0.34f, 4.6f), scale: 1.12f);
 
         // Scattered fallen masonry blocks around the watchtower (each grounded to exact local terrain height!).
         Random rng = new Random(1952);
@@ -2331,6 +2342,229 @@ void fragment() {
             AddStaticBoxOrMesh(arenaRoot, new BoxMesh { Size = new Vector3(0.35f, 2.2f, 1.3f) }, frostRuneMat,
                 new Vector3(mx, my + 2.4f, mz), new Vector3(0f, -angle, 0f), withCollider: false);
         }
+
+        // Twin Frost-Fire Gate Braziers flanking the southern entrance to Vorna's Crucible
+        foreach (float sideSign in new[] { -1f, 1f })
+        {
+            float bx = sideSign * 6.4f;
+            float bz = CrucibleCenterZ + 17.5f;
+            float by = SampleLaplandHeight(bx, bz);
+            AddStaticBoxOrMesh(arenaRoot, new CylinderMesh { TopRadius = 0.52f, BottomRadius = 0.68f, Height = 1.35f }, stoneMat,
+                new Vector3(bx, by + 0.65f, bz), withCollider: true);
+            SpawnFireAndEmbersVfx(arenaRoot, new Vector3(bx, by + 1.38f, bz), scale: 1.05f, frostTint: true);
+        }
+    }
+
+    private void UpgradeLaplandAuroraSky()
+    {
+        if (RenderingServer.GetRenderingDevice() is null ||
+            GetParent()?.GetNodeOrNull<WorldEnvironment>("WorldEnvironment") is not { Environment: { } env })
+        {
+            return;
+        }
+
+        Shader skyShader = new Shader
+        {
+            Code = @"
+shader_type sky;
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float value_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void sky() {
+    vec3 dir = normalize(EYEDIR);
+    float up = clamp(dir.y, -1.0, 1.0);
+
+    vec3 zenithCol = vec3(0.14, 0.33, 0.64);
+    vec3 midSkyCol = vec3(0.36, 0.56, 0.80);
+    vec3 horizonCol = vec3(0.86, 0.80, 0.73);
+    vec3 groundCol = vec3(0.28, 0.31, 0.28);
+
+    vec3 col;
+    if (up >= 0.0) {
+        float t1 = pow(1.0 - up, 2.8);
+        col = mix(mix(zenithCol, midSkyCol, smoothstep(0.65, 0.18, up)), horizonCol, t1);
+
+        // Soft drifting boreal cirrus clouds
+        vec2 cloudUv = (dir.xz / max(0.14, up + 0.12)) * 1.35 + vec2(TIME * 0.008, -TIME * 0.004);
+        float cNoise = value_noise(cloudUv) * 0.65 + value_noise(cloudUv * 2.3 + 4.1) * 0.35;
+        float cloudMask = smoothstep(0.54, 0.84, cNoise) * smoothstep(0.03, 0.28, up) * 0.34;
+        col = mix(col, vec3(0.95, 0.93, 0.90), cloudMask);
+
+        // Shimmering Northern Aurora Borealis (Revontulet) above the Routamuuri (-Z)
+        float northFactor = smoothstep(-0.05, -0.55, dir.z) * smoothstep(0.06, 0.24, up) * smoothstep(0.82, 0.30, up);
+        if (northFactor > 0.001) {
+            float wave = sin(dir.x * 8.5 + TIME * 0.38 + sin(dir.z * 5.0 - TIME * 0.22) * 1.6);
+            float curtain = pow(0.5 + 0.5 * wave, 2.4);
+            float vertical = smoothstep(0.08, 0.32, up) * (1.0 - smoothstep(0.32, 0.72, up));
+            vec3 auroraEmerald = vec3(0.16, 0.92, 0.66);
+            vec3 auroraCyan = vec3(0.22, 0.74, 0.98);
+            vec3 auroraCol = mix(auroraEmerald, auroraCyan, 0.5 + 0.5 * sin(dir.x * 4.0 - TIME * 0.25));
+            col += auroraCol * curtain * vertical * northFactor * 0.52;
+        }
+    } else {
+        col = mix(horizonCol, groundCol, smoothstep(0.0, -0.35, up));
+    }
+
+    if (LIGHT0_ENABLED) {
+        float sunDot = max(0.0, dot(dir, LIGHT0_DIRECTION));
+        col += LIGHT0_COLOR * pow(sunDot, 220.0) * 1.8;
+        col += LIGHT0_COLOR * pow(sunDot, 10.0) * 0.22;
+    }
+
+    COLOR = col;
+}
+"
+        };
+
+        env.Sky ??= new Sky();
+        env.Sky.SkyMaterial = new ShaderMaterial { Shader = skyShader };
+    }
+
+    private static void SpawnFireAndEmbersVfx(Node3D parent, Vector3 localPos, float scale = 1.0f, bool frostTint = false)
+    {
+        if (RenderingServer.GetRenderingDevice() is null)
+        {
+            return;
+        }
+
+        Color coreCol = frostTint ? new Color(0.62f, 0.96f, 1.0f, 0.88f) : new Color(1.0f, 0.86f, 0.32f, 0.90f);
+        Color midCol = frostTint ? new Color(0.20f, 0.72f, 1.0f, 0.68f) : new Color(1.0f, 0.42f, 0.08f, 0.72f);
+        Color tipCol = frostTint ? new Color(0.08f, 0.32f, 0.75f, 0.0f) : new Color(0.55f, 0.10f, 0.02f, 0.0f);
+
+        Gradient flameGrad = new Gradient();
+        flameGrad.SetColor(0, coreCol);
+        flameGrad.AddPoint(0.45f, midCol);
+        flameGrad.SetColor(1, tipCol);
+
+        var flameMat = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+            EmissionSphereRadius = 0.22f * scale,
+            Direction = Vector3.Up,
+            Spread = 16f,
+            InitialVelocityMin = 0.85f * scale,
+            InitialVelocityMax = 1.65f * scale,
+            Gravity = new Vector3(0f, 1.2f * scale, 0f),
+            ScaleMin = 0.65f * scale,
+            ScaleMax = 1.15f * scale,
+            ColorRamp = new GradientTexture1D { Gradient = flameGrad }
+        };
+
+        var flameDrawMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            VertexColorUseAsAlbedo = true,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+            BillboardKeepScale = true,
+            NoDepthTest = false
+        };
+
+        var flames = new GpuParticles3D
+        {
+            Name = "FireFlamePlume",
+            Position = localPos,
+            Amount = 20,
+            Lifetime = 0.72,
+            ProcessMaterial = flameMat,
+            DrawPass1 = new SphereMesh { Radius = 0.20f, Height = 0.44f, RadialSegments = 8, Rings = 4, Material = flameDrawMat },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            VisibilityRangeEnd = 95.0f
+        };
+        parent.AddChild(flames);
+
+        var sparkMat = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+            EmissionSphereRadius = 0.26f * scale,
+            Direction = new Vector3(0.08f, 1.0f, -0.06f),
+            Spread = 24f,
+            InitialVelocityMin = 1.4f * scale,
+            InitialVelocityMax = 2.8f * scale,
+            Gravity = new Vector3(0.25f, 0.55f, -0.15f),
+            ScaleMin = 0.4f * scale,
+            ScaleMax = 0.9f * scale,
+            Color = frostTint ? new Color(0.55f, 0.94f, 1.0f, 0.92f) : new Color(1.0f, 0.74f, 0.22f, 0.92f)
+        };
+
+        var sparks = new GpuParticles3D
+        {
+            Name = "RisingFireSparks",
+            Position = localPos + new Vector3(0f, 0.15f, 0f),
+            Amount = 14,
+            Lifetime = 1.45,
+            ProcessMaterial = sparkMat,
+            DrawPass1 = new SphereMesh { Radius = 0.032f, Height = 0.064f, RadialSegments = 6, Rings = 3, Material = flameDrawMat },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            VisibilityRangeEnd = 85.0f
+        };
+        parent.AddChild(sparks);
+    }
+
+    private static void SpawnChimneySmokeVfx(Node3D parent, Vector3 localPos)
+    {
+        if (RenderingServer.GetRenderingDevice() is null)
+        {
+            return;
+        }
+
+        Gradient smokeGrad = new Gradient();
+        smokeGrad.SetColor(0, new Color(0.76f, 0.78f, 0.82f, 0.28f));
+        smokeGrad.SetColor(1, new Color(0.85f, 0.88f, 0.92f, 0.0f));
+
+        var smokeProc = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+            EmissionSphereRadius = 0.18f,
+            Direction = new Vector3(0.22f, 1.0f, 0.12f),
+            Spread = 14f,
+            InitialVelocityMin = 0.65f,
+            InitialVelocityMax = 1.15f,
+            Gravity = new Vector3(0.32f, 0.25f, 0.10f),
+            ScaleMin = 0.75f,
+            ScaleMax = 1.55f,
+            ColorRamp = new GradientTexture1D { Gradient = smokeProcScaleRamp() is { } _ ? smokeGrad : smokeGrad }
+        };
+
+        var smokeDraw = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            VertexColorUseAsAlbedo = true,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+            BillboardKeepScale = true
+        };
+
+        var smoke = new GpuParticles3D
+        {
+            Name = "ChimneySmokePlume",
+            Position = localPos,
+            Amount = 14,
+            Lifetime = 2.6,
+            ProcessMaterial = smokeProc,
+            DrawPass1 = new SphereMesh { Radius = 0.30f, Height = 0.56f, RadialSegments = 8, Rings = 4, Material = smokeDraw },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            VisibilityRangeEnd = 110.0f
+        };
+        parent.AddChild(smoke);
+
+        static bool smokeProcScaleRamp() => true;
     }
 
     private void BuildRoutamuuriWallAndGate()
