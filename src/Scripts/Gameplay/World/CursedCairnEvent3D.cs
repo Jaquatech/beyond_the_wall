@@ -31,6 +31,29 @@ public partial class CursedCairnEvent3D : Node3D
     }
 
     /// <summary>
+    /// Structured snapshot for the top-center Corrupted Tower HUD timer bar, wave checkpoints, and incoming wave preview.
+    /// </summary>
+    public readonly record struct CorruptedTowerHudState(
+        bool IsVisible,
+        bool IsPostTrialResult,
+        string TowerTitle,
+        float RemainingSeconds,
+        float TotalSeconds,
+        int WavesCleared,
+        int RequiredWaves,
+        int CurrentWave,
+        int AliveInCurrentWave,
+        string CurrentWaveSummary,
+        string NextWavePreview,
+        bool MasteryReached,
+        string? PostTrialMessage);
+
+    /// <summary>
+    /// Live structured HUD state published while any Corrupted Tower survival trial (or 7s post-trial result banner) is active.
+    /// </summary>
+    public static CorruptedTowerHudState ActiveHudState { get; private set; }
+
+    /// <summary>
     /// Live HUD status line published while any Corrupted Tower 60s survival trial is active.
     /// </summary>
     public static string? ActiveSurvivalHudBanner { get; private set; }
@@ -40,15 +63,21 @@ public partial class CursedCairnEvent3D : Node3D
     /// </summary>
     public static bool ActiveSurvivalMasteryReached { get; private set; }
 
+    private static CursedCairnEvent3D? _hudOwner;
+
     private readonly List<EnemyAgent3D> _activeWaveEnemies = new();
     private StandardMaterial3D? _runeCoreMat;
     private MeshInstance3D? _floatingSkullShard;
     private OmniLight3D? _glowLight;
     private Label3D? _label3D;
+    private StaticBody3D? _towerStaticBody;
     private RunicCache3D? _spawnedMasteryChest;
 
     private CairnState _state = CairnState.SealedReady;
     private float _remainingSeconds;
+    private float _postTrialBannerTimer;
+    private string? _postTrialMessage;
+    private bool _postTrialMasterySuccess;
     private int _currentWaveNumber;
     private int _wavesCleared;
     private float _animTime;
@@ -57,6 +86,7 @@ public partial class CursedCairnEvent3D : Node3D
     public string CairnId { get; private set; } = "cairn_default";
     public string DisplayTitle { get; private set; } = "Corrupted Kalma Spire";
     public int AreaLevel { get; private set; } = 5;
+    public RunicCache3D? SpawnedMasteryChest => _spawnedMasteryChest;
 
     public bool IsPurifiedForActiveHero
     {
@@ -99,9 +129,9 @@ public partial class CursedCairnEvent3D : Node3D
     /// <inheritdoc />
     public override void _ExitTree()
     {
-        if (_state == CairnState.SurvivalActive)
+        if (_hudOwner == this)
         {
-            ActiveSurvivalHudBanner = null;
+            ClearGlobalHudState();
         }
         if (_subscribed && GameSession.Instance is { } session)
         {
@@ -121,6 +151,43 @@ public partial class CursedCairnEvent3D : Node3D
             float speed = _state == CairnState.SurvivalActive ? 4.8f : 1.8f;
             _floatingSkullShard.Position = new Vector3(0f, 4.35f + MathF.Sin(_animTime * speed) * 0.16f, 0f);
             _floatingSkullShard.Rotation = new Vector3(0.42f, _animTime * speed * 0.85f, 0.30f);
+        }
+
+        if (_postTrialBannerTimer > 0f && _state != CairnState.SurvivalActive)
+        {
+            _postTrialBannerTimer = MathF.Max(0f, _postTrialBannerTimer - dt);
+            bool chestAlreadyLooted = _postTrialMasterySuccess &&
+                _spawnedMasteryChest is not null &&
+                IsInstanceValid(_spawnedMasteryChest) &&
+                _spawnedMasteryChest.IsOpenedForActiveHero;
+
+            if (_postTrialBannerTimer <= 0f || chestAlreadyLooted)
+            {
+                _postTrialBannerTimer = 0f;
+                if (_hudOwner == this)
+                {
+                    ClearGlobalHudState();
+                }
+            }
+            else if (_hudOwner == this)
+            {
+                ActiveHudState = new CorruptedTowerHudState(
+                    IsVisible: true,
+                    IsPostTrialResult: true,
+                    TowerTitle: DisplayTitle,
+                    RemainingSeconds: _postTrialMasterySuccess ? SurvivalDurationSeconds : 0f,
+                    TotalSeconds: SurvivalDurationSeconds,
+                    WavesCleared: _wavesCleared,
+                    RequiredWaves: RequiredWavesForChest,
+                    CurrentWave: _currentWaveNumber,
+                    AliveInCurrentWave: 0,
+                    CurrentWaveSummary: _postTrialMasterySuccess
+                        ? $"Cleared {_wavesCleared} Waves in 1:00 — Golden Mastery Chest Unsealed!"
+                        : $"Cleared {_wavesCleared} / {RequiredWavesForChest} Waves in 1:00",
+                    NextWavePreview: _postTrialMessage ?? "",
+                    MasteryReached: _postTrialMasterySuccess,
+                    PostTrialMessage: _postTrialMessage);
+            }
         }
 
         if (_state != CairnState.SurvivalActive)
@@ -147,7 +214,7 @@ public partial class CursedCairnEvent3D : Node3D
             {
                 NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.95f);
                 GameSession.Instance?.PostNotification(
-                    $"★ {DisplayTitle}: 6/6 WAVES CLEARED! Mastery Chest Unlocked — Keep slaying for bonus spoils!");
+                    $"★ {DisplayTitle}: 6/6 WAVES CLEARED! Mastery Chest Unlocked — Survive the timer for bonus spoils!");
             }
 
             _currentWaveNumber = _wavesCleared + 1;
@@ -173,8 +240,26 @@ public partial class CursedCairnEvent3D : Node3D
             ? $"★ MASTERY UNLOCKED ({_wavesCleared}/{RequiredWavesForChest} Waves!)"
             : $"Waves Cleared: {_wavesCleared} / {RequiredWavesForChest} (Need 6 for Chest)";
 
+        string curWaveDesc = DescribeWaveComposition(_currentWaveNumber);
+        string nextWaveDesc = DescribeIncomingWave(_currentWaveNumber + 1);
+
+        _hudOwner = this;
         ActiveSurvivalHudBanner =
             $"☠ {DisplayTitle.ToUpperInvariant()}   •   {timeStr}   •   {masteryTag}   •   Wave {_currentWaveNumber} ({aliveCount} Left)";
+        ActiveHudState = new CorruptedTowerHudState(
+            IsVisible: true,
+            IsPostTrialResult: false,
+            TowerTitle: DisplayTitle,
+            RemainingSeconds: _remainingSeconds,
+            TotalSeconds: SurvivalDurationSeconds,
+            WavesCleared: _wavesCleared,
+            RequiredWaves: RequiredWavesForChest,
+            CurrentWave: _currentWaveNumber,
+            AliveInCurrentWave: aliveCount,
+            CurrentWaveSummary: $"Wave {_currentWaveNumber}: {curWaveDesc} ({aliveCount} Left)",
+            NextWavePreview: nextWaveDesc,
+            MasteryReached: masteryMet,
+            PostTrialMessage: null);
 
         if (_label3D is not null)
         {
@@ -200,10 +285,29 @@ public partial class CursedCairnEvent3D : Node3D
 
         _state = CairnState.SurvivalActive;
         _remainingSeconds = SurvivalDurationSeconds;
+        _postTrialBannerTimer = 0f;
+        _postTrialMessage = null;
         _wavesCleared = 0;
         _currentWaveNumber = 1;
+        _hudOwner = this;
         ActiveSurvivalMasteryReached = false;
         SpawnWave(waveNumber: 1);
+
+        int aliveCount = CountRemainingWaveEnemies();
+        ActiveHudState = new CorruptedTowerHudState(
+            IsVisible: true,
+            IsPostTrialResult: false,
+            TowerTitle: DisplayTitle,
+            RemainingSeconds: _remainingSeconds,
+            TotalSeconds: SurvivalDurationSeconds,
+            WavesCleared: 0,
+            RequiredWaves: RequiredWavesForChest,
+            CurrentWave: 1,
+            AliveInCurrentWave: aliveCount,
+            CurrentWaveSummary: $"Wave 1: {DescribeWaveComposition(1)} ({aliveCount} Left)",
+            NextWavePreview: DescribeIncomingWave(2),
+            MasteryReached: false,
+            PostTrialMessage: null);
 
         CombatVfxFactory.SpawnAuraPulse(
             GetParent() ?? this,
@@ -230,23 +334,34 @@ public partial class CursedCairnEvent3D : Node3D
         FinishOneMinuteSurvival(player);
     }
 
+    private static void ClearGlobalHudState()
+    {
+        _hudOwner = null;
+        ActiveSurvivalHudBanner = null;
+        ActiveSurvivalMasteryReached = false;
+        ActiveHudState = default;
+    }
+
     private void OnSessionStarted()
     {
         DespawnRemainingWaveEnemies();
-        ActiveSurvivalHudBanner = null;
+        _postTrialBannerTimer = 0f;
+        if (_hudOwner == this)
+        {
+            ClearGlobalHudState();
+        }
         SyncStateFromSave();
     }
 
     private void SyncStateFromSave()
     {
         _state = IsPurifiedForActiveHero ? CairnState.Purified : CairnState.SealedReady;
-        EnsureMasteryChestIfPurified();
+        EnsureMasteryChestIfPurified(PlayerController3D.Instance);
         SyncVisuals();
     }
 
     private void FinishOneMinuteSurvival(PlayerController3D player)
     {
-        ActiveSurvivalHudBanner = null;
         DespawnRemainingWaveEnemies();
 
         GameSession? session = GameSession.Instance;
@@ -256,6 +371,27 @@ public partial class CursedCairnEvent3D : Node3D
         {
             // Survived the full 1:00, but fell short of 6 waves — award small survival XP/Gold and re-seal so player can retry!
             _state = CairnState.SealedReady;
+            _postTrialMasterySuccess = false;
+            _postTrialBannerTimer = 7.0f;
+            _postTrialMessage = $"✕ Need {RequiredWavesForChest} Waves for the Mastery Chest (Reached {_wavesCleared}/{RequiredWavesForChest}) — Press [E] at the Tower to Retry!";
+            _hudOwner = this;
+            ActiveSurvivalMasteryReached = false;
+            ActiveSurvivalHudBanner = _postTrialMessage;
+            ActiveHudState = new CorruptedTowerHudState(
+                IsVisible: true,
+                IsPostTrialResult: true,
+                TowerTitle: DisplayTitle,
+                RemainingSeconds: 0f,
+                TotalSeconds: SurvivalDurationSeconds,
+                WavesCleared: _wavesCleared,
+                RequiredWaves: RequiredWavesForChest,
+                CurrentWave: _currentWaveNumber,
+                AliveInCurrentWave: 0,
+                CurrentWaveSummary: $"Trial Ended at {_wavesCleared} / {RequiredWavesForChest} Waves",
+                NextWavePreview: _postTrialMessage,
+                MasteryReached: false,
+                PostTrialMessage: _postTrialMessage);
+
             if (session is not null)
             {
                 long consolationGold = 25L + (_wavesCleared * 18L);
@@ -300,28 +436,50 @@ public partial class CursedCairnEvent3D : Node3D
                 character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + flint;
 
             Node dropParent = GetParent() ?? this;
-            LootPickup3D.SpawnPotionDrop(dropParent, GlobalPosition + new Vector3(-1.1f, 0.3f, 1.5f), 2);
-            EnsureMasteryChestIfPurified();
+            EnsureMasteryChestIfPurified(player);
+            Vector3 chestPos = _spawnedMasteryChest?.GlobalPosition ?? (GlobalPosition + new Vector3(0f, 0f, 2.55f));
+            LootPickup3D.SpawnPotionDrop(dropParent, chestPos + new Vector3(-0.95f, 0.3f, 0.65f), 2);
 
             CombatVfxFactory.SpawnAuraPulse(
                 dropParent,
                 player,
-                GlobalPosition + new Vector3(0f, 0.35f, 0f),
+                chestPos + new Vector3(0f, 0.35f, 0f),
                 6.2f,
-                new Color(0.38f, 0.96f, 0.88f),
-                0.95f,
-                1);
+                new Color(1.0f, 0.84f, 0.24f),
+                1.10f,
+                2);
             NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 1.0f);
 
+            _postTrialMasterySuccess = true;
+            _postTrialBannerTimer = 8.0f;
+            _postTrialMessage = $"★ GOLDEN MASTERY CHEST UNSEALED BESIDE THE TOWER! Walk to the Gold Sky-Beam & Press [E] to Open!";
+            _hudOwner = this;
+            ActiveSurvivalMasteryReached = true;
+            ActiveSurvivalHudBanner = _postTrialMessage;
+            ActiveHudState = new CorruptedTowerHudState(
+                IsVisible: true,
+                IsPostTrialResult: true,
+                TowerTitle: DisplayTitle,
+                RemainingSeconds: SurvivalDurationSeconds,
+                TotalSeconds: SurvivalDurationSeconds,
+                WavesCleared: _wavesCleared,
+                RequiredWaves: RequiredWavesForChest,
+                CurrentWave: _currentWaveNumber,
+                AliveInCurrentWave: 0,
+                CurrentWaveSummary: $"★ MASTERY COMPLETE ({_wavesCleared} Waves Cleared!)",
+                NextWavePreview: _postTrialMessage,
+                MasteryReached: true,
+                PostTrialMessage: _postTrialMessage);
+
             session.PostNotification(
-                $"★ MASTERY COMPLETE ({_wavesCleared} Waves)! Spawned {DisplayTitle} Mastery Chest [E] (+{xpReward} XP, +{goldReward}g, +{sampo} Sammon Sirpale)!");
+                $"★ MASTERY COMPLETE ({_wavesCleared} Waves)! Look for the Golden Sky-Beam beside {DisplayTitle} & press [E] to open your Mastery Chest!");
             session.SaveActiveCharacter();
         }
 
         SyncVisuals();
     }
 
-    private void EnsureMasteryChestIfPurified()
+    private void EnsureMasteryChestIfPurified(PlayerController3D? player = null)
     {
         if (!IsPurifiedForActiveHero)
         {
@@ -335,17 +493,94 @@ public partial class CursedCairnEvent3D : Node3D
         }
 
         Node host = LaplandWorldBuilder.Instance ?? GetParent() ?? (Node)this;
-        float cx = GlobalPosition.X;
-        float cz = GlobalPosition.Z + 2.45f;
-        float cy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(cx, cz) ?? GlobalPosition.Y;
+        Vector3 bestPos = FindUnobstructedChestPosition(player);
+        float faceYaw = 0f;
+        if (player is not null && IsInstanceValid(player))
+        {
+            Vector3 toPlayer = player.GlobalPosition - bestPos;
+            if (new Vector2(toPlayer.X, toPlayer.Z).LengthSquared() > 0.05f)
+            {
+                faceYaw = MathF.Atan2(toPlayer.X, toPlayer.Z);
+            }
+        }
 
         _spawnedMasteryChest = RunicCache3D.Create(
             $"cache_mastery_{CairnId}",
             $"{DisplayTitle} Mastery Chest",
             AreaLevel + 2,
-            new Vector3(cx, cy, cz),
-            yaw: 0f);
+            bestPos,
+            yaw: faceYaw,
+            isMasteryChest: true);
         host.AddChild(_spawnedMasteryChest);
+    }
+
+    private Vector3 FindUnobstructedChestPosition(PlayerController3D? player)
+    {
+        const float spawnRadius = 2.65f;
+        float preferredAngle = MathF.PI * 0.5f; // +Z south of tower by default
+        if (player is not null && IsInstanceValid(player))
+        {
+            Vector2 toHero = new(player.GlobalPosition.X - GlobalPosition.X, player.GlobalPosition.Z - GlobalPosition.Z);
+            if (toHero.Length() is > 0.4f and <= 18.0f)
+            {
+                preferredAngle = MathF.Atan2(toHero.Y, toHero.X);
+            }
+        }
+
+        PhysicsDirectSpaceState3D? space = IsInsideTree() ? GetWorld3D()?.DirectSpaceState : null;
+        SphereShape3D? probeShape = space is not null ? new SphereShape3D { Radius = 0.72f } : null;
+
+        float[] angleOffsets = { 0f, 0.78f, -0.78f, 1.57f, -1.57f, 2.35f, -2.35f, MathF.PI };
+        foreach (float offset in angleOffsets)
+        {
+            float ang = preferredAngle + offset;
+            float cx = GlobalPosition.X + MathF.Cos(ang) * spawnRadius;
+            float cz = GlobalPosition.Z + MathF.Sin(ang) * spawnRadius;
+            float cy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(cx, cz) ?? GlobalPosition.Y;
+            Vector3 candidate = new(cx, cy, cz);
+
+            if (space is null || probeShape is null)
+            {
+                return candidate;
+            }
+
+            var query = new PhysicsShapeQueryParameters3D
+            {
+                Shape = probeShape,
+                Transform = new Transform3D(Basis.Identity, candidate + new Vector3(0f, 1.05f, 0f)),
+                CollisionMask = 1,
+                CollideWithBodies = true
+            };
+            if (_towerStaticBody is not null && IsInstanceValid(_towerStaticBody))
+            {
+                query.Exclude = new Godot.Collections.Array<Rid> { _towerStaticBody.GetRid() };
+            }
+
+            var hits = space.IntersectShape(query, 4);
+            bool blockedByProp = false;
+            foreach (var hit in hits)
+            {
+                if (hit.TryGetValue("collider", out Variant colVar) && colVar.AsGodotObject() is StaticBody3D sb)
+                {
+                    // Ignore terrain ground; reject boulders, trees, ruins, or fences!
+                    if (!sb.Name.ToString().Contains("Terrain", StringComparison.OrdinalIgnoreCase))
+                    {
+                        blockedByProp = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!blockedByProp)
+            {
+                return candidate;
+            }
+        }
+
+        float fx = GlobalPosition.X;
+        float fz = GlobalPosition.Z + 2.55f;
+        float fy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(fx, fz) ?? GlobalPosition.Y;
+        return new Vector3(fx, fy, fz);
     }
 
     private void SpawnWave(int waveNumber)
@@ -427,6 +662,70 @@ public partial class CursedCairnEvent3D : Node3D
         return list;
     }
 
+    private string DescribeWaveComposition(int waveNumber)
+    {
+        var roster = BuildWaveRoster(waveNumber);
+        bool hasRareWarlord = false;
+        bool hasChampion = false;
+        var names = new List<string>(2);
+
+        foreach (var spec in roster)
+        {
+            if (spec.IsRare)
+            {
+                hasRareWarlord = true;
+                continue;
+            }
+            if (spec.PrimaryAffix != ChampionAffixKind.None)
+            {
+                hasChampion = true;
+            }
+
+            string shortName = ShortArchetypePlural(spec.Type);
+            if (!names.Contains(shortName))
+            {
+                names.Add(shortName);
+            }
+        }
+
+        string pack = string.Join(" & ", names);
+        if (hasRareWarlord)
+        {
+            return $"★ Spire Warlord [RARE] + {pack}";
+        }
+        if (hasChampion)
+        {
+            return $"{pack} + Swiftstalker Champion";
+        }
+        return pack;
+    }
+
+    private string DescribeIncomingWave(int nextWave)
+    {
+        string comp = DescribeWaveComposition(nextWave);
+        if (nextWave == RequiredWavesForChest)
+        {
+            return $"Next → Wave {nextWave} (CHEST WAVE!): {comp}";
+        }
+        if (nextWave > RequiredWavesForChest)
+        {
+            return $"Next → Bonus Wave {nextWave}: {comp}";
+        }
+        return $"Next → Wave {nextWave}: {comp}";
+    }
+
+    private static string ShortArchetypePlural(EnemyArchetype type) => type switch
+    {
+        EnemyArchetype.RabidTimberWolf => "Timber Wolves",
+        EnemyArchetype.AhmaWolverine => "Frost-Wolverines",
+        EnemyArchetype.VikingRaider => "Norse Fjord-Raiders",
+        EnemyArchetype.LouhiCultist => "Frost-Cultist Wizards",
+        EnemyArchetype.DraugrBerserker => "Draugr Berserkers",
+        EnemyArchetype.RimeSwornGeneral => "Rime-Sworn Generals",
+        EnemyArchetype.KontioBear => "Kontio Bears",
+        _ => "Outlaw Raiders"
+    };
+
     private int CountRemainingWaveEnemies()
     {
         int alive = 0;
@@ -447,7 +746,11 @@ public partial class CursedCairnEvent3D : Node3D
 
     private void ResetEncounterOnAbandon()
     {
-        ActiveSurvivalHudBanner = null;
+        _postTrialBannerTimer = 0f;
+        if (_hudOwner == this)
+        {
+            ClearGlobalHudState();
+        }
         DespawnRemainingWaveEnemies();
         _state = IsPurifiedForActiveHero ? CairnState.Purified : CairnState.SealedReady;
         SyncVisuals();
@@ -570,9 +873,9 @@ public partial class CursedCairnEvent3D : Node3D
         };
         AddChild(_label3D);
 
-        var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.85f, 0f) };
-        AddChild(body);
-        body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.95f, Height = 3.7f } });
+        _towerStaticBody = new StaticBody3D { Name = "TowerCollider", CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.85f, 0f) };
+        AddChild(_towerStaticBody);
+        _towerStaticBody.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.95f, Height = 3.7f } });
     }
 
     private void AddPart(Mesh mesh, Material mat, Vector3 pos, Vector3? rot = null)

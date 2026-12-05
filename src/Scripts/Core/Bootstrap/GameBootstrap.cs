@@ -582,17 +582,24 @@ namespace BeyondTheWall.Core.Bootstrap
 				sorcerer.EquippedItems[EquipmentSlot.MainHand] = ukonVasara; // Rank 20 Mythic
 				player.RebuildClassVisuals(sorcerer.ClassType);
 
-				// 21. Verify Cursed Kalma Cairn Ambush World Events
+				// 21. Verify Cursed Kalma Cairn Ambush World Events, Visual HUD State & Golden Mastery Chest
 				var vikingCairn = world.FindNearestReadyCairn(new Vector3(-112f, 0f, -182f), 5.0f);
 				if (vikingCairn is null || !vikingCairn.TryTriggerAmbush(player) || vikingCairn.CanTrigger)
 				{
 					throw new InvalidOperationException("CursedCairnEvent3D failed to spawn or trigger Wave 1 ambush.");
 				}
+				if (!CursedCairnEvent3D.ActiveHudState.IsVisible ||
+					CursedCairnEvent3D.ActiveHudState.TotalSeconds < 59f ||
+					string.IsNullOrWhiteSpace(CursedCairnEvent3D.ActiveHudState.NextWavePreview))
+				{
+					throw new InvalidOperationException("Corrupted Tower did not publish structured visual timer & incoming wave HUD state.");
+				}
 				vikingCairn.ForceCompleteForSelfTest(player);
 				if (!vikingCairn.IsPurifiedForActiveHero ||
-					world.FindNearestClosedCache(new Vector3(-112f, 0f, -179.55f), 4.0f) is null)
+					vikingCairn.SpawnedMasteryChest is not { IsMasteryChest: true } ||
+					world.FindNearestClosedCache(vikingCairn.SpawnedMasteryChest.GlobalPosition, 2.0f) is null)
 				{
-					throw new InvalidOperationException("Corrupted Tower 6-wave mastery failed to purify or spawn its Mastery Chest.");
+					throw new InvalidOperationException("Corrupted Tower 6-wave mastery failed to purify or spawn its Golden Mastery Chest.");
 				}
 				int rareCount = GetTree().GetNodesInGroup("damageable_enemies").OfType<EnemyAgent3D>().Count(e => e.IsRareMonster);
 				if (enemies.Count < 180 || rareCount < 10)
@@ -755,7 +762,50 @@ namespace BeyondTheWall.Core.Bootstrap
 					}
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 26. Verify Ranged Wizard 3D Frost-Bolts & Dodgeable Choreographed Melee Swings
+				Vector3 testArenaPos = new(0f, world.SampleLaplandHeight(0f, 12f), 12f);
+				player.GlobalPosition = testArenaPos;
+				session.Heal(session.Stats.MaxHealth);
+				float hpBeforeWhiffTest = session.CurrentHealth;
+
+				// 26a. Viking Raider starts a telegraphed swing at 2.3m; stepping away before release causes a clean whiff (0 damage)!
+				var raiderTest = EnemyAgent3D.Create(EnemyArchetype.VikingRaider, 6, testArenaPos + new Vector3(0f, 0f, -2.3f), canRespawn: false);
+				world.AddChild(raiderTest);
+				raiderTest.ForceEngagePlayer(30f);
+				raiderTest._PhysicsProcess(0.05); // Enters 0.44s melee windup
+				player.GlobalPosition = testArenaPos + new Vector3(0f, 0f, 5.5f); // Step out of swing wedge!
+				for (int step = 0; step < 14; step++)
+				{
+					raiderTest._PhysicsProcess(0.05);
+				}
+				if (MathF.Abs(session.CurrentHealth - hpBeforeWhiffTest) > 0.01f)
+				{
+					throw new InvalidOperationException("Stepping out of telegraphed Viking Raider swing should have avoided all damage.");
+				}
+				raiderTest.QueueFree();
+
+				// 26b. Louhi Frost-Cultist casts a real 3D EnemyFrostProjectile3D from 9.5m distance without walking into melee!
+				player.GlobalPosition = testArenaPos;
+				var wizardTest = EnemyAgent3D.Create(EnemyArchetype.LouhiCultist, 8, testArenaPos + new Vector3(0f, 0f, -9.5f), canRespawn: false);
+				world.AddChild(wizardTest);
+				wizardTest.ForceEngagePlayer(30f);
+				for (int step = 0; step < 16; step++)
+				{
+					wizardTest._PhysicsProcess(0.05);
+				}
+				float wizDist = new Vector2(wizardTest.GlobalPosition.X - player.GlobalPosition.X, wizardTest.GlobalPosition.Z - player.GlobalPosition.Z).Length();
+				int activeBolts = GetTree().GetNodesInGroup("enemy_projectiles").OfType<EnemyFrostProjectile3D>().Count();
+				if (wizDist < 7.0f || activeBolts < 1)
+				{
+					throw new InvalidOperationException($"Expected LouhiCultist to cast 3D frost-bolt from range (dist={wizDist:0.0}m, bolts={activeBolts}).");
+				}
+				foreach (var bolt in GetTree().GetNodesInGroup("enemy_projectiles").OfType<EnemyFrostProjectile3D>().ToList())
+				{
+					bolt.QueueFree();
+				}
+				wizardTest.QueueFree();
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

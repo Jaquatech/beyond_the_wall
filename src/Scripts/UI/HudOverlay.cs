@@ -331,10 +331,26 @@ public partial class HudOverlay : Control
     private float _fpsSampleAccum;
     private int _framesInBucket;
 
-    // Pause & Corrupted Spire Survival banners
+    // Pause & Corrupted Spire Survival Mastery HUD Card
     private PanelContainer _pauseBannerPanel = null!;
+    private CenterContainer _survivalCenterContainer = null!;
     private PanelContainer _survivalBannerPanel = null!;
-    private Label _survivalBannerLabel = null!;
+    private StyleBox _survivalPanelCrimsonStyle = null!;
+    private StyleBox _survivalPanelGoldStyle = null!;
+    private Label _survivalTitleLabel = null!;
+    private Label _survivalTimerLabel = null!;
+    private ProgressBar _survivalTimerBar = null!;
+    private StyleBoxFlat _survivalBarCrimsonFill = null!;
+    private StyleBoxFlat _survivalBarGoldFill = null!;
+    private readonly List<PanelContainer> _survivalWavePipFrames = new(6);
+    private readonly List<Label> _survivalWavePipLabels = new(6);
+    private StyleBox _pipClearedStyle = null!;
+    private StyleBox _pipActiveStyle = null!;
+    private StyleBox _pipPendingStyle = null!;
+    private StyleBox _pipChestGoalStyle = null!;
+    private StyleBox _pipChestUnlockedStyle = null!;
+    private Label _survivalCurrentWaveLabel = null!;
+    private Label _survivalNextWaveLabel = null!;
 
     // Bottom Action Bar
     private ProgressBar _xpBar = null!;
@@ -832,26 +848,125 @@ public partial class HudOverlay : Control
         label.MouseFilter = MouseFilterEnum.Ignore;
         _pauseBannerPanel.AddChild(label);
 
-        var survCenter = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
-        survCenter.SetAnchorsPreset(LayoutPreset.TopWide);
-        survCenter.OffsetTop = 20f;
-        survCenter.OffsetBottom = 68f;
-        AddChild(survCenter);
+        _survivalCenterContainer = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _survivalCenterContainer.SetAnchorsPreset(LayoutPreset.TopWide);
+        _survivalCenterContainer.OffsetTop = 18f;
+        _survivalCenterContainer.OffsetBottom = 132f;
+        AddChild(_survivalCenterContainer);
+
+        _survivalPanelCrimsonStyle = UiThemeHelper.CreatePanelStyle(
+            new Color(0.05f, 0.045f, 0.06f, 0.94f),
+            UiThemeHelper.CrimsonHealthBright,
+            2, 6, 16, 10);
+        _survivalPanelGoldStyle = UiThemeHelper.CreatePanelStyle(
+            new Color(0.06f, 0.055f, 0.04f, 0.95f),
+            UiThemeHelper.GoldAccent,
+            2, 6, 16, 10);
 
         _survivalBannerPanel = new PanelContainer
         {
+            CustomMinimumSize = new Vector2(590f, 0f),
             Visible = false,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _survivalBannerPanel.AddThemeStyleboxOverride(
-            "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.CrimsonHealthBright, 2, 5, 18, 8));
-        survCenter.AddChild(_survivalBannerPanel);
+        _survivalBannerPanel.AddThemeStyleboxOverride("panel", _survivalPanelCrimsonStyle);
+        _survivalCenterContainer.AddChild(_survivalBannerPanel);
 
-        _survivalBannerLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.PaleGoldText, 15);
-        _survivalBannerLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        _survivalBannerLabel.MouseFilter = MouseFilterEnum.Ignore;
-        _survivalBannerPanel.AddChild(_survivalBannerLabel);
+        var survVbox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        survVbox.AddThemeConstantOverride("separation", 5);
+        _survivalBannerPanel.AddChild(survVbox);
+
+        // Row 1: Tower Title + Bold 1:00 Countdown Clock
+        var headerRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        headerRow.AddThemeConstantOverride("separation", 12);
+        survVbox.AddChild(headerRow);
+
+        _survivalTitleLabel = UiThemeHelper.CreateStyledLabel("☠ CORRUPTED TOWER", UiThemeHelper.PaleGoldText, 15);
+        _survivalTitleLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _survivalTitleLabel.MouseFilter = MouseFilterEnum.Ignore;
+        headerRow.AddChild(_survivalTitleLabel);
+
+        _survivalTimerLabel = UiThemeHelper.CreateStyledLabel("1:00", UiThemeHelper.GoldAccent, 17);
+        _survivalTimerLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        _survivalTimerLabel.MouseFilter = MouseFilterEnum.Ignore;
+        headerRow.AddChild(_survivalTimerLabel);
+
+        // Row 2: Visual Countdown Progress Bar
+        _survivalBarCrimsonFill = new StyleBoxFlat
+        {
+            BgColor = new Color(0.86f, 0.20f, 0.18f, 0.95f),
+            BorderWidthTop = 1,
+            BorderColor = new Color(1.0f, 0.58f, 0.45f, 0.75f),
+            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3
+        };
+        _survivalBarGoldFill = new StyleBoxFlat
+        {
+            BgColor = new Color(0.95f, 0.76f, 0.20f, 0.96f),
+            BorderWidthTop = 1,
+            BorderColor = new Color(1.0f, 0.95f, 0.65f, 0.85f),
+            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3
+        };
+        var barBgStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.09f, 0.08f, 0.11f, 0.95f),
+            BorderWidthLeft = 1, BorderWidthTop = 1, BorderWidthRight = 1, BorderWidthBottom = 1,
+            BorderColor = new Color(0.32f, 0.28f, 0.24f, 0.85f),
+            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3
+        };
+
+        _survivalTimerBar = new ProgressBar
+        {
+            MinValue = 0.0,
+            MaxValue = CursedCairnEvent3D.SurvivalDurationSeconds,
+            Value = CursedCairnEvent3D.SurvivalDurationSeconds,
+            ShowPercentage = false,
+            CustomMinimumSize = new Vector2(556f, 13f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _survivalTimerBar.AddThemeStyleboxOverride("background", barBgStyle);
+        _survivalTimerBar.AddThemeStyleboxOverride("fill", _survivalBarCrimsonFill);
+        survVbox.AddChild(_survivalTimerBar);
+
+        // Row 3: 6 Visual Wave Checkpoint Pips + Current Wave Status
+        var waveRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        waveRow.AddThemeConstantOverride("separation", 5);
+        survVbox.AddChild(waveRow);
+
+        _pipClearedStyle = UiThemeHelper.CreatePanelStyle(new Color(0.10f, 0.24f, 0.14f, 0.95f), UiThemeHelper.SuccessGreen, 1, 3, 6, 2);
+        _pipActiveStyle = UiThemeHelper.CreatePanelStyle(new Color(0.28f, 0.14f, 0.08f, 0.96f), new Color(1.0f, 0.56f, 0.24f), 1, 3, 6, 2);
+        _pipPendingStyle = UiThemeHelper.CreatePanelStyle(new Color(0.08f, 0.08f, 0.10f, 0.92f), new Color(0.28f, 0.29f, 0.34f), 1, 3, 6, 2);
+        _pipChestGoalStyle = UiThemeHelper.CreatePanelStyle(new Color(0.16f, 0.13f, 0.06f, 0.95f), new Color(0.76f, 0.58f, 0.22f), 1, 3, 8, 2);
+        _pipChestUnlockedStyle = UiThemeHelper.CreatePanelStyle(new Color(0.32f, 0.24f, 0.06f, 0.98f), UiThemeHelper.GoldAccent, 2, 3, 8, 2);
+
+        _survivalWavePipFrames.Clear();
+        _survivalWavePipLabels.Clear();
+        for (int w = 1; w <= CursedCairnEvent3D.RequiredWavesForChest; w++)
+        {
+            var pipFrame = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+            pipFrame.AddThemeStyleboxOverride("panel", w == CursedCairnEvent3D.RequiredWavesForChest ? _pipChestGoalStyle : _pipPendingStyle);
+            waveRow.AddChild(pipFrame);
+
+            string initText = w == CursedCairnEvent3D.RequiredWavesForChest ? "★ 6 CHEST" : $"W{w}";
+            Label pipLbl = UiThemeHelper.CreateStyledLabel(initText, UiThemeHelper.MutedText, 11);
+            pipLbl.HorizontalAlignment = HorizontalAlignment.Center;
+            pipLbl.MouseFilter = MouseFilterEnum.Ignore;
+            pipFrame.AddChild(pipLbl);
+
+            _survivalWavePipFrames.Add(pipFrame);
+            _survivalWavePipLabels.Add(pipLbl);
+        }
+
+        _survivalCurrentWaveLabel = UiThemeHelper.CreateStyledLabel("", new Color(0.92f, 0.91f, 0.88f), 12);
+        _survivalCurrentWaveLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _survivalCurrentWaveLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        _survivalCurrentWaveLabel.MouseFilter = MouseFilterEnum.Ignore;
+        waveRow.AddChild(_survivalCurrentWaveLabel);
+
+        // Row 4: Incoming Next Wave Preview / Mastery Chest Unsealed Callout
+        _survivalNextWaveLabel = UiThemeHelper.CreateStyledLabel("", new Color(0.46f, 0.92f, 1.0f), 12);
+        _survivalNextWaveLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _survivalNextWaveLabel.MouseFilter = MouseFilterEnum.Ignore;
+        survVbox.AddChild(_survivalNextWaveLabel);
     }
 
     private void BuildBossBar()
@@ -1783,15 +1898,87 @@ public partial class HudOverlay : Control
 
         if (_survivalBannerPanel is not null)
         {
-            string? survText = CursedCairnEvent3D.ActiveSurvivalHudBanner;
-            bool showSurv = !string.IsNullOrWhiteSpace(survText);
-            _survivalBannerPanel.Visible = showSurv;
-            if (showSurv)
+            var hud = CursedCairnEvent3D.ActiveHudState;
+            _survivalBannerPanel.Visible = hud.IsVisible;
+            if (hud.IsVisible)
             {
-                _survivalBannerLabel.Text = survText!;
-                _survivalBannerLabel.AddThemeColorOverride(
+                bool bossShown = _bossPanel is not null && _bossPanel.Visible;
+                _survivalCenterContainer.OffsetTop = bossShown ? 98f : 18f;
+                _survivalCenterContainer.OffsetBottom = bossShown ? 214f : 134f;
+
+                _survivalBannerPanel.AddThemeStyleboxOverride(
+                    "panel",
+                    hud.MasteryReached ? _survivalPanelGoldStyle : _survivalPanelCrimsonStyle);
+                _survivalTimerBar.AddThemeStyleboxOverride(
+                    "fill",
+                    hud.MasteryReached ? _survivalBarGoldFill : _survivalBarCrimsonFill);
+
+                int secsLeft = Mathf.CeilToInt(hud.RemainingSeconds);
+                string clock = hud.IsPostTrialResult
+                    ? (hud.MasteryReached ? "★ CHEST READY" : "0:00 ENDED")
+                    : $"TIME {secsLeft / 60}:{secsLeft % 60:00}";
+
+                _survivalTitleLabel.Text = hud.MasteryReached
+                    ? $"★ {hud.TowerTitle.ToUpperInvariant()} — MASTERY UNLOCKED!"
+                    : $"☠ {hud.TowerTitle.ToUpperInvariant()}";
+                _survivalTitleLabel.AddThemeColorOverride(
                     "font_color",
-                    CursedCairnEvent3D.ActiveSurvivalMasteryReached ? UiThemeHelper.GoldAccent : new Color(1.0f, 0.56f, 0.46f));
+                    hud.MasteryReached ? UiThemeHelper.GoldAccent : new Color(1.0f, 0.56f, 0.44f));
+
+                _survivalTimerLabel.Text = clock;
+                _survivalTimerLabel.AddThemeColorOverride(
+                    "font_color",
+                    hud.MasteryReached
+                        ? UiThemeHelper.GoldAccent
+                        : (secsLeft <= 12 ? UiThemeHelper.CrimsonHealthBright : UiThemeHelper.PaleGoldText));
+
+                _survivalTimerBar.MaxValue = MathF.Max(1f, hud.TotalSeconds);
+                _survivalTimerBar.Value = Mathf.Clamp(hud.RemainingSeconds, 0f, hud.TotalSeconds);
+
+                for (int i = 0; i < _survivalWavePipFrames.Count; i++)
+                {
+                    int waveNum = i + 1;
+                    bool isChestWave = waveNum == CursedCairnEvent3D.RequiredWavesForChest;
+                    bool cleared = hud.WavesCleared >= waveNum;
+                    bool active = !hud.IsPostTrialResult && hud.CurrentWave == waveNum;
+
+                    if (isChestWave && cleared)
+                    {
+                        _survivalWavePipFrames[i].AddThemeStyleboxOverride("panel", _pipChestUnlockedStyle);
+                        _survivalWavePipLabels[i].Text = "★ 6 CHEST ✓";
+                        _survivalWavePipLabels[i].AddThemeColorOverride("font_color", UiThemeHelper.GoldAccent);
+                    }
+                    else if (cleared)
+                    {
+                        _survivalWavePipFrames[i].AddThemeStyleboxOverride("panel", _pipClearedStyle);
+                        _survivalWavePipLabels[i].Text = $"✓ W{waveNum}";
+                        _survivalWavePipLabels[i].AddThemeColorOverride("font_color", UiThemeHelper.SuccessGreen);
+                    }
+                    else if (active)
+                    {
+                        _survivalWavePipFrames[i].AddThemeStyleboxOverride("panel", _pipActiveStyle);
+                        _survivalWavePipLabels[i].Text = isChestWave ? "▶ ★ 6 CHEST" : $"▶ W{waveNum}";
+                        _survivalWavePipLabels[i].AddThemeColorOverride("font_color", new Color(1.0f, 0.72f, 0.36f));
+                    }
+                    else
+                    {
+                        _survivalWavePipFrames[i].AddThemeStyleboxOverride("panel", isChestWave ? _pipChestGoalStyle : _pipPendingStyle);
+                        _survivalWavePipLabels[i].Text = isChestWave ? "★ 6 CHEST" : $"W{waveNum}";
+                        _survivalWavePipLabels[i].AddThemeColorOverride(
+                            "font_color",
+                            isChestWave ? UiThemeHelper.PaleGoldText : UiThemeHelper.MutedText);
+                    }
+                }
+
+                _survivalCurrentWaveLabel.Text = hud.CurrentWaveSummary;
+                _survivalNextWaveLabel.Text = hud.NextWavePreview;
+                _survivalNextWaveLabel.AddThemeColorOverride(
+                    "font_color",
+                    hud.IsPostTrialResult
+                        ? (hud.MasteryReached ? UiThemeHelper.GoldAccent : new Color(1.0f, 0.62f, 0.48f))
+                        : (hud.CurrentWave + 1 == CursedCairnEvent3D.RequiredWavesForChest
+                            ? UiThemeHelper.GoldAccent
+                            : new Color(0.46f, 0.92f, 1.0f)));
             }
         }
     }

@@ -48,6 +48,7 @@ namespace BeyondTheWall.Gameplay.Player
         private float _facingYaw;
         private float _invulnerableTimer;
         private float _dodgeTimer;
+        private float _dodgePopupCooldown;
         private Vector3 _dodgeDirection = Vector3.Forward;
         private float _resourceWarnCooldown;
         private float _lockedSkillWarnCooldown;
@@ -81,6 +82,11 @@ namespace BeyondTheWall.Gameplay.Player
 
         /// <inheritdoc />
         public Vector3 TargetCenterGlobal => GlobalPosition + new Vector3(0f, 1.05f, 0f);
+
+        /// <summary>
+        /// True while the hero is mid-dodge roll or inside dodge invulnerability frames (<c>[Shift]</c>).
+        /// </summary>
+        public bool IsDodging => _dodgeTimer > 0f || _invulnerableTimer > 0f;
 
         /// <summary>
         /// True while the hero is riding Valkko the Lapland Reindeer (<c>[Z]</c>).
@@ -307,8 +313,22 @@ namespace BeyondTheWall.Gameplay.Player
         /// <inheritdoc />
         public float ApplyDamage(DamageInfo damage)
         {
-            if (!IsAlive || _invulnerableTimer > 0f)
+            if (!IsAlive)
             {
+                return 0f;
+            }
+
+            if (_invulnerableTimer > 0f)
+            {
+                if (_dodgePopupCooldown <= 0f)
+                {
+                    _dodgePopupCooldown = 0.36f;
+                    BeyondTheWall.Gameplay.Enemies.FloatingText3D.SpawnStatusCallout(
+                        GetVfxParent(),
+                        TargetCenterGlobal + new Vector3(0f, 0.72f, 0f),
+                        "✦ DODGED!",
+                        new Color(0.52f, 0.96f, 1.0f));
+                }
                 return 0f;
             }
 
@@ -371,6 +391,10 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             TickTimers(dt);
+            if (_dodgePopupCooldown > 0f)
+            {
+                _dodgePopupCooldown = MathF.Max(0f, _dodgePopupCooldown - dt);
+            }
             UpdateSustainedSkills(dt);
             UpdateAuraVisuals();
 
