@@ -210,6 +210,7 @@ public partial class HudOverlay : Control
     private NpcDefinition? _nearbyNpc;
     private RunicCache3D? _nearbyCache;
     private SeitaShrine3D? _nearbyShrine;
+    private CursedCairnEvent3D? _nearbyCairn;
     private LaplandWorldBuilder.RoadsideSignpostInfo? _nearbySignpost;
     private PanelContainer _shrineBuffPanel = null!;
     private Label _shrineBuffLabel = null!;
@@ -1085,6 +1086,12 @@ public partial class HudOverlay : Control
             {
                 _nearbyShrine.TryInvoke(shrinePlayer);
             }
+            else if (_nearbyCairn is not null &&
+                     IsInstanceValid(_nearbyCairn) &&
+                     PlayerController3D.Instance is { } cairnPlayer)
+            {
+                _nearbyCairn.TryTriggerAmbush(cairnPlayer);
+            }
             else if (_nearbySignpost is not null &&
                      PlayerController3D.Instance is { } player &&
                      LaplandWorldBuilder.Instance is { } world)
@@ -1616,6 +1623,7 @@ public partial class HudOverlay : Control
             _nearbyNpc = npcNode.Definition;
             _nearbyCache = null;
             _nearbyShrine = null;
+            _nearbyCairn = null;
             _nearbySignpost = null;
             NpcQuestMarkerKind marker = npcNode.CurrentMarkerState;
             string badge = marker == NpcQuestMarkerKind.ReadyToTurnIn
@@ -1633,6 +1641,7 @@ public partial class HudOverlay : Control
             _nearbyNpc = null;
             _nearbyCache = runicCache;
             _nearbyShrine = null;
+            _nearbyCairn = null;
             _nearbySignpost = null;
             _npcPromptButton.Text = $"📦 Press [E] — Open {runicCache.DisplayTitle}";
             _npcPromptPanel.Visible = true;
@@ -1644,8 +1653,21 @@ public partial class HudOverlay : Control
             _nearbyNpc = null;
             _nearbyCache = null;
             _nearbyShrine = seitaShrine;
+            _nearbyCairn = null;
             _nearbySignpost = null;
             _npcPromptButton.Text = $"⛩ Press [E] — Invoke {seitaShrine.DisplayTitle} (90s Blessing)";
+            _npcPromptPanel.Visible = true;
+        }
+        else if (player is not null &&
+                 world is not null &&
+                 world.FindNearestReadyCairn(player.GlobalPosition) is { } cursedCairn)
+        {
+            _nearbyNpc = null;
+            _nearbyCache = null;
+            _nearbyShrine = null;
+            _nearbyCairn = cursedCairn;
+            _nearbySignpost = null;
+            _npcPromptButton.Text = $"☠ Press [E] — Unseal {cursedCairn.DisplayTitle} (Lv {cursedCairn.AreaLevel} Ambush)";
             _npcPromptPanel.Visible = true;
         }
         else if (player is not null &&
@@ -1655,6 +1677,7 @@ public partial class HudOverlay : Control
             _nearbyNpc = null;
             _nearbyCache = null;
             _nearbyShrine = null;
+            _nearbyCairn = null;
             _nearbySignpost = signpost;
             _npcPromptButton.Text = $"🪧 Press [E] — Travel to Rovakylä Village ({signpost.Title})";
             _npcPromptPanel.Visible = true;
@@ -1664,6 +1687,7 @@ public partial class HudOverlay : Control
             _nearbyNpc = null;
             _nearbyCache = null;
             _nearbyShrine = null;
+            _nearbyCairn = null;
             _nearbySignpost = null;
             _npcPromptPanel.Visible = false;
         }

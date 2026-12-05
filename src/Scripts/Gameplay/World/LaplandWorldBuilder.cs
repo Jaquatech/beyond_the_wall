@@ -139,6 +139,7 @@ public partial class LaplandWorldBuilder : Node3D
         SpawnQuestNpcs();
         SpawnRunicTreasureCaches();
         SpawnSeitaBlessingShrines();
+        SpawnCursedCairnEvents();
         SpawnFrontierEnemies();
 
         if (GameSession.Instance is not null)
@@ -357,6 +358,55 @@ public partial class LaplandWorldBuilder : Node3D
         {
             float y = SampleLaplandHeight(x, z);
             shrineRoot.AddChild(SeitaShrine3D.Create(id, kind, new Vector3(x, y, z), yaw));
+        }
+    }
+
+    /// <summary>
+    /// Finds the closest unsealed <see cref="CursedCairnEvent3D"/> within <paramref name="maxRadius"/> of <paramref name="playerPos"/>.
+    /// </summary>
+    public CursedCairnEvent3D? FindNearestReadyCairn(Vector3 playerPos, float maxRadius = CursedCairnEvent3D.InteractRadius)
+    {
+        if (!IsInsideTree() || GetTree() is not { } tree)
+        {
+            return null;
+        }
+
+        CursedCairnEvent3D? best = null;
+        float bestSq = maxRadius * maxRadius;
+        foreach (Node n in tree.GetNodesInGroup("cursed_cairns"))
+        {
+            if (n is CursedCairnEvent3D cairn && IsInstanceValid(cairn) && cairn.CanTrigger)
+            {
+                Vector2 d = new(playerPos.X - cairn.GlobalPosition.X, playerPos.Z - cairn.GlobalPosition.Z);
+                float dSq = d.LengthSquared();
+                if (dSq <= bestSq)
+                {
+                    bestSq = dSq;
+                    best = cairn;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private void SpawnCursedCairnEvents()
+    {
+        Node3D cairnRoot = new Node3D { Name = "CursedCairnEvents" };
+        AddChild(cairnRoot);
+
+        (string id, string title, int lvl, float x, float z, float yaw)[] specs =
+        {
+            ("cairn_viking_bluff", "Cursed Cairn of the Fjord-Dead", 5, -112.0f, -182.0f, 0.5f),
+            ("cairn_kainuu_crossroad", "Cursed Cairn of Iron-Oaths", 8, 62.0f, -268.0f, -0.6f),
+            ("cairn_mustaneva_mire", "Cursed Cairn of Kalma's Mire", 13, 38.0f, -456.0f, 0.3f),
+            ("cairn_routamuuri_march", "Cursed Cairn of the Frost-Host", 18, -46.0f, -592.0f, -0.4f)
+        };
+
+        foreach ((string id, string title, int lvl, float x, float z, float yaw) in specs)
+        {
+            float y = SampleLaplandHeight(x, z);
+            cairnRoot.AddChild(CursedCairnEvent3D.Create(id, title, lvl, new Vector3(x, y, z), yaw));
         }
     }
 

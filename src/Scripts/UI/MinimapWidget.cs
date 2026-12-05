@@ -274,6 +274,23 @@ public partial class MinimapWidget : PanelContainer
                     }
                 }
 
+                foreach (Node n in tree.GetNodesInGroup("cursed_cairns"))
+                {
+                    if (n is CursedCairnEvent3D cairn && IsInstanceValid(cairn) && !cairn.IsPurifiedForActiveHero)
+                    {
+                        Vector2 cairnXZ = new(cairn.GlobalPosition.X, cairn.GlobalPosition.Z);
+                        if (!WorldMapService.IsWorldXZExplored(cairnXZ))
+                        {
+                            continue;
+                        }
+                        Vector2 cp = centerPx + (cairnXZ - playerXZ) * pxPerMeter;
+                        if (rect.Grow(-4f).HasPoint(cp))
+                        {
+                            WorldMapService.DrawPoiGlyph(this, cp, MapPoiKind.BossGate, new Color(1.0f, 0.26f, 0.30f), 4.8f);
+                        }
+                    }
+                }
+
                 foreach (Node n in tree.GetNodesInGroup("world_loot_drops"))
                 {
                     if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop))

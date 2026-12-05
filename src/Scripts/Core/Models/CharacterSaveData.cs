@@ -124,6 +124,11 @@ public class CharacterSaveData
     public List<string> OpenedCacheIds { get; set; } = new();
 
     /// <summary>
+    /// Persistent IDs of Cursed Kalma Cairns purified by this hero.
+    /// </summary>
+    public List<string> CompletedCairnIds { get; set; } = new();
+
+    /// <summary>
     /// True once the celebratory Act I Completion Herald has been shown upon crossing north through the Routamuuri Gate.
     /// </summary>
     public bool BeyondTheWallHeraldShown { get; set; }

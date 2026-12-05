@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Player;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.Core.Audio;
@@ -20,7 +23,8 @@ public enum NordicSfxKind
     LootDropPing = 8,
     PotionGulp = 9,
     LevelUpHorn = 10,
-    WaystoneTeleport = 11
+    WaystoneTeleport = 11,
+    WarHornAmbush = 12
 }
 
 /// <summary>
@@ -34,6 +38,10 @@ public partial class NordicAudioService : Node
 
     private readonly Dictionary<NordicSfxKind, AudioStreamWav> _clips = new();
     private readonly List<AudioStreamPlayer> _players = new(ChannelPoolSize);
+    private AudioStreamPlayer? _townHearthPlayer;
+    private AudioStreamPlayer? _arcticWindPlayer;
+    private float _townAmbienceBlend;
+    private float _windAmbienceBlend;
     private int _nextPlayerIdx;
     private bool _audioAvailable;
     private float _masterVolume = 0.72f;
@@ -91,6 +99,53 @@ public partial class NordicAudioService : Node
         }
 
         SynthesizeAllClips();
+        SynthesizeAmbientSoundscapes();
+    }
+
+    /// <inheritdoc />
+    public override void _Process(double delta)
+    {
+        if (!_audioAvailable || _townHearthPlayer is null || _arcticWindPlayer is null)
+        {
+            return;
+        }
+
+        float dt = Mathf.Min(0.1f, (float)delta);
+        bool inActiveWorld = GameSession.Instance?.ActiveCharacter is not null
+            && PlayerController3D.Instance is { } player
+            && IsInstanceValid(player)
+            && _masterVolume > 0.01f;
+
+        bool inTown = inActiveWorld
+            && LaplandWorldBuilder.Instance is { } world
+            && world.IsPlayerInRovakylaTown(PlayerController3D.Instance!.GlobalPosition, 30f);
+
+        float targetTown = (inActiveWorld && inTown) ? 1.0f : 0.0f;
+        float targetWind = (inActiveWorld && !inTown) ? 1.0f : 0.0f;
+
+        _townAmbienceBlend = Mathf.MoveToward(_townAmbienceBlend, targetTown, dt * 0.65f);
+        _windAmbienceBlend = Mathf.MoveToward(_windAmbienceBlend, targetWind, dt * 0.65f);
+
+        ApplyLoopVolume(_townHearthPlayer, _townAmbienceBlend * _masterVolume * 0.16f);
+        ApplyLoopVolume(_arcticWindPlayer, _windAmbienceBlend * _masterVolume * 0.14f);
+    }
+
+    private static void ApplyLoopVolume(AudioStreamPlayer loopPlayer, float linearGain)
+    {
+        if (linearGain <= 0.002f)
+        {
+            if (loopPlayer.Playing)
+            {
+                loopPlayer.Stop();
+            }
+            return;
+        }
+
+        loopPlayer.VolumeDb = Mathf.LinearToDb(Mathf.Clamp(linearGain, 0.002f, 0.5f));
+        if (!loopPlayer.Playing)
+        {
+            loopPlayer.Play();
+        }
     }
 
     /// <summary>
@@ -238,6 +293,100 @@ public partial class NordicAudioService : Node
             float f = 260f + (t * t * 1800f);
             return (MathF.Sin(t * MathF.Tau * f) * 0.5f + MathF.Sin(t * MathF.Tau * f * 1.5f) * 0.3f) * env * 0.52f;
         });
+
+        // 13. Cursed Cairn / Norse War-Horn Ambush Blast (deep menacing brass drone: A2 + E3 + A3)
+        _clips[NordicSfxKind.WarHornAmbush] = BuildClip(0.88f, t =>
+        {
+            float attack = MathF.Min(1f, t / 0.12f);
+            float decay = MathF.Exp(-MathF.Max(0f, t - 0.35f) * 3.2f);
+            float growl =
+                MathF.Sin(t * MathF.Tau * 110.0f) * 0.52f +
+                MathF.Sin(t * MathF.Tau * 164.81f) * 0.34f +
+                MathF.Sin(t * MathF.Tau * 220.0f) * 0.24f;
+            return MathF.Tanh(growl * 1.65f) * attack * decay * 0.72f;
+        });
+    }
+
+    private void SynthesizeAmbientSoundscapes()
+    {
+        var rng = new Random(9042);
+
+        // Seamless 4.0s Rovakylä Hearth & Forge Warmth loop (low wood-fire purr + soft birch-ember crackles)
+        float hearthState = 0f;
+        AudioStreamWav hearthStream = BuildLoopingClip(4.0f, t =>
+        {
+            float raw = (float)rng.NextDouble() * 2f - 1f;
+            hearthState = hearthState * 0.93f + raw * 0.07f; // Low-pass warm rumble
+            float swell = 0.75f + 0.25f * MathF.Sin(t * MathF.Tau * 0.5f);
+            float crackle = raw > 0.988f ? 0.22f : 0f;
+            return (hearthState * 0.55f * swell) + crackle;
+        });
+
+        // Seamless 4.0s Lapland Arctic Fell-Wind loop (soft filtered wind howl with periodic gentle gusts)
+        float windState1 = 0f;
+        float windState2 = 0f;
+        AudioStreamWav windStream = BuildLoopingClip(4.0f, t =>
+        {
+            float raw = (float)rng.NextDouble() * 2f - 1f;
+            windState1 = windState1 * 0.90f + raw * 0.10f;
+            windState2 = windState2 * 0.96f + windState1 * 0.04f;
+            float gust = 0.62f + 0.38f * MathF.Sin(t * MathF.Tau * 0.25f);
+            float whistle = MathF.Sin(t * MathF.Tau * 220f) * 0.035f * gust;
+            return (windState2 * 0.65f * gust) + whistle;
+        });
+
+        _townHearthPlayer = new AudioStreamPlayer
+        {
+            Name = "TownHearthAmbience",
+            Stream = hearthStream,
+            ProcessMode = ProcessModeEnum.Always
+        };
+        AddChild(_townHearthPlayer);
+
+        _arcticWindPlayer = new AudioStreamPlayer
+        {
+            Name = "ArcticWindAmbience",
+            Stream = windStream,
+            ProcessMode = ProcessModeEnum.Always
+        };
+        AddChild(_arcticWindPlayer);
+    }
+
+    private static AudioStreamWav BuildLoopingClip(float durationSeconds, Func<float, float> sampleFunc)
+    {
+        int sampleCount = Math.Max(256, (int)(durationSeconds * SampleRate));
+        byte[] pcm = new byte[sampleCount * 2];
+        int fadeSamples = Math.Min(sampleCount / 8, (int)(0.12f * SampleRate));
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = i / (float)SampleRate;
+            float env = 1.0f;
+            if (i < fadeSamples)
+            {
+                env = i / (float)fadeSamples;
+            }
+            else if (i >= sampleCount - fadeSamples)
+            {
+                env = (sampleCount - 1 - i) / (float)fadeSamples;
+            }
+
+            float s = Mathf.Clamp(sampleFunc(t) * env, -0.95f, 0.95f);
+            short val = (short)MathF.Round(s * 32760f);
+            pcm[i * 2] = (byte)(val & 0xFF);
+            pcm[i * 2 + 1] = (byte)((val >> 8) & 0xFF);
+        }
+
+        return new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits,
+            MixRate = SampleRate,
+            Stereo = false,
+            LoopMode = AudioStreamWav.LoopModeEnum.Forward,
+            LoopBegin = 0,
+            LoopEnd = sampleCount - 1,
+            Data = pcm
+        };
     }
 
     private static AudioStreamWav BuildClip(float durationSeconds, Func<float, float> sampleFunc)

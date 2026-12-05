@@ -478,6 +478,21 @@ public partial class WorldMapPanel : Control
                         WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, scol, 5.2f);
                     }
                 }
+
+                // Unpurified Cursed Kalma Cairns in explored areas
+                foreach (Node n in tree.GetNodesInGroup("cursed_cairns"))
+                {
+                    if (n is CursedCairnEvent3D cairn && IsInstanceValid(cairn) && !cairn.IsPurifiedForActiveHero)
+                    {
+                        Vector2 cairnXZ = new(cairn.GlobalPosition.X, cairn.GlobalPosition.Z);
+                        if (!WorldMapService.IsWorldXZExplored(cairnXZ))
+                        {
+                            continue;
+                        }
+                        Vector2 cp = WorldToScreen(mapRect, cairnXZ);
+                        WorldMapService.DrawPoiGlyph(this, cp, MapPoiKind.BossGate, new Color(1.0f, 0.26f, 0.30f), 5.6f);
+                    }
+                }
             }
 
             // Discovered Wilderness Roadside Signpost Waystones ([E] Town Travel)

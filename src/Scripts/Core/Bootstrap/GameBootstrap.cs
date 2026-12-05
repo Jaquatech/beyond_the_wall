@@ -559,6 +559,18 @@ namespace BeyondTheWall.Core.Bootstrap
 				sorcerer.EquippedItems[EquipmentSlot.MainHand] = ukonVasara; // Rank 20 Mythic
 				player.RebuildClassVisuals(sorcerer.ClassType);
 
+				// 21. Verify Cursed Kalma Cairn Ambush World Events
+				var vikingCairn = world.FindNearestReadyCairn(new Vector3(-112f, 0f, -182f), 5.0f);
+				if (vikingCairn is null || !vikingCairn.TryTriggerAmbush(player) || vikingCairn.CanTrigger)
+				{
+					throw new InvalidOperationException("CursedCairnEvent3D failed to spawn or trigger Wave 1 ambush.");
+				}
+				vikingCairn.ForceCompleteForSelfTest(player);
+				if (!vikingCairn.IsPurifiedForActiveHero)
+				{
+					throw new InvalidOperationException("CursedCairnEvent3D failed to mark purification on completion.");
+				}
+
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);

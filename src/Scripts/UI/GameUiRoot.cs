@@ -240,6 +240,13 @@ public partial class GameUiRoot : CanvasLayer
                         return;
                     }
 
+                    if (world.FindNearestReadyCairn(player.GlobalPosition) is { } cursedCairn)
+                    {
+                        cursedCairn.TryTriggerAmbush(player);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
                     if (world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
                     {
                         world.TeleportPlayerToRovakylaTown(player, signpost);
