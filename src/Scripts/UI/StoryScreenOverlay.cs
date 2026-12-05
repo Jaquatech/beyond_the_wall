@@ -400,7 +400,7 @@ public partial class StoryScreenOverlay : Control
             float clipLen = (float)neuralClip.GetLength();
             if (clipLen > 0.5f)
             {
-                _beatDuration = Mathf.Clamp(clipLen + 0.60f, 4.2f, 18.0f);
+                _beatDuration = Mathf.Clamp(clipLen + 0.65f, 4.2f, 28.0f);
             }
 
             if (!_voiceEnabled)
