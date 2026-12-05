@@ -403,13 +403,27 @@ public partial class MinimapWidget : PanelContainer
             DrawCircle(centerPx, 8.2f, new Color(0.05f, 0.05f, 0.07f, 0.85f));
             DrawColoredPolygon(arrow, new Color(1.0f, 0.92f, 0.45f));
 
-            // 8. Inner Frame & N/E/S/W Cardinal Letters
-            DrawRect(rect, UiThemeHelper.IronBorder, false, 1.5f);
+            // 8. Ornate Compass Bezel, 50m Enemy Detection Ring, Corner Rivets & Cardinal Plaques
+            float radarRingPx = WorldMapService.EnemyRadarRadiusMeters * pxPerMeter;
+            if (radarRingPx > 14f && radarRingPx < MathF.Min(rect.Size.X, rect.Size.Y) * 0.48f)
+            {
+                DrawArc(centerPx, radarRingPx, 0f, Mathf.Tau, 36, new Color(0.95f, 0.84f, 0.48f, 0.16f), 1.0f, true);
+            }
+
+            DrawRect(rect, UiThemeHelper.BronzeBorder, false, 2.0f);
+            DrawRect(rect.Grow(-3f), new Color(0.95f, 0.82f, 0.48f, 0.30f), false, 1.0f);
+            DrawCircle(new Vector2(5f, 5f), 1.8f, UiThemeHelper.PaleGoldText);
+            DrawCircle(new Vector2(rect.Size.X - 5f, 5f), 1.8f, UiThemeHelper.PaleGoldText);
+            DrawCircle(new Vector2(5f, rect.Size.Y - 5f), 1.8f, UiThemeHelper.PaleGoldText);
+            DrawCircle(new Vector2(rect.Size.X - 5f, rect.Size.Y - 5f), 1.8f, UiThemeHelper.PaleGoldText);
+
             Font font = ThemeDB.FallbackFont;
-            DrawString(font, new Vector2(centerPx.X - 4f, 12f), "N", HorizontalAlignment.Left, -1f, 11, UiThemeHelper.GoldAccent);
-            DrawString(font, new Vector2(centerPx.X - 4f, rect.Size.Y - 4f), "S", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.MutedText);
-            DrawString(font, new Vector2(4f, centerPx.Y + 4f), "W", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.MutedText);
-            DrawString(font, new Vector2(rect.Size.X - 12f, centerPx.Y + 4f), "E", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.MutedText);
+            DrawCircle(new Vector2(centerPx.X, 10f), 7.5f, new Color(0.04f, 0.045f, 0.065f, 0.92f));
+            DrawArc(new Vector2(centerPx.X, 10f), 7.5f, 0f, Mathf.Tau, 14, UiThemeHelper.GoldAccent, 1.2f);
+            DrawString(font, new Vector2(centerPx.X - 4f, 14f), "N", HorizontalAlignment.Left, -1f, 11, UiThemeHelper.GoldAccent);
+            DrawString(font, new Vector2(centerPx.X - 3.5f, rect.Size.Y - 5f), "S", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.PaleGoldText);
+            DrawString(font, new Vector2(5f, centerPx.Y + 4f), "W", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.PaleGoldText);
+            DrawString(font, new Vector2(rect.Size.X - 13f, centerPx.Y + 4f), "E", HorizontalAlignment.Left, -1f, 10, UiThemeHelper.PaleGoldText);
         }
 
         private static Vector2 ClampToRadarEdge(Vector2 center, Vector2 offsetPx, Vector2 halfBounds)

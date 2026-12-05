@@ -18,6 +18,7 @@ public partial class WorldMapPanel : Control
     public event Action? CloseRequested;
 
     private FullMapCanvas _mapCanvas = null!;
+    private FramedArtBannerControl _poiPreviewBanner = null!;
     private RichTextLabel _poiDetailText = null!;
     private Label _waypointStatusLabel = null!;
     private Button _clearWaypointButton = null!;
@@ -201,14 +202,24 @@ public partial class WorldMapPanel : Control
         vbox.AddChild(UiThemeHelper.CreateDivider());
         vbox.AddChild(UiThemeHelper.CreateSectionHeader("SELECTED LOCATION & WAYPOINT", 15));
 
+        _poiPreviewBanner = new FramedArtBannerControl
+        {
+            ArtResPath = "res://Assets/Storyboards/story_rovakyla_village.jpg",
+            FrameColor = UiThemeHelper.GoldAccent,
+            BottomScrimFraction = 0.28f,
+            CustomMinimumSize = new Vector2(0f, 102f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        vbox.AddChild(_poiPreviewBanner);
+
         var detailCard = new PanelContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.72f
+            SizeFlagsStretchRatio = 0.65f
         };
         detailCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 12, 10));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 12, 8));
         vbox.AddChild(detailCard);
 
         _poiDetailText = new RichTextLabel
@@ -220,6 +231,13 @@ public partial class WorldMapPanel : Control
         _poiDetailText.AddThemeFontSizeOverride("normal_font_size", 13);
         _poiDetailText.AddThemeFontSizeOverride("bold_font_size", 15);
         detailCard.AddChild(_poiDetailText);
+
+        Label legendLabel = UiThemeHelper.CreateStyledLabel(
+            "Legend:  📦 Runic Cache   •   ⛩ Seita Blessing   •   ☠ Cursed Cairn   •   🪧 Town Signpost",
+            UiThemeHelper.PaleGoldText,
+            11,
+            wrap: true);
+        vbox.AddChild(legendLabel);
 
         _waypointStatusLabel = UiThemeHelper.CreateStyledLabel("No custom waypoint active.", UiThemeHelper.GoldAccent, 13);
         vbox.AddChild(_waypointStatusLabel);
@@ -259,6 +277,24 @@ public partial class WorldMapPanel : Control
         {
             bool explored = WorldMapService.IsWorldXZExplored(poi.WorldXZ)
                 || poi.Kind is MapPoiKind.TownHub or MapPoiKind.BossGate;
+            if (_poiPreviewBanner is not null)
+            {
+                _poiPreviewBanner.ArtResPath = poi.Kind switch
+                {
+                    MapPoiKind.TownHub => "res://Assets/Storyboards/story_rovakyla_village.jpg",
+                    MapPoiKind.ForestDen => "res://Assets/Storyboards/story_ruska_wolves.jpg",
+                    MapPoiKind.FrozenLake => "res://Assets/Storyboards/story_viking_drakkar.jpg",
+                    MapPoiKind.Watchtower => "res://Assets/Storyboards/story_kainuu_watchtower.jpg",
+                    MapPoiKind.BearWoods => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
+                    MapPoiKind.Mire => "res://Assets/Storyboards/story_permafrost_excavation.jpg",
+                    MapPoiKind.SacredStones => "res://Assets/Storyboards/story_seven_seita.jpg",
+                    MapPoiKind.BossGate => "res://Assets/Storyboards/story_routamuuri_wall.jpg",
+                    _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
+                };
+                _poiPreviewBanner.FrameColor = explored ? poi.MarkerColor : UiThemeHelper.IronBorder;
+                _poiPreviewBanner.BottomScrimFraction = explored ? 0.25f : 0.82f;
+                _poiPreviewBanner.QueueRedraw();
+            }
             string hex = poi.MarkerColor.ToHtml(false);
             Vector3 playerPos = PlayerController3D.Instance?.GlobalPosition ?? Vector3.Zero;
             float dist = new Vector2(playerPos.X - poi.WorldXZ.X, playerPos.Z - poi.WorldXZ.Y).Length();
@@ -636,9 +672,26 @@ public partial class WorldMapPanel : Control
             DrawStringOutline(font, playerScreen + new Vector2(11f, 4f), "YOU", HorizontalAlignment.Left, -1f, 12, 4, Colors.Black);
             DrawString(font, playerScreen + new Vector2(11f, 4f), "YOU", HorizontalAlignment.Left, -1f, 12, new Color(1.0f, 0.95f, 0.45f));
 
+            // Ornate Cartographer's Bronze Frame, Corner Rivets & Compass Rose Emblem
+            DrawRect(mapRect, UiThemeHelper.BronzeBorder, false, 2.2f);
+            DrawRect(mapRect.Grow(-4f), new Color(0.95f, 0.82f, 0.45f, 0.34f), false, 1.0f);
+            DrawCircle(mapRect.Position + new Vector2(6f, 6f), 2.4f, UiThemeHelper.PaleGoldText);
+            DrawCircle(new Vector2(mapRect.End.X - 6f, mapRect.Position.Y + 6f), 2.4f, UiThemeHelper.PaleGoldText);
+            DrawCircle(new Vector2(mapRect.Position.X + 6f, mapRect.End.Y - 6f), 2.4f, UiThemeHelper.PaleGoldText);
+            DrawCircle(mapRect.End - new Vector2(6f, 6f), 2.4f, UiThemeHelper.PaleGoldText);
+
+            Vector2 roseCenter = mapRect.Position + new Vector2(28f, 30f);
+            DrawCircle(roseCenter, 16f, new Color(0.04f, 0.045f, 0.065f, 0.88f));
+            DrawArc(roseCenter, 16f, 0f, Mathf.Tau, 24, UiThemeHelper.BronzeBorder, 1.5f, true);
+            Vector2[] northSpike = { roseCenter + new Vector2(0f, -13f), roseCenter + new Vector2(3.5f, 0f), roseCenter + new Vector2(-3.5f, 0f) };
+            Vector2[] southSpike = { roseCenter + new Vector2(0f, 13f), roseCenter + new Vector2(3.0f, 0f), roseCenter + new Vector2(-3.0f, 0f) };
+            DrawColoredPolygon(northSpike, UiThemeHelper.GoldAccent);
+            DrawColoredPolygon(southSpike, UiThemeHelper.IronBorder);
+            DrawLine(roseCenter + new Vector2(-11f, 0f), roseCenter + new Vector2(11f, 0f), UiThemeHelper.BronzeBorder, 1.6f);
+
             // Cardinal N / S headers
-            DrawStringOutline(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 16f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, 4, Colors.Black);
-            DrawString(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 16f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, UiThemeHelper.GoldAccent);
+            DrawStringOutline(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 18f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, 4, Colors.Black);
+            DrawString(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 18f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, UiThemeHelper.GoldAccent);
         }
 
         private void DrawZoneDividerLine(Rect2 mapRect, float worldZ, string label)
