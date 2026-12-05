@@ -257,6 +257,23 @@ public partial class MinimapWidget : PanelContainer
                     }
                 }
 
+                foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
+                {
+                    if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady)
+                    {
+                        Vector2 shrineXZ = new(shrine.GlobalPosition.X, shrine.GlobalPosition.Z);
+                        if (!WorldMapService.IsWorldXZExplored(shrineXZ))
+                        {
+                            continue;
+                        }
+                        Vector2 sp = centerPx + (shrineXZ - playerXZ) * pxPerMeter;
+                        if (rect.Grow(-4f).HasPoint(sp))
+                        {
+                            WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, SeitaShrine3D.GetBlessingAccentColor(shrine.Kind), 4.4f);
+                        }
+                    }
+                }
+
                 foreach (Node n in tree.GetNodesInGroup("world_loot_drops"))
                 {
                     if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop))

@@ -1227,6 +1227,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             xpGain = (long)MathF.Round(xpGain * fairBonus);
         }
 
+        bool hoardSightActive = PlayerController3D.Instance is { ActiveShrineRemainingSeconds: > 0f, ActiveShrineBlessing: SeitaBlessingKind.AhtiHoardSight };
+        if (hoardSightActive)
+        {
+            xpGain = (long)MathF.Round(xpGain * 1.35f);
+        }
+
         if (session is not null)
         {
             session.GrantExperience(xpGain);
@@ -1267,15 +1273,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return;
         }
 
-        if (Archetype == EnemyArchetype.RimeSwornGeneral)
+        if (Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker)
         {
-            if (session?.ActiveCharacter is { } genHero)
+            if (Archetype == EnemyArchetype.RimeSwornGeneral && session?.ActiveCharacter is { } genHero)
             {
                 genHero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
                     genHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 1;
             }
 
-            long eliteGold = Random.Shared.Next(85, 145);
+            long eliteGold = (long)MathF.Round(Random.Shared.Next(85, 145) * (hoardSightActive ? 1.65f : 1.0f));
             LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), eliteGold);
 
             if (Random.Shared.NextSingle() < 0.65f)
@@ -1298,7 +1304,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         // Standard Frontier Mob (and Champion Pack Leader) drops.
         bool isChamp = ChampionAffix != ChampionAffixKind.None;
-        long mobGold = (Random.Shared.Next(12, 26) + EnemyLevel * 4) * (isChamp ? 2 : 1);
+        long mobGold = (long)MathF.Round((Random.Shared.Next(12, 26) + EnemyLevel * 4) * (isChamp ? 2 : 1) * (hoardSightActive ? 1.65f : 1.0f));
         LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), mobGold);
 
         if (isChamp && session?.ActiveCharacter is { } champHero)
@@ -1316,12 +1322,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
         }
 
-        if (isChamp || Random.Shared.NextSingle() < 0.42f)
+        if (isChamp || Random.Shared.NextSingle() < (hoardSightActive ? 0.72f : 0.42f))
         {
             ItemData item = LootGenerator.GenerateItem(
                 EnemyLevel,
                 preferredClass,
-                isChamp ? EnemyDropTier.EliteGeneral : DropTier,
+                (isChamp || hoardSightActive) ? EnemyDropTier.EliteGeneral : DropTier,
                 Random.Shared);
             LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(2), item);
         }

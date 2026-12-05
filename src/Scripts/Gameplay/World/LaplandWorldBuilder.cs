@@ -138,6 +138,7 @@ public partial class LaplandWorldBuilder : Node3D
         BuildWaypointBeacon3D();
         SpawnQuestNpcs();
         SpawnRunicTreasureCaches();
+        SpawnSeitaBlessingShrines();
         SpawnFrontierEnemies();
 
         if (GameSession.Instance is not null)
@@ -306,6 +307,57 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Finds the closest ready <see cref="SeitaShrine3D"/> within <paramref name="maxRadius"/> of <paramref name="playerPos"/>.
+    /// </summary>
+    public SeitaShrine3D? FindNearestReadyShrine(Vector3 playerPos, float maxRadius = SeitaShrine3D.InteractRadius)
+    {
+        if (!IsInsideTree() || GetTree() is not { } tree)
+        {
+            return null;
+        }
+
+        SeitaShrine3D? best = null;
+        float bestSq = maxRadius * maxRadius;
+        foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
+        {
+            if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady)
+            {
+                Vector2 d = new(playerPos.X - shrine.GlobalPosition.X, playerPos.Z - shrine.GlobalPosition.Z);
+                float dSq = d.LengthSquared();
+                if (dSq <= bestSq)
+                {
+                    bestSq = dSq;
+                    best = shrine;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private void SpawnSeitaBlessingShrines()
+    {
+        Node3D shrineRoot = new Node3D { Name = "SeitaBlessingShrines" };
+        AddChild(shrineRoot);
+
+        (string id, SeitaBlessingKind kind, float x, float z, float yaw)[] specs =
+        {
+            ("shrine_ruska_ukko", SeitaBlessingKind.UkkoStormHaste, 48.0f, -68.0f, -0.4f),
+            ("shrine_inarinlampi_ahti", SeitaBlessingKind.AhtiHoardSight, -82.0f, -126.0f, 0.9f),
+            ("shrine_kainuu_tapio", SeitaBlessingKind.TapioBearMight, 96.0f, -258.0f, -0.7f),
+            ("shrine_kontio_tapio", SeitaBlessingKind.TapioBearMight, -108.0f, -274.0f, 0.5f),
+            ("shrine_mustaneva_ukko", SeitaBlessingKind.UkkoStormHaste, -58.0f, -438.0f, 0.2f),
+            ("shrine_tundra_tapio", SeitaBlessingKind.TapioBearMight, 24.0f, -608.0f, -0.3f)
+        };
+
+        foreach ((string id, SeitaBlessingKind kind, float x, float z, float yaw) in specs)
+        {
+            float y = SampleLaplandHeight(x, z);
+            shrineRoot.AddChild(SeitaShrine3D.Create(id, kind, new Vector3(x, y, z), yaw));
+        }
     }
 
     private void SpawnRunicTreasureCaches()

@@ -462,6 +462,22 @@ public partial class WorldMapPanel : Control
                         DrawRect(new Rect2(cp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), UiThemeHelper.CraftedCyan, false, 1.5f);
                     }
                 }
+
+                // Ready Ancient Sámi Seita Blessing Shrines in explored areas
+                foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
+                {
+                    if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady)
+                    {
+                        Vector2 shrineXZ = new(shrine.GlobalPosition.X, shrine.GlobalPosition.Z);
+                        if (!WorldMapService.IsWorldXZExplored(shrineXZ))
+                        {
+                            continue;
+                        }
+                        Vector2 sp = WorldToScreen(mapRect, shrineXZ);
+                        Color scol = SeitaShrine3D.GetBlessingAccentColor(shrine.Kind);
+                        WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, scol, 5.2f);
+                    }
+                }
             }
 
             // Discovered Wilderness Roadside Signpost Waystones ([E] Town Travel)

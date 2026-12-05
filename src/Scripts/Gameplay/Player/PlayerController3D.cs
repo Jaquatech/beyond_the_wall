@@ -88,6 +88,16 @@ namespace BeyondTheWall.Gameplay.Player
         public bool IsMounted { get; private set; }
 
         /// <summary>
+        /// Currently active Ancient Sámi Seita Shrine blessing, if any.
+        /// </summary>
+        public SeitaBlessingKind ActiveShrineBlessing { get; private set; }
+
+        /// <summary>
+        /// Remaining duration in seconds for <see cref="ActiveShrineBlessing"/>.
+        /// </summary>
+        public float ActiveShrineRemainingSeconds { get; private set; }
+
+        /// <summary>
         /// Gets the player's current horizontal forward facing direction in world space.
         /// </summary>
         public Vector3 FacingForwardFlat =>
@@ -256,6 +266,20 @@ namespace BeyondTheWall.Gameplay.Player
             return TryExecuteSkill(actionName);
         }
 
+        /// <summary>
+        /// Grants a 90-second Kalevala Seita Shrine blessing and restores health/resource on activation.
+        /// </summary>
+        public void GrantShrineBlessing(SeitaBlessingKind kind, float durationSeconds = 90.0f)
+        {
+            ActiveShrineBlessing = kind;
+            ActiveShrineRemainingSeconds = MathF.Max(1f, durationSeconds);
+            if (GameSession.Instance is { } session)
+            {
+                session.Heal(session.Stats.MaxHealth * 0.50f);
+                session.RestoreResource(session.Stats.MaxResource);
+            }
+        }
+
         /// <inheritdoc />
         public float ApplyDamage(DamageInfo damage)
         {
@@ -273,6 +297,11 @@ namespace BeyondTheWall.Gameplay.Player
             if (_permafrostBarrierTimer > 0f)
             {
                 mitigation *= 0.65f;
+            }
+
+            if (ActiveShrineRemainingSeconds > 0f && ActiveShrineBlessing == SeitaBlessingKind.TapioBearMight)
+            {
+                mitigation *= 0.75f;
             }
 
             DamageInfo adjusted = damage with { RawDamage = damage.RawDamage * mitigation };
@@ -356,6 +385,11 @@ namespace BeyondTheWall.Gameplay.Player
 
                 float speedScale = GameSession.Instance?.Stats.MoveSpeedMultiplier ?? 1.0f;
                 if (_warcryBuffTimer > 0f)
+                {
+                    speedScale *= 1.25f;
+                }
+
+                if (ActiveShrineRemainingSeconds > 0f && ActiveShrineBlessing == SeitaBlessingKind.UkkoStormHaste)
                 {
                     speedScale *= 1.25f;
                 }
@@ -447,6 +481,8 @@ namespace BeyondTheWall.Gameplay.Player
             _wrathOfKalevaTimer = 0f;
             _permafrostBarrierTimer = 0f;
             _tempestRemainingTimer = 0f;
+            ActiveShrineBlessing = SeitaBlessingKind.None;
+            ActiveShrineRemainingSeconds = 0f;
             _lockedSkillWarnCooldown = 0f;
             _visualBuilder.SetFallenPose(false);
             if (GameSession.Instance?.ActiveCharacter is CharacterSaveData character)
@@ -458,6 +494,8 @@ namespace BeyondTheWall.Gameplay.Player
         private void OnPlayerDied(PlayerDeathReport report)
         {
             DismountImmediate(playVfx: false);
+            ActiveShrineBlessing = SeitaBlessingKind.None;
+            ActiveShrineRemainingSeconds = 0f;
             _dodgeTimer = 0f;
             _isFellLeaping = false;
             Velocity = Vector3.Zero;
@@ -1055,6 +1093,14 @@ namespace BeyondTheWall.Gameplay.Player
             _graniteSkinTimer = Mathf.Max(0f, _graniteSkinTimer - dt);
             _wrathOfKalevaTimer = Mathf.Max(0f, _wrathOfKalevaTimer - dt);
             _permafrostBarrierTimer = Mathf.Max(0f, _permafrostBarrierTimer - dt);
+            if (ActiveShrineRemainingSeconds > 0f)
+            {
+                ActiveShrineRemainingSeconds = Mathf.Max(0f, ActiveShrineRemainingSeconds - dt);
+                if (ActiveShrineRemainingSeconds <= 0f)
+                {
+                    ActiveShrineBlessing = SeitaBlessingKind.None;
+                }
+            }
 
             for (int i = 0; i < SkillActions.Length; i++)
             {
@@ -1081,7 +1127,10 @@ namespace BeyondTheWall.Gameplay.Player
 
         private float ApplyCooldownReduction(float baseCooldown)
         {
-            float cdr = Mathf.Clamp(GameSession.Instance?.Stats.CooldownReduction ?? 0f, 0f, 0.50f);
+            float shrineCdr = (ActiveShrineRemainingSeconds > 0f && ActiveShrineBlessing == SeitaBlessingKind.UkkoStormHaste)
+                ? 0.25f
+                : 0f;
+            float cdr = Mathf.Clamp((GameSession.Instance?.Stats.CooldownReduction ?? 0f) + shrineCdr, 0f, 0.65f);
             return Mathf.Max(0.15f, baseCooldown * (1f - cdr));
         }
 
@@ -1195,6 +1244,11 @@ namespace BeyondTheWall.Gameplay.Player
                 critChance += 0.20f;
             }
 
+            if (ActiveShrineRemainingSeconds > 0f && ActiveShrineBlessing == SeitaBlessingKind.TapioBearMight)
+            {
+                critChance += 0.15f;
+            }
+
             critChance = Mathf.Clamp(critChance, 0.05f, 0.95f);
             bool isCrit = _rng.NextDouble() < critChance;
 
@@ -1208,6 +1262,11 @@ namespace BeyondTheWall.Gameplay.Player
             if (_wrathOfKalevaTimer > 0f)
             {
                 buffMultiplier *= 1.35f;
+            }
+
+            if (ActiveShrineRemainingSeconds > 0f && ActiveShrineBlessing == SeitaBlessingKind.TapioBearMight)
+            {
+                buffMultiplier *= 1.28f;
             }
 
             float rawDamage = attackPower

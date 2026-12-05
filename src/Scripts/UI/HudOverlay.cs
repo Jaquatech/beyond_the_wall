@@ -209,7 +209,10 @@ public partial class HudOverlay : Control
     private Button _npcPromptButton = null!;
     private NpcDefinition? _nearbyNpc;
     private RunicCache3D? _nearbyCache;
+    private SeitaShrine3D? _nearbyShrine;
     private LaplandWorldBuilder.RoadsideSignpostInfo? _nearbySignpost;
+    private PanelContainer _shrineBuffPanel = null!;
+    private Label _shrineBuffLabel = null!;
     private VBoxContainer _toastContainer = null!;
     private readonly List<ToastEntry> _activeToasts = new();
 
@@ -1076,6 +1079,12 @@ public partial class HudOverlay : Control
             {
                 _nearbyCache.TryOpen();
             }
+            else if (_nearbyShrine is not null &&
+                     IsInstanceValid(_nearbyShrine) &&
+                     PlayerController3D.Instance is { } shrinePlayer)
+            {
+                _nearbyShrine.TryInvoke(shrinePlayer);
+            }
             else if (_nearbySignpost is not null &&
                      PlayerController3D.Instance is { } player &&
                      LaplandWorldBuilder.Instance is { } world)
@@ -1102,6 +1111,20 @@ public partial class HudOverlay : Control
         UiThemeHelper.ApplyButtonTheme(_forgePromptButton, isPrimary: true, fontSize: 15);
         _forgePromptButton.Pressed += () => ForgeButtonPressed?.Invoke();
         _forgePromptPanel.AddChild(_forgePromptButton);
+
+        _shrineBuffPanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _shrineBuffPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 1, 4, 12, 6));
+        promptRow.AddChild(_shrineBuffPanel);
+
+        _shrineBuffLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.PaleGoldText, 13);
+        _shrineBuffLabel.MouseFilter = MouseFilterEnum.Ignore;
+        _shrineBuffPanel.AddChild(_shrineBuffLabel);
     }
 
     private void BuildToastFeed()
@@ -1572,6 +1595,18 @@ public partial class HudOverlay : Control
             && world.IsPlayerNearForge(player.GlobalPosition);
         _forgePromptPanel.Visible = nearForge;
 
+        if (player is { ActiveShrineRemainingSeconds: > 0f, ActiveShrineBlessing: not SeitaBlessingKind.None })
+        {
+            int secs = Mathf.CeilToInt(player.ActiveShrineRemainingSeconds);
+            _shrineBuffLabel.Text = $"⛩ {SeitaShrine3D.GetBlessingShortSummary(player.ActiveShrineBlessing)}  [{secs / 60}:{secs % 60:00}]";
+            _shrineBuffLabel.AddThemeColorOverride("font_color", SeitaShrine3D.GetBlessingAccentColor(player.ActiveShrineBlessing));
+            _shrineBuffPanel.Visible = true;
+        }
+        else
+        {
+            _shrineBuffPanel.Visible = false;
+        }
+
         QuestNpc3D? npcNode = player is not null && world is not null
             ? world.FindNearestNpc(player.GlobalPosition)
             : null;
@@ -1580,6 +1615,7 @@ public partial class HudOverlay : Control
         {
             _nearbyNpc = npcNode.Definition;
             _nearbyCache = null;
+            _nearbyShrine = null;
             _nearbySignpost = null;
             NpcQuestMarkerKind marker = npcNode.CurrentMarkerState;
             string badge = marker == NpcQuestMarkerKind.ReadyToTurnIn
@@ -1596,8 +1632,20 @@ public partial class HudOverlay : Control
         {
             _nearbyNpc = null;
             _nearbyCache = runicCache;
+            _nearbyShrine = null;
             _nearbySignpost = null;
             _npcPromptButton.Text = $"📦 Press [E] — Open {runicCache.DisplayTitle}";
+            _npcPromptPanel.Visible = true;
+        }
+        else if (player is not null &&
+                 world is not null &&
+                 world.FindNearestReadyShrine(player.GlobalPosition) is { } seitaShrine)
+        {
+            _nearbyNpc = null;
+            _nearbyCache = null;
+            _nearbyShrine = seitaShrine;
+            _nearbySignpost = null;
+            _npcPromptButton.Text = $"⛩ Press [E] — Invoke {seitaShrine.DisplayTitle} (90s Blessing)";
             _npcPromptPanel.Visible = true;
         }
         else if (player is not null &&
@@ -1606,6 +1654,7 @@ public partial class HudOverlay : Control
         {
             _nearbyNpc = null;
             _nearbyCache = null;
+            _nearbyShrine = null;
             _nearbySignpost = signpost;
             _npcPromptButton.Text = $"🪧 Press [E] — Travel to Rovakylä Village ({signpost.Title})";
             _npcPromptPanel.Visible = true;
@@ -1614,6 +1663,7 @@ public partial class HudOverlay : Control
         {
             _nearbyNpc = null;
             _nearbyCache = null;
+            _nearbyShrine = null;
             _nearbySignpost = null;
             _npcPromptPanel.Visible = false;
         }

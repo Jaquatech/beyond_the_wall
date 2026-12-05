@@ -541,6 +541,15 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException("Expected VikingRaider and DraugrBerserker monsters spawned in Lapland.");
 				}
+				var ruskaShrine = world.FindNearestReadyShrine(new Vector3(48f, 0f, -68f), 5.0f);
+				if (ruskaShrine is null ||
+					!ruskaShrine.TryInvoke(player) ||
+					ruskaShrine.IsReady ||
+					player.ActiveShrineBlessing != SeitaBlessingKind.UkkoStormHaste ||
+					player.ActiveShrineRemainingSeconds < 80f)
+				{
+					throw new InvalidOperationException("SeitaShrine3D failed to spawn or grant UkkoStormHaste blessing.");
+				}
 
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");

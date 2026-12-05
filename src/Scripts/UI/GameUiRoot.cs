@@ -233,6 +233,13 @@ public partial class GameUiRoot : CanvasLayer
                         return;
                     }
 
+                    if (world.FindNearestReadyShrine(player.GlobalPosition) is { } seitaShrine)
+                    {
+                        seitaShrine.TryInvoke(player);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
                     if (world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
                     {
                         world.TeleportPlayerToRovakylaTown(player, signpost);
