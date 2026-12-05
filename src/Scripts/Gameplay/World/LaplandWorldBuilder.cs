@@ -1275,6 +1275,20 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.85f, 0.38f, 0.42f) }, ironMat, new Vector3(-0.35f, 0.82f, 0f), withCollider: true);
         AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.16f, Height = 0.45f }, ironMat, new Vector3(-0.88f, 0.86f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
 
+        // Smithy Quenching Water Barrel + Bog-Iron Weapon & Shield Rack beside the Anvil
+        var quenchWaterMat = new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.34f, 0.44f), Roughness = 0.12f, Metallic = 0.25f };
+        AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.30f, Height = 0.82f }, timberMat, new Vector3(-1.32f, 0.41f, 0.72f), withCollider: true);
+        AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.35f, BottomRadius = 0.35f, Height = 0.06f }, ironMat, new Vector3(-1.32f, 0.62f, 0.72f), withCollider: false);
+        AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.29f, BottomRadius = 0.29f, Height = 0.04f }, quenchWaterMat, new Vector3(-1.32f, 0.80f, 0.72f), withCollider: false);
+
+        Node3D weaponRack = new Node3D { Name = "SmithyWeaponRack", Position = new Vector3(0.25f, 0f, -1.75f), Rotation = new Vector3(0f, 0.22f, 0f) };
+        forgeNode.AddChild(weaponRack);
+        AddStaticBoxOrMesh(weaponRack, new BoxMesh { Size = new Vector3(1.55f, 1.35f, 0.14f) }, timberMat, new Vector3(0f, 0.68f, 0f), new Vector3(-0.14f, 0f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(weaponRack, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.035f, Height = 1.25f }, timberMat, new Vector3(-0.38f, 0.72f, 0.12f), new Vector3(0f, 0f, 0.12f), withCollider: false);
+        AddStaticBoxOrMesh(weaponRack, new BoxMesh { Size = new Vector3(0.28f, 0.16f, 0.06f) }, ironMat, new Vector3(-0.44f, 1.22f, 0.14f), withCollider: false);
+        AddStaticBoxOrMesh(weaponRack, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.07f, RadialSegments = 14 }, roofMat, new Vector3(0.32f, 0.78f, 0.14f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(weaponRack, new SphereMesh { Radius = 0.10f }, ironMat, new Vector3(0.32f, 0.78f, 0.19f), withCollider: false);
+
         Label3D forgeLabel = new Label3D
         {
             Name = "ForgePromptLabel",
@@ -1320,6 +1334,31 @@ public partial class LaplandWorldBuilder : Node3D
         foreach ((float fx1, float fz1, float fx2, float fz2) in fenceSpans)
         {
             BuildWoodenFenceSegment(campRoot, new Vector2(fx1, fz1), new Vector2(fx2, fz2), timberMat);
+        }
+
+        // Hanging Forged-Iron Village Gate Lanterns illuminating Rovakylä's four trail exits
+        (float lx, float lz, float lyaw)[] gateLanterns =
+        {
+            (-6.2f, -16.8f, 0f),
+            (6.2f, -16.8f, Mathf.Pi),
+            (-18.2f, -3.2f, Mathf.Pi * 0.5f),
+            (18.2f, -3.2f, -Mathf.Pi * 0.5f)
+        };
+        foreach ((float lx, float lz, float lyaw) in gateLanterns)
+        {
+            float ly = SampleLaplandHeight(lx, lz);
+            Node3D post = new Node3D { Position = new Vector3(lx, ly, lz), Rotation = new Vector3(0f, lyaw, 0f) };
+            campRoot.AddChild(post);
+            AddStaticBoxOrMesh(post, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.11f, Height = 3.2f }, roofMat, new Vector3(0f, 1.45f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(post, new BoxMesh { Size = new Vector3(0.75f, 0.09f, 0.09f) }, roofMat, new Vector3(0.32f, 2.95f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(post, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.11f, Height = 0.30f }, windowGlowMat, new Vector3(0.62f, 2.72f, 0f), withCollider: false);
+            post.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(1.0f, 0.74f, 0.32f),
+                LightEnergy = 1.65f,
+                OmniRange = 10.5f,
+                Position = new Vector3(0.62f, 2.65f, 0f)
+            });
         }
 
         // Ukko Joulupukki's Korvatunturi Sleigh & Waiting White Reindeer (Valkko) at (16.4, h, -11.8),
@@ -1477,11 +1516,42 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.65f, 0.16f, 3.25f) }, NordicPbrLibrary.ArcticSnowCap,
             new Vector3(0f, 4.00f, -1.30f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
 
-        // Warm glowing front & side windows + doorway frame.
+        // Warm glowing front & side windows + doorway frame + porch lantern + roof-eave icicles + stacked birch firewood!
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.1f, 0.95f, 0.12f) }, windowGlowMat, new Vector3(-1.6f, 1.75f, 2.42f), withCollider: false);
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.1f, 0.95f, 0.12f) }, windowGlowMat, new Vector3(1.6f, 1.75f, 2.42f), withCollider: false);
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(0.12f, 0.95f, 1.1f) }, windowGlowMat, new Vector3(-3.12f, 1.75f, 0f), withCollider: false);
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.25f, 2.15f, 0.16f) }, roofMat, new Vector3(0f, 1.08f, 2.42f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new SphereMesh { Radius = 0.12f, Height = 0.26f }, windowGlowMat, new Vector3(0.82f, 2.08f, 2.54f), withCollider: false);
+
+        // Translucent frost icicles along front & rear roof eaves
+        var icicleMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.80f, 0.94f, 1.0f, 0.78f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            Roughness = 0.10f
+        };
+        for (int ic = -3; ic <= 3; ic++)
+        {
+            float ix = ic * 0.88f;
+            float iLen = 0.34f + ((Math.Abs(ic * 7) % 4) * 0.08f);
+            AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.038f, BottomRadius = 0.005f, Height = iLen, RadialSegments = 6 }, icicleMat,
+                new Vector3(ix, 2.86f - (iLen * 0.5f), 2.74f), withCollider: false);
+            AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.038f, BottomRadius = 0.005f, Height = iLen, RadialSegments = 6 }, icicleMat,
+                new Vector3(ix, 2.86f - (iLen * 0.5f), -2.74f), withCollider: false);
+        }
+
+        // Stacked white-birch firewood pile tucked under the right cabin eave
+        StandardMaterial3D birchLogMat = NordicPbrLibrary.BirchWhiteBark;
+        for (int row = 0; row < 3; row++)
+        {
+            int logsInRow = 4 - row;
+            for (int l = 0; l < logsInRow; l++)
+            {
+                float lz = -0.75f + (row * 0.13f) + (l * 0.26f);
+                AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.11f, Height = 0.92f, RadialSegments = 8 }, birchLogMat,
+                    new Vector3(3.38f, 0.14f + (row * 0.19f), lz), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            }
+        }
     }
 
     private void BuildWoodenFenceSegment(Node3D parent, Vector2 start, Vector2 end, Material timberMat)
@@ -1719,6 +1789,27 @@ public partial class LaplandWorldBuilder : Node3D
         Vector2 cabinPos = FrozenTarnCenter + new Vector2(36f, -18f);
         BuildLogCabin(tarnRoot, new Vector3(cabinPos.X, SampleLaplandHeight(cabinPos.X, cabinPos.Y), cabinPos.Y),
             yawRadians: -2.1f, pierWoodMat, roofMat, stoneMat, lanternMat);
+
+        // Kalastaja Aino's wooden pike-drying rack & snow-dusted overturned skiff near the eastern pier
+        Vector2 rackPos = FrozenTarnCenter + new Vector2(27.5f, -6.8f);
+        float rackY = SampleLaplandHeight(rackPos.X, rackPos.Y);
+        Node3D fishRack = new Node3D { Name = "InarinlampiPikeRack", Position = new Vector3(rackPos.X, rackY, rackPos.Y), Rotation = new Vector3(0f, -0.45f, 0f) };
+        tarnRoot.AddChild(fishRack);
+        AddStaticBoxOrMesh(fishRack, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.08f, Height = 2.1f }, pierWoodMat, new Vector3(-1.4f, 0.95f, -0.45f), new Vector3(0.24f, 0f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(fishRack, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.08f, Height = 2.1f }, pierWoodMat, new Vector3(-1.4f, 0.95f, 0.45f), new Vector3(-0.24f, 0f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(fishRack, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.08f, Height = 2.1f }, pierWoodMat, new Vector3(1.4f, 0.95f, -0.45f), new Vector3(0.24f, 0f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(fishRack, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.08f, Height = 2.1f }, pierWoodMat, new Vector3(1.4f, 0.95f, 0.45f), new Vector3(-0.24f, 0f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(fishRack, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.05f, Height = 3.2f }, pierWoodMat, new Vector3(0f, 1.85f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        var silverPikeMat = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.78f, 0.84f), Roughness = 0.42f, Metallic = 0.35f };
+        for (int fp = -2; fp <= 2; fp++)
+        {
+            AddStaticBoxOrMesh(fishRack, new CapsuleMesh { Radius = 0.07f, Height = 0.62f }, silverPikeMat, new Vector3(fp * 0.52f, 1.42f, 0f), withCollider: false);
+        }
+
+        Vector2 skiffPos = FrozenTarnCenter + new Vector2(23.5f, 5.8f);
+        float skiffY = MathF.Max(-0.20f, SampleLaplandHeight(skiffPos.X, skiffPos.Y));
+        AddStaticBoxOrMesh(tarnRoot, new CapsuleMesh { Radius = 0.58f, Height = 3.4f }, roofMat,
+            new Vector3(skiffPos.X, skiffY + 0.32f, skiffPos.Y), new Vector3(Mathf.Pi * 0.5f, 0.55f, 0.28f), withCollider: true);
 
         Vector2[] poacherFires =
         {
