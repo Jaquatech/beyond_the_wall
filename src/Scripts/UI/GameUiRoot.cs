@@ -174,12 +174,7 @@ public partial class GameUiRoot : CanvasLayer
         {
             if (_storyOverlay.Visible)
             {
-                _storyOverlay.Visible = false;
-                SyncModalAndMouseState();
-                if (!_titleOverlay.Visible && !_focusLostPaused)
-                {
-                    FocusGameWindow();
-                }
+                _storyOverlay.StopNarrationAndClose();
                 GetViewport().SetInputAsHandled();
                 return;
             }

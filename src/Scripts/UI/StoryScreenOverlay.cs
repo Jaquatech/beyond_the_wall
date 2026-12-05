@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.RPG;
 using Godot;
@@ -6,12 +7,16 @@ using Godot;
 namespace BeyondTheWall.UI;
 
 /// <summary>
-/// Procedural Nordic woodcut &amp; silhouette illustration canvas rendered for static story panels.
-/// Zero external image files required — draws crisp layered winter fells, aurora, antlers, cabins, and rune-walls.
+/// Full-screen widescreen painted-art canvas drawing the high-resolution Lapland winter paintings
+/// with a smooth cinematic Ken Burns slow zoom/pan and bottom cinema subtitle vignette
+/// (falling back gracefully if no GPU device is present).
 /// </summary>
-internal sealed partial class StoryIllustrationCanvas : Control
+internal sealed partial class StoryCinematicBackdrop : Control
 {
+    private static readonly Dictionary<StoryIllustrationKind, Texture2D?> CachedPaintings = new();
+
     public StoryIllustrationKind Kind { get; set; } = StoryIllustrationKind.RoutamuuriWall;
+    public float KenBurnsProgress { get; set; }
 
     public override void _Draw()
     {
@@ -21,257 +26,117 @@ internal sealed partial class StoryIllustrationCanvas : Control
             return;
         }
 
-        // 1. Deep Arctic Night Sky + Aurora Ribbon
-        DrawRect(new Rect2(Vector2.Zero, sz), new Color(0.03f, 0.045f, 0.075f, 1f), true);
-        DrawRect(new Rect2(0f, 0f, sz.X, sz.Y * 0.55f), new Color(0.05f, 0.08f, 0.13f, 0.75f), true);
+        DrawRect(new Rect2(Vector2.Zero, sz), new Color(0.02f, 0.03f, 0.05f, 1f), true);
 
-        Color auroraCol = Kind switch
+        Texture2D? tex = GetOrLoadPainting(Kind);
+        if (tex is not null)
         {
-            StoryIllustrationKind.PermafrostExcavation or StoryIllustrationKind.KorvatunturiTrapper => new Color(0.82f, 0.24f, 0.22f, 0.22f),
-            StoryIllustrationKind.RovakylaHearth => new Color(0.92f, 0.62f, 0.24f, 0.18f),
-            _ => new Color(0.24f, 0.82f, 0.76f, 0.22f)
-        };
-
-        for (int band = 0; band < 3; band++)
-        {
-            float yBase = sz.Y * (0.16f + band * 0.08f);
-            Vector2 prev = new(0f, yBase);
-            for (int seg = 1; seg <= 20; seg++)
+            Vector2 texSize = tex.GetSize();
+            if (texSize.X > 1f && texSize.Y > 1f)
             {
-                float x = (seg / 20f) * sz.X;
-                float y = yBase + MathF.Sin(seg * 0.55f + band * 1.4f) * 16f;
-                Vector2 cur = new(x, y);
-                DrawLine(prev, cur, auroraCol, 14f - band * 3f, true);
-                prev = cur;
+                // Cover full viewport while applying subtle Ken Burns 1.00x -> 1.075x zoom & drift
+                float zoom = 1.0f + Mathf.Clamp(KenBurnsProgress, 0f, 1f) * 0.075f;
+                float scale = MathF.Max(sz.X / texSize.X, sz.Y / texSize.Y) * zoom;
+                Vector2 drawSize = texSize * scale;
+                float driftX = (((int)Kind % 2 == 0) ? -1f : 1f) * (KenBurnsProgress - 0.5f) * 24f;
+                Vector2 pos = (sz - drawSize) * 0.5f + new Vector2(driftX, -KenBurnsProgress * 10f);
+                DrawTextureRect(tex, new Rect2(pos, drawSize), false);
             }
         }
 
-        // Crisp winter stars
-        var rng = new Random(107 + (int)Kind * 31);
-        for (int s = 0; s < 38; s++)
+        // Top & bottom cinema letterbox gradient vignette so movie subtitles pop cleanly over the painting
+        int steps = 20;
+        float bottomBandH = sz.Y * 0.34f;
+        for (int i = 0; i < steps; i++)
         {
-            var sp = new Vector2((float)rng.NextDouble() * sz.X, (float)rng.NextDouble() * sz.Y * 0.58f);
-            DrawCircle(sp, s % 5 == 0 ? 1.8f : 1.1f, new Color(0.92f, 0.96f, 1.0f, 0.65f));
+            float t0 = i / (float)steps;
+            float alpha = t0 * t0 * 0.90f;
+            float y = sz.Y - bottomBandH + (t0 * bottomBandH);
+            DrawRect(new Rect2(0f, y, sz.X, (bottomBandH / steps) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
         }
 
-        // Distant Lapland Fell Ridge
-        Vector2[] farFell =
+        float topBandH = sz.Y * 0.14f;
+        for (int i = 0; i < 10; i++)
         {
-            new(0f, sz.Y * 0.68f),
-            new(sz.X * 0.22f, sz.Y * 0.44f),
-            new(sz.X * 0.48f, sz.Y * 0.56f),
-            new(sz.X * 0.76f, sz.Y * 0.38f),
-            new(sz.X, sz.Y * 0.58f),
-            new(sz.X, sz.Y),
-            new(0f, sz.Y)
+            float alpha = (1f - (i / 10f)) * 0.72f;
+            float y = (i / 10f) * topBandH;
+            DrawRect(new Rect2(0f, y, sz.X, (topBandH / 10f) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
+        }
+    }
+
+    private static Texture2D? GetOrLoadPainting(StoryIllustrationKind kind)
+    {
+        if (RenderingServer.GetRenderingDevice() is null)
+        {
+            return null;
+        }
+
+        if (CachedPaintings.TryGetValue(kind, out Texture2D? cached) && cached is not null && GodotObject.IsInstanceValid(cached))
+        {
+            return cached;
+        }
+
+        string resPath = kind switch
+        {
+            StoryIllustrationKind.PermafrostExcavation => "res://Assets/Storyboards/story_permafrost_excavation.jpg",
+            StoryIllustrationKind.RoutamuuriWall => "res://Assets/Storyboards/story_routamuuri_wall.jpg",
+            StoryIllustrationKind.RovakylaHearth => "res://Assets/Storyboards/story_rovakyla_village.jpg",
+            StoryIllustrationKind.KorvatunturiTrapper => "res://Assets/Storyboards/story_korvatunturi_trapper.jpg",
+            StoryIllustrationKind.FrozenInarinlampi => "res://Assets/Storyboards/story_frozen_inarinlampi.jpg",
+            StoryIllustrationKind.SevenSeitaStones => "res://Assets/Storyboards/story_seven_seita.jpg",
+            _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
         };
-        DrawColoredPolygon(farFell, new Color(0.09f, 0.12f, 0.17f, 1f));
 
-        // Snowy foreground ground plane
-        DrawRect(new Rect2(0f, sz.Y * 0.68f, sz.X, sz.Y * 0.32f), new Color(0.76f, 0.82f, 0.89f, 1f), true);
-        DrawRect(new Rect2(0f, sz.Y * 0.80f, sz.X, sz.Y * 0.20f), new Color(0.62f, 0.69f, 0.78f, 1f), true);
-
-        // Scene-specific woodcut focal artwork
-        switch (Kind)
+        string absPath = ProjectSettings.GlobalizePath(resPath);
+        if (System.IO.File.Exists(absPath))
         {
-            case StoryIllustrationKind.RoutamuuriWall:
-                DrawRoutamuuriScene(sz);
-                break;
-            case StoryIllustrationKind.PermafrostExcavation:
-                DrawExcavationScene(sz);
-                break;
-            case StoryIllustrationKind.RovakylaHearth:
-                DrawRovakylaCabinScene(sz);
-                break;
-            case StoryIllustrationKind.KorvatunturiTrapper:
-                DrawTrapperSleighScene(sz);
-                break;
-            case StoryIllustrationKind.FrozenInarinlampi:
-                DrawFrozenLakeScene(sz);
-                break;
-            case StoryIllustrationKind.SevenSeitaStones:
-                DrawSeitaStonesScene(sz);
-                break;
-        }
-
-        // Pine tree silhouettes framing left & right edges
-        DrawSpruceSilhouette(new Vector2(sz.X * 0.07f, sz.Y * 0.86f), 46f);
-        DrawSpruceSilhouette(new Vector2(sz.X * 0.13f, sz.Y * 0.90f), 34f);
-        DrawSpruceSilhouette(new Vector2(sz.X * 0.92f, sz.Y * 0.88f), 48f);
-
-        // Crisp bronze woodcut border
-        DrawRect(new Rect2(Vector2.Zero, sz), UiThemeHelper.BronzeBorder, false, 2.0f);
-    }
-
-    private void DrawRoutamuuriScene(Vector2 sz)
-    {
-        // Colossal black stone wall across horizon + glowing cyan Iron Gate + crooked road sign
-        DrawRect(new Rect2(0f, sz.Y * 0.44f, sz.X, sz.Y * 0.25f), new Color(0.07f, 0.08f, 0.10f), true);
-        for (int b = 0; b < 14; b++)
-        {
-            DrawRect(new Rect2(b * (sz.X / 14f) + 4f, sz.Y * 0.41f, (sz.X / 14f) - 8f, sz.Y * 0.04f), new Color(0.07f, 0.08f, 0.10f), true);
-        }
-
-        // Glowing Gate Archway
-        Rect2 gate = new(sz.X * 0.44f, sz.Y * 0.49f, sz.X * 0.12f, sz.Y * 0.20f);
-        DrawRect(gate, new Color(0.04f, 0.05f, 0.07f), true);
-        DrawRect(gate, new Color(0.36f, 0.90f, 1.0f), false, 2.2f);
-        DrawLine(new Vector2(sz.X * 0.50f, gate.Position.Y), new Vector2(sz.X * 0.50f, gate.End.Y), new Color(0.36f, 0.90f, 1.0f), 2.0f);
-
-        // Winding gravel road & crooked wooden signpost in snow
-        Vector2[] road =
-        {
-            new(sz.X * 0.46f, sz.Y * 0.69f),
-            new(sz.X * 0.54f, sz.Y * 0.69f),
-            new(sz.X * 0.64f, sz.Y),
-            new(sz.X * 0.36f, sz.Y)
-        };
-        DrawColoredPolygon(road, new Color(0.32f, 0.26f, 0.20f));
-        DrawLine(new Vector2(sz.X * 0.65f, sz.Y * 0.88f), new Vector2(sz.X * 0.66f, sz.Y * 0.72f), new Color(0.16f, 0.12f, 0.09f), 4f);
-        DrawRect(new Rect2(sz.X * 0.62f, sz.Y * 0.73f, 38f, 12f), new Color(0.28f, 0.20f, 0.13f), true);
-        DrawCircle(new Vector2(sz.X * 0.675f, sz.Y * 0.76f), 4.2f, new Color(1.0f, 0.82f, 0.32f));
-    }
-
-    private void DrawExcavationScene(Vector2 sz)
-    {
-        // Deep blasted permafrost pit with giant ancient antlers jutting out of the ice
-        Vector2[] pit =
-        {
-            new(sz.X * 0.22f, sz.Y * 0.68f),
-            new(sz.X * 0.78f, sz.Y * 0.68f),
-            new(sz.X * 0.64f, sz.Y * 0.94f),
-            new(sz.X * 0.36f, sz.Y * 0.94f)
-        };
-        DrawColoredPolygon(pit, new Color(0.06f, 0.09f, 0.14f));
-
-        Vector2 root = new(sz.X * 0.50f, sz.Y * 0.86f);
-        Color hornCol = new(0.88f, 0.82f, 0.68f);
-        DrawLine(root, root + new Vector2(-68f, -78f), hornCol, 5.5f, true);
-        DrawLine(root + new Vector2(-38f, -44f), root + new Vector2(-76f, -36f), hornCol, 3.8f, true);
-        DrawLine(root + new Vector2(-52f, -60f), root + new Vector2(-42f, -96f), hornCol, 3.8f, true);
-
-        DrawLine(root, root + new Vector2(68f, -78f), hornCol, 5.5f, true);
-        DrawLine(root + new Vector2(38f, -44f), root + new Vector2(76f, -36f), hornCol, 3.8f, true);
-        DrawLine(root + new Vector2(52f, -60f), root + new Vector2(42f, -96f), hornCol, 3.8f, true);
-
-        // Two glowing red eyes down in the sawdust & ice
-        DrawCircle(root + new Vector2(-11f, -10f), 3.4f, new Color(1.0f, 0.24f, 0.20f));
-        DrawCircle(root + new Vector2(11f, -10f), 3.4f, new Color(1.0f, 0.24f, 0.20f));
-    }
-
-    private void DrawRovakylaCabinScene(Vector2 sz)
-    {
-        // Snow-roofed timber cabin with warm lit windows + wolf eyes in the dark trees
-        Rect2 cabin = new(sz.X * 0.34f, sz.Y * 0.54f, sz.X * 0.26f, sz.Y * 0.22f);
-        DrawRect(cabin, new Color(0.22f, 0.14f, 0.09f), true);
-        Vector2[] roof =
-        {
-            new(cabin.Position.X - 14f, cabin.Position.Y + 4f),
-            new(cabin.Position.X + cabin.Size.X * 0.5f, cabin.Position.Y - 34f),
-            new(cabin.End.X + 14f, cabin.Position.Y + 4f)
-        };
-        DrawColoredPolygon(roof, new Color(0.92f, 0.95f, 0.99f));
-
-        // Glowing hearth windows
-        DrawRect(new Rect2(cabin.Position.X + 22f, cabin.Position.Y + 18f, 26f, 22f), new Color(1.0f, 0.78f, 0.32f), true);
-        DrawRect(new Rect2(cabin.End.X - 48f, cabin.Position.Y + 18f, 26f, 22f), new Color(1.0f, 0.78f, 0.32f), true);
-
-        // Glowing amber wolf eyes peering from the right snowbank
-        for (int w = 0; w < 3; w++)
-        {
-            Vector2 wp = new(sz.X * (0.74f + w * 0.06f), sz.Y * (0.74f + (w % 2) * 0.04f));
-            DrawCircle(wp, 2.4f, new Color(1.0f, 0.68f, 0.16f));
-            DrawCircle(wp + new Vector2(5.5f, 0f), 2.4f, new Color(1.0f, 0.68f, 0.16f));
-        }
-    }
-
-    private void DrawTrapperSleighScene(Vector2 sz)
-    {
-        // Overturned red sleigh + iron cage bars + proud white reindeer Valkko + golden sleigh-bells
-        Vector2 sc = new(sz.X * 0.38f, sz.Y * 0.78f);
-        DrawRect(new Rect2(sc - new Vector2(54f, 24f), new Vector2(108f, 36f)), new Color(0.62f, 0.13f, 0.14f), true);
-        for (int bar = -42; bar <= 42; bar += 14)
-        {
-            DrawLine(sc + new Vector2(bar, -52f), sc + new Vector2(bar, -24f), new Color(0.22f, 0.24f, 0.28f), 2.5f);
-        }
-        DrawLine(sc + new Vector2(-46f, -52f), sc + new Vector2(46f, -52f), new Color(0.22f, 0.24f, 0.28f), 3f);
-
-        // Brass sleigh-bells gleaming in the snow
-        DrawCircle(sc + new Vector2(72f, 12f), 6.5f, new Color(1.0f, 0.84f, 0.26f));
-        DrawCircle(sc + new Vector2(88f, 16f), 5.5f, new Color(1.0f, 0.84f, 0.26f));
-
-        // White Reindeer Valkko silhouette on right
-        Vector2 rc = new(sz.X * 0.68f, sz.Y * 0.74f);
-        Color whiteFur = new(0.95f, 0.96f, 0.98f);
-        DrawRect(new Rect2(rc - new Vector2(28f, 12f), new Vector2(56f, 22f)), whiteFur, true);
-        DrawLine(rc + new Vector2(-22f, 10f), rc + new Vector2(-24f, 38f), whiteFur, 4.5f);
-        DrawLine(rc + new Vector2(22f, 10f), rc + new Vector2(24f, 38f), whiteFur, 4.5f);
-        DrawLine(rc + new Vector2(-24f, -8f), rc + new Vector2(-36f, -34f), whiteFur, 8f);
-        DrawCircle(rc + new Vector2(-42f, -36f), 9f, whiteFur);
-        DrawLine(rc + new Vector2(-38f, -44f), rc + new Vector2(-22f, -68f), new Color(0.88f, 0.82f, 0.68f), 3f);
-        DrawLine(rc + new Vector2(-38f, -44f), rc + new Vector2(-52f, -64f), new Color(0.88f, 0.82f, 0.68f), 3f);
-    }
-
-    private void DrawFrozenLakeScene(Vector2 sz)
-    {
-        // Shimmering blue ice oval + wooden pier + frozen net posts
-        Rect2 lake = new(sz.X * 0.18f, sz.Y * 0.72f, sz.X * 0.64f, sz.Y * 0.20f);
-        DrawRect(lake, new Color(0.46f, 0.74f, 0.90f), true);
-        DrawRect(new Rect2(sz.X * 0.60f, sz.Y * 0.74f, sz.X * 0.22f, 10f), new Color(0.28f, 0.20f, 0.14f), true);
-        DrawCircle(new Vector2(sz.X * 0.61f, sz.Y * 0.68f), 5.0f, new Color(1.0f, 0.80f, 0.32f));
-        DrawLine(new Vector2(sz.X * 0.61f, sz.Y * 0.68f), new Vector2(sz.X * 0.61f, sz.Y * 0.76f), new Color(0.22f, 0.16f, 0.11f), 3f);
-    }
-
-    private void DrawSeitaStonesScene(Vector2 sz)
-    {
-        // Seven jagged monoliths with glowing cyan runes
-        for (int i = 0; i < 7; i++)
-        {
-            float x = sz.X * (0.22f + i * 0.093f);
-            float h = (i == 3 ? 74f : 48f + (i % 2) * 14f);
-            float y = sz.Y * 0.78f;
-            DrawRect(new Rect2(x - 10f, y - h, 20f, h), new Color(0.14f, 0.16f, 0.20f), true);
-            DrawLine(new Vector2(x, y - h + 14f), new Vector2(x, y - 14f), new Color(0.32f, 0.90f, 1.0f), 2.5f);
-        }
-    }
-
-    private void DrawSpruceSilhouette(Vector2 basePos, float height)
-    {
-        Color darkPine = new(0.05f, 0.08f, 0.09f);
-        for (int tier = 0; tier < 3; tier++)
-        {
-            float yBot = basePos.Y - tier * (height * 0.28f);
-            float yTop = yBot - height * 0.45f;
-            float halfW = (height * 0.34f) * (1f - tier * 0.22f);
-            DrawColoredPolygon(new[]
+            var img = new Image();
+            if (img.Load(absPath) == Error.Ok)
             {
-                new Vector2(basePos.X, yTop),
-                new Vector2(basePos.X + halfW, yBot),
-                new Vector2(basePos.X - halfW, yBot)
-            }, darkPine);
+                ImageTexture created = ImageTexture.CreateFromImage(img);
+                CachedPaintings[kind] = created;
+                return created;
+            }
         }
+
+        if (ResourceLoader.Exists(resPath) && GD.Load<Texture2D>(resPath) is { } importedTex)
+        {
+            CachedPaintings[kind] = importedTex;
+            return importedTex;
+        }
+
+        return null;
     }
 }
 
 /// <summary>
-/// Full-screen static illustrated storyboard modal presenting dark-humored Finnish Lapland tales
-/// (Prologue on Character Creation + Frontier Side Stories on Quest Acceptance or from the Journal).
+/// Full-screen painted Nordic winter storyboard player with slow Ken Burns camera motion,
+/// spoken storyteller voiceover (toggleable), and timed movie subtitles over the bottom vignette.
 /// </summary>
 public partial class StoryScreenOverlay : Control
 {
     public event Action? Closed;
 
+    private StoryCinematicBackdrop _backdrop = null!;
     private Label _titleLabel = null!;
-    private Label _subtitleLabel = null!;
-    private StoryIllustrationCanvas _illustration = null!;
-    private Label _chapterLabel = null!;
-    private Label _bodyLabel = null!;
+    private Label _chapterBadgeLabel = null!;
+    private Label _subtitleTextLabel = null!;
+    private ProgressBar _beatProgressBar = null!;
     private Label _pageIndicatorLabel = null!;
+    private Button _voiceToggleButton = null!;
     private Button _prevButton = null!;
     private Button _nextButton = null!;
 
     private NordicStoryDefinition? _activeStory;
     private int _slideIndex;
+    private readonly List<string> _subtitleBeats = new();
+    private int _beatIndex;
+    private float _beatDuration = 5.5f;
+    private float _beatElapsed;
+    private float _slideElapsed;
+    private bool _voiceEnabled = true;
+    private string? _resolvedVoiceId;
+    private bool _voiceChecked;
 
     /// <inheritdoc />
     public override void _Ready()
@@ -280,6 +145,34 @@ public partial class StoryScreenOverlay : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
         BuildLayout();
+    }
+
+    /// <inheritdoc />
+    public override void _Process(double delta)
+    {
+        if (!Visible || _activeStory is null)
+        {
+            return;
+        }
+
+        float dt = (float)delta;
+        _slideElapsed += dt;
+        _beatElapsed += dt;
+
+        float totalSlideEst = MathF.Max(6f, _subtitleBeats.Count * 6.0f);
+        _backdrop.KenBurnsProgress = Mathf.Clamp(_slideElapsed / totalSlideEst, 0f, 1f);
+        _backdrop.QueueRedraw();
+
+        if (_beatProgressBar is not null)
+        {
+            _beatProgressBar.Value = Mathf.Clamp(_beatElapsed / MathF.Max(1f, _beatDuration), 0f, 1f);
+        }
+
+        bool stillSpeaking = _voiceEnabled && !string.IsNullOrEmpty(_resolvedVoiceId) && DisplayServer.TtsIsSpeaking();
+        if (_beatElapsed >= _beatDuration && !stillSpeaking)
+        {
+            AdvanceBeatOrSlide(manualClick: false);
+        }
     }
 
     /// <inheritdoc />
@@ -294,13 +187,14 @@ public partial class StoryScreenOverlay : Control
         {
             if (key.Keycode is Key.Space or Key.Enter or Key.Right or Key.D)
             {
-                OnNextOrFinishPressed();
+                AdvanceBeatOrSlide(manualClick: true);
                 GetViewport().SetInputAsHandled();
             }
             else if (key.Keycode is Key.Left or Key.A && _slideIndex > 0)
             {
+                StopTtsSafe();
                 _slideIndex--;
-                RefreshSlide();
+                StartSlide();
                 GetViewport().SetInputAsHandled();
             }
         }
@@ -308,168 +202,386 @@ public partial class StoryScreenOverlay : Control
 
     public void OpenStory(NordicStoryDefinition story)
     {
+        EnsureNarratorVoiceResolved();
         _activeStory = story;
         _slideIndex = 0;
-        RefreshSlide();
+        StartSlide();
     }
 
-    private void RefreshSlide()
+    public void StopNarrationAndClose()
+    {
+        StopTtsSafe();
+        Closed?.Invoke();
+    }
+
+    private void StartSlide()
     {
         if (_activeStory is null || _activeStory.Slides.Count == 0 || _titleLabel is null)
         {
             return;
         }
 
+        StopTtsSafe();
         _slideIndex = Math.Clamp(_slideIndex, 0, _activeStory.Slides.Count - 1);
         NordicStorySlide slide = _activeStory.Slides[_slideIndex];
-        int total = _activeStory.Slides.Count;
 
-        _titleLabel.Text = _activeStory.Title;
-        _subtitleLabel.Text = _activeStory.Subtitle;
-        _illustration.Kind = slide.Illustration;
-        _illustration.QueueRedraw();
+        _titleLabel.Text = $"{_activeStory.Title}   —   {_activeStory.Subtitle}";
+        _chapterBadgeLabel.Text = slide.ChapterCaption;
+        _backdrop.Kind = slide.Illustration;
+        _slideElapsed = 0f;
+        _backdrop.KenBurnsProgress = 0f;
+        _backdrop.QueueRedraw();
 
-        _chapterLabel.Text = slide.ChapterCaption;
-        _bodyLabel.Text = slide.BodyText;
-        _pageIndicatorLabel.Text = $"Panel {_slideIndex + 1} of {total}   •   [Space / →] Next   •   [Esc] Skip";
+        NordicAudioService.Play(NordicSfxKind.FrostWind, 0.50f);
 
-        _prevButton.Disabled = _slideIndex <= 0;
-        bool isLast = _slideIndex >= total - 1;
-        _nextButton.Text = isLast ? "Enter the Cold  ✓" : "Next Panel  →";
-        UiThemeHelper.ApplyButtonTheme(_nextButton, isPrimary: true, fontSize: 15);
+        SplitIntoSubtitleBeats(slide.BodyText, _subtitleBeats);
+        _beatIndex = 0;
+        StartCurrentSubtitleBeat();
     }
 
-    private void OnNextOrFinishPressed()
+    private void StartCurrentSubtitleBeat()
     {
-        if (_activeStory is null)
+        if (_activeStory is null || _subtitleBeats.Count == 0)
         {
-            Closed?.Invoke();
             return;
         }
 
-        NordicAudioService.Play(NordicSfxKind.FrostWind, 0.55f);
+        _beatIndex = Math.Clamp(_beatIndex, 0, _subtitleBeats.Count - 1);
+        string line = _subtitleBeats[_beatIndex];
+        _subtitleTextLabel.Text = line;
+
+        // Estimate comfortable reading & spoken duration (~15 chars/sec, clamped 4.2s..9.5s)
+        _beatDuration = Mathf.Clamp(1.8f + (line.Length / 16.5f), 4.2f, 9.5f);
+        _beatElapsed = 0f;
+
+        int totalSlides = _activeStory.Slides.Count;
+        _pageIndicatorLabel.Text =
+            $"Scene {_slideIndex + 1} / {totalSlides}  (Subtitle {_beatIndex + 1}/{_subtitleBeats.Count})   •   [Space / Click] Next   •   [Esc] Skip";
+
+        _prevButton.Disabled = _slideIndex <= 0 && _beatIndex <= 0;
+        bool isVeryEnd = _slideIndex >= totalSlides - 1 && _beatIndex >= _subtitleBeats.Count - 1;
+        _nextButton.Text = isVeryEnd ? "Enter Lapland  ✓" : "Next  →";
+        UiThemeHelper.ApplyButtonTheme(_nextButton, isPrimary: true, fontSize: 14);
+
+        SpeakBeatIfEnabled(line);
+    }
+
+    private void AdvanceBeatOrSlide(bool manualClick)
+    {
+        if (_activeStory is null)
+        {
+            StopNarrationAndClose();
+            return;
+        }
+
+        StopTtsSafe();
+
+        if (_beatIndex < _subtitleBeats.Count - 1)
+        {
+            _beatIndex++;
+            StartCurrentSubtitleBeat();
+            return;
+        }
+
         if (_slideIndex < _activeStory.Slides.Count - 1)
         {
             _slideIndex++;
-            RefreshSlide();
+            StartSlide();
+            return;
         }
-        else
+
+        if (manualClick || _beatElapsed >= _beatDuration)
         {
-            Closed?.Invoke();
+            StopNarrationAndClose();
+        }
+    }
+
+    private static void SplitIntoSubtitleBeats(string rawBody, List<string> dest)
+    {
+        dest.Clear();
+        if (string.IsNullOrWhiteSpace(rawBody))
+        {
+            dest.Add("...");
+            return;
+        }
+
+        string[] paragraphs = rawBody.Split(new[] { "\n\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (string para in paragraphs)
+        {
+            string trimmed = para.Trim();
+            if (trimmed.Length <= 135)
+            {
+                dest.Add(trimmed);
+                continue;
+            }
+
+            // Split longer paragraphs cleanly on sentence boundaries ('. ') so subtitles stay movie-sized (1–2 lines)!
+            int start = 0;
+            while (start < trimmed.Length)
+            {
+                int searchFrom = Math.Min(trimmed.Length - 1, start + 55);
+                int dot = trimmed.IndexOf(". ", searchFrom, StringComparison.Ordinal);
+                if (dot < 0 || dot - start > 175)
+                {
+                    dest.Add(trimmed[start..].Trim());
+                    break;
+                }
+
+                dest.Add(trimmed[start..(dot + 1)].Trim());
+                start = dot + 2;
+            }
+        }
+
+        if (dest.Count == 0)
+        {
+            dest.Add(rawBody.Trim());
+        }
+    }
+
+    private void EnsureNarratorVoiceResolved()
+    {
+        if (_voiceChecked)
+        {
+            return;
+        }
+        _voiceChecked = true;
+
+        if (string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            string[] enVoices = DisplayServer.TtsGetVoicesForLanguage("en");
+            if (enVoices is { Length: > 0 })
+            {
+                // Prefer a deeper male/natural voice if installed (e.g. David / Ryan / George / Mark)
+                _resolvedVoiceId = enVoices[0];
+                foreach (string v in enVoices)
+                {
+                    if (v.Contains("David", StringComparison.OrdinalIgnoreCase) ||
+                        v.Contains("George", StringComparison.OrdinalIgnoreCase) ||
+                        v.Contains("Mark", StringComparison.OrdinalIgnoreCase) ||
+                        v.Contains("Guy", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _resolvedVoiceId = v;
+                        break;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            _resolvedVoiceId = null;
+        }
+    }
+
+    private void SpeakBeatIfEnabled(string text)
+    {
+        if (!_voiceEnabled || string.IsNullOrEmpty(_resolvedVoiceId))
+        {
+            return;
+        }
+
+        float vol = NordicAudioService.Instance?.MasterVolume ?? 0.72f;
+        if (vol <= 0.02f)
+        {
+            return;
+        }
+
+        try
+        {
+            DisplayServer.TtsStop();
+            DisplayServer.TtsSpeak(text, _resolvedVoiceId, Mathf.Clamp(Mathf.RoundToInt(vol * 85f), 10, 100), 0.86f, 0.94f);
+        }
+        catch
+        {
+            // Ignore OS TTS unavailability gracefully; timed subtitles still advance smoothly.
+        }
+    }
+
+    private static void StopTtsSafe()
+    {
+        if (string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            DisplayServer.TtsStop();
+        }
+        catch
+        {
+            // Safe no-op
         }
     }
 
     private void BuildLayout()
     {
-        var scrim = new ColorRect
+        // Full-bleed painted Lapland concept-art backdrop (clicking anywhere advances subtitle/scene!)
+        _backdrop = new StoryCinematicBackdrop
         {
-            Color = new Color(0.015f, 0.02f, 0.03f, 0.94f),
             MouseFilter = MouseFilterEnum.Stop
         };
-        scrim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(scrim);
-
-        var center = new CenterContainer();
-        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(center);
-
-        var frame = new PanelContainer
+        _backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _backdrop.GuiInput += @ev =>
         {
-            CustomMinimumSize = new Vector2(860f, 610f)
+            if (@ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                AdvanceBeatOrSlide(manualClick: true);
+                _backdrop.AcceptEvent();
+            }
         };
-        frame.AddThemeStyleboxOverride(
-            "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 2, 6, 28, 22));
-        center.AddChild(frame);
+        AddChild(_backdrop);
 
-        var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 12);
-        frame.AddChild(vbox);
+        // Top subtle header bar (Story Title + Narrator Toggle + Skip)
+        var topMargin = new MarginContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        topMargin.SetAnchorsPreset(LayoutPreset.TopWide);
+        topMargin.OffsetBottom = 68f;
+        topMargin.AddThemeConstantOverride("margin_left", 36);
+        topMargin.AddThemeConstantOverride("margin_right", 36);
+        topMargin.AddThemeConstantOverride("margin_top", 18);
+        AddChild(topMargin);
 
-        // Header
         var topRow = new HBoxContainer();
-        vbox.AddChild(topRow);
+        topRow.AddThemeConstantOverride("separation", 12);
+        topMargin.AddChild(topRow);
 
-        var titleStack = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        titleStack.AddThemeConstantOverride("separation", 2);
-        topRow.AddChild(titleStack);
+        _titleLabel = UiThemeHelper.CreateStyledLabel("THE ROUTAMUURI", new Color(0.92f, 0.84f, 0.62f, 0.92f), 15);
+        _titleLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        topRow.AddChild(_titleLabel);
 
-        _titleLabel = UiThemeHelper.CreateSectionHeader("TALE OF THE ROUTAMUURI", 20);
-        titleStack.AddChild(_titleLabel);
+        _voiceToggleButton = new Button
+        {
+            Text = "🔊 Narrator: ON",
+            CustomMinimumSize = new Vector2(142f, 34f)
+        };
+        UiThemeHelper.ApplyButtonTheme(_voiceToggleButton, fontSize: 12);
+        _voiceToggleButton.Pressed += () =>
+        {
+            _voiceEnabled = !_voiceEnabled;
+            _voiceToggleButton.Text = _voiceEnabled ? "🔊 Narrator: ON" : "🔇 Narrator: OFF";
+            if (!_voiceEnabled)
+            {
+                StopTtsSafe();
+            }
+            else if (_subtitleBeats.Count > 0)
+            {
+                SpeakBeatIfEnabled(_subtitleBeats[Math.Clamp(_beatIndex, 0, _subtitleBeats.Count - 1)]);
+            }
+        };
+        topRow.AddChild(_voiceToggleButton);
 
-        _subtitleLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.MutedText, 13);
-        titleStack.AddChild(_subtitleLabel);
-
-        var skipBtn = new Button { Text = "Skip Story [Esc]" };
-        UiThemeHelper.ApplyButtonTheme(skipBtn, fontSize: 13);
-        skipBtn.Pressed += () => Closed?.Invoke();
+        var skipBtn = new Button
+        {
+            Text = "Skip Story [Esc]",
+            CustomMinimumSize = new Vector2(138f, 34f)
+        };
+        UiThemeHelper.ApplyButtonTheme(skipBtn, fontSize: 12);
+        skipBtn.Pressed += StopNarrationAndClose;
         topRow.AddChild(skipBtn);
 
-        vbox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
-
-        // Procedural Woodcut Story Illustration Frame
-        _illustration = new StoryIllustrationCanvas
+        // Bottom Cinematic Movie Subtitle Overlay + Controls
+        var bottomMargin = new MarginContainer
         {
-            CustomMinimumSize = new Vector2(800f, 248f),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        vbox.AddChild(_illustration);
+        bottomMargin.SetAnchorsPreset(LayoutPreset.BottomWide);
+        bottomMargin.OffsetTop = -235f;
+        bottomMargin.OffsetBottom = 0f;
+        bottomMargin.AddThemeConstantOverride("margin_left", 140);
+        bottomMargin.AddThemeConstantOverride("margin_right", 140);
+        bottomMargin.AddThemeConstantOverride("margin_bottom", 24);
+        AddChild(bottomMargin);
 
-        // Story Caption & Deadpan Narrative Box
-        var textCard = new PanelContainer
+        var bottomVBox = new VBoxContainer
         {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 165f)
+            Alignment = BoxContainer.AlignmentMode.End,
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        textCard.AddThemeStyleboxOverride(
-            "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 18, 14));
-        vbox.AddChild(textCard);
+        bottomVBox.AddThemeConstantOverride("separation", 10);
+        bottomMargin.AddChild(bottomVBox);
 
-        var textVBox = new VBoxContainer();
-        textVBox.AddThemeConstantOverride("separation", 8);
-        textCard.AddChild(textVBox);
+        _chapterBadgeLabel = UiThemeHelper.CreateStyledLabel("I. THE DAY WINTER BROKE", UiThemeHelper.GoldAccent, 14);
+        _chapterBadgeLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _chapterBadgeLabel.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.02f, 0.04f, 0.98f));
+        _chapterBadgeLabel.AddThemeConstantOverride("outline_size", 6);
+        bottomVBox.AddChild(_chapterBadgeLabel);
 
-        _chapterLabel = UiThemeHelper.CreateStyledLabel("CHAPTER I", UiThemeHelper.GoldAccent, 15);
-        textVBox.AddChild(_chapterLabel);
+        // Movie-style crisp outlined subtitle text directly over the painted winter art!
+        _subtitleTextLabel = new Label
+        {
+            Text = "",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(0f, 68f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _subtitleTextLabel.AddThemeColorOverride("font_color", new Color(0.98f, 0.96f, 0.90f, 1.0f));
+        _subtitleTextLabel.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.025f, 0.04f, 0.98f));
+        _subtitleTextLabel.AddThemeConstantOverride("outline_size", 9);
+        _subtitleTextLabel.AddThemeFontSizeOverride("font_size", 22);
+        bottomVBox.AddChild(_subtitleTextLabel);
 
-        _bodyLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.ParchmentText, 15, wrap: true);
-        _bodyLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
-        textVBox.AddChild(_bodyLabel);
+        _beatProgressBar = new ProgressBar
+        {
+            ShowPercentage = false,
+            MinValue = 0.0,
+            MaxValue = 1.0,
+            Value = 0.0,
+            CustomMinimumSize = new Vector2(420f, 4f),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        UiThemeHelper.ApplyProgressBarTheme(_beatProgressBar, UiThemeHelper.GoldAccent, new Color(1f, 1f, 1f, 0.12f), new Color(0f, 0f, 0f, 0f), 2);
+        bottomVBox.AddChild(_beatProgressBar);
 
-        // Footer Navigation
         var navRow = new HBoxContainer();
-        navRow.AddThemeConstantOverride("separation", 12);
-        vbox.AddChild(navRow);
+        navRow.AddThemeConstantOverride("separation", 14);
+        bottomVBox.AddChild(navRow);
 
         _prevButton = new Button
         {
             Text = "← Previous",
-            CustomMinimumSize = new Vector2(130f, 40f)
+            CustomMinimumSize = new Vector2(118f, 34f)
         };
-        UiThemeHelper.ApplyButtonTheme(_prevButton, fontSize: 14);
+        UiThemeHelper.ApplyButtonTheme(_prevButton, fontSize: 13);
         _prevButton.Pressed += () =>
         {
-            if (_slideIndex > 0)
+            StopTtsSafe();
+            if (_beatIndex > 0)
+            {
+                _beatIndex--;
+                StartCurrentSubtitleBeat();
+            }
+            else if (_slideIndex > 0)
             {
                 _slideIndex--;
-                RefreshSlide();
+                StartSlide();
             }
         };
         navRow.AddChild(_prevButton);
 
-        _pageIndicatorLabel = UiThemeHelper.CreateStyledLabel("Panel 1 of 4", UiThemeHelper.MutedText, 13);
+        _pageIndicatorLabel = UiThemeHelper.CreateStyledLabel("", new Color(0.76f, 0.78f, 0.82f, 0.88f), 12);
         _pageIndicatorLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _pageIndicatorLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _pageIndicatorLabel.AddThemeColorOverride("font_outline_color", Colors.Black);
+        _pageIndicatorLabel.AddThemeConstantOverride("outline_size", 4);
         navRow.AddChild(_pageIndicatorLabel);
 
         _nextButton = new Button
         {
-            Text = "Next Panel  →",
-            CustomMinimumSize = new Vector2(175f, 40f)
+            Text = "Next  →",
+            CustomMinimumSize = new Vector2(148f, 34f)
         };
-        UiThemeHelper.ApplyButtonTheme(_nextButton, isPrimary: true, fontSize: 15);
-        _nextButton.Pressed += OnNextOrFinishPressed;
+        UiThemeHelper.ApplyButtonTheme(_nextButton, isPrimary: true, fontSize: 14);
+        _nextButton.Pressed += () => AdvanceBeatOrSlide(manualClick: true);
         navRow.AddChild(_nextButton);
     }
 }
