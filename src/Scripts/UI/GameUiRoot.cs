@@ -37,6 +37,7 @@ public partial class GameUiRoot : CanvasLayer
 
     private bool _isHeadless;
     private bool _isSelfTest;
+    private bool _titleHiddenForStory;
     private bool _manualPauseActive;
     private bool _focusLostPaused;
 
@@ -624,8 +625,16 @@ public partial class GameUiRoot : CanvasLayer
         {
             CloseAllModalsInternal();
         }
+        else
+        {
+            // Launched from the Title / Champions screen: hide the menu while the prologue plays, restore it on close.
+            _titleHiddenForStory = true;
+            _titleOverlay.Visible = false;
+        }
+
         _storyOverlay.OpenStory(story);
         _storyOverlay.Visible = true;
+        MoveChild(_storyOverlay, GetChildCount() - 1); // Always draw the story above every other overlay
         SyncModalAndMouseState();
     }
 
@@ -716,6 +725,11 @@ public partial class GameUiRoot : CanvasLayer
         _storyOverlay.Closed += () =>
         {
             _storyOverlay.Visible = false;
+            if (_titleHiddenForStory)
+            {
+                _titleHiddenForStory = false;
+                _titleOverlay.Visible = true;
+            }
             SyncModalAndMouseState();
             if (!_titleOverlay.Visible && !_focusLostPaused)
             {
@@ -745,6 +759,7 @@ public partial class GameUiRoot : CanvasLayer
     private void OnSessionStarted()
     {
         _manualPauseActive = false;
+        _titleHiddenForStory = false;
         _titleOverlay.Visible = false;
         _deathRecapOverlay.Visible = false;
         _hudOverlay.Visible = true;
