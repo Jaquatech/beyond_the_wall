@@ -128,6 +128,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private float _committedHalfArcRad;
     private bool _motionHitDelivered;
     private int _comboSequenceStep;
+    private int _flankSlotIndex;
+    private float _separationRefreshTimer;
+    private Vector3 _cachedSeparationVec;
+    private readonly List<Vector3> _nearbyAllyPositions = new(8);
 
     private bool _isAggroed;
     private bool _isDead;
@@ -283,6 +287,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     public override void _Ready()
     {
         AddToGroup("damageable_enemies");
+        _flankSlotIndex = Math.Abs((int)(GetInstanceId() % 6));
         CollisionLayer = 1;
         CollisionMask = 1;
         FloorSnapLength = 0.35f;
@@ -864,6 +869,113 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         }
     }
 
+    /// <summary>
+    /// Computes a deterministic perimeter surround coordinate around <paramref name="heroPos"/> so packs of melee
+    /// enemies spread around the hero into distinct flanking arcs instead of queuing single-file.
+    /// </summary>
+    public static Vector3 ComputeFlankApproachTarget(
+        Vector3 heroPos,
+        Vector3 selfPos,
+        Vector3 heroFacingFlat,
+        float desiredRingRadius,
+        int slotIndex,
+        int slotCount = 6)
+    {
+        int count = Math.Max(1, slotCount);
+        int normalizedSlot = ((slotIndex % count) + count) % count;
+
+        Vector3 baseDir = new(heroFacingFlat.X, 0f, heroFacingFlat.Z);
+        float baseYaw = baseDir.LengthSquared() > 0.0001f
+            ? MathF.Atan2(baseDir.X, baseDir.Z)
+            : 0f;
+
+        // Evenly space slots around 360° (with slight offset so slot 0 doesn't mirror strictly head-on if others take flanks)
+        float slotAngle = baseYaw + ((normalizedSlot + 0.5f) * (MathF.Tau / count));
+        Vector3 ringOffset = new(MathF.Sin(slotAngle) * desiredRingRadius, 0f, MathF.Cos(slotAngle) * desiredRingRadius);
+        Vector3 slotTarget = new(heroPos.X + ringOffset.X, selfPos.Y, heroPos.Z + ringOffset.Z);
+
+        float distToHero = FlatDistance(selfPos, heroPos);
+        if (distToHero > desiredRingRadius * 3.0f)
+        {
+            // Far enemies charge toward the hero directly, then fan smoothly onto their flank slot as they close in.
+            float farBlend = Mathf.Clamp(1.0f - ((distToHero - desiredRingRadius * 3.0f) / 10.0f), 0.25f, 1.0f);
+            return heroPos.Lerp(slotTarget, farBlend);
+        }
+
+        return slotTarget;
+    }
+
+    /// <summary>
+    /// Computes an inverse-distance horizontal repulsion vector pushing away from nearby allied monsters
+    /// within <paramref name="personalRadius"/> to prevent overlapping pack stacking.
+    /// </summary>
+    public static Vector3 ComputePackSeparationVector(
+        Vector3 selfPos,
+        IReadOnlyList<Vector3> siblingPositions,
+        float personalRadius = 1.85f)
+    {
+        if (siblingPositions.Count == 0 || personalRadius <= 0.05f)
+        {
+            return Vector3.Zero;
+        }
+
+        Vector3 accum = Vector3.Zero;
+        float radiusSq = personalRadius * personalRadius;
+
+        for (int i = 0; i < siblingPositions.Count; i++)
+        {
+            Vector3 diff = new(selfPos.X - siblingPositions[i].X, 0f, selfPos.Z - siblingPositions[i].Z);
+            float dSq = diff.LengthSquared();
+            if (dSq > 0.0001f && dSq < radiusSq)
+            {
+                float d = MathF.Sqrt(dSq);
+                float weight = (personalRadius - d) / personalRadius;
+                accum += (diff / d) * weight;
+            }
+        }
+
+        float mag = accum.Length();
+        if (mag > 1.35f)
+        {
+            accum = (accum / mag) * 1.35f;
+        }
+        return accum;
+    }
+
+    private void UpdatePackSeparationIfDue(float dt)
+    {
+        _separationRefreshTimer -= dt;
+        if (_separationRefreshTimer > 0f || !IsInsideTree())
+        {
+            return;
+        }
+
+        _separationRefreshTimer = 0.14f;
+        _nearbyAllyPositions.Clear();
+
+        if (GetTree() is not { } tree)
+        {
+            _cachedSeparationVec = Vector3.Zero;
+            return;
+        }
+
+        foreach (Node n in tree.GetNodesInGroup("damageable_enemies"))
+        {
+            if (n is EnemyAgent3D other && other != this && IsInstanceValid(other) && other.IsAlive &&
+                other.Archetype != EnemyArchetype.TrainingDummy)
+            {
+                float dx = other.GlobalPosition.X - GlobalPosition.X;
+                float dz = other.GlobalPosition.Z - GlobalPosition.Z;
+                if ((dx * dx) + (dz * dz) <= 9.0f)
+                {
+                    _nearbyAllyPositions.Add(other.GlobalPosition);
+                }
+            }
+        }
+
+        _cachedSeparationVec = ComputePackSeparationVector(GlobalPosition, _nearbyAllyPositions, 1.85f);
+    }
+
     private Vector3 ComputeAiMovement(float dt)
     {
         PlayerController3D? player = PlayerController3D.Instance;
@@ -902,9 +1014,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (!_isAggroed)
         {
+            _cachedSeparationVec = Vector3.Zero;
             CancelChoreographedAttack();
             return ReturnToHome(dt);
         }
+
+        UpdatePackSeparationIfDue(dt);
 
         if (_isStrongholdBoss)
         {
@@ -947,30 +1062,52 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             if (distToPlayer < 5.2f)
             {
-                // Backpedal + slight weave when the hero rushes into melee range
+                // Backpedal + slight weave + ally separation when the hero rushes into melee range
                 Vector3 side = new Vector3(-dirToPlayer.Z, 0f, dirToPlayer.X) * (_strafeSign * 0.35f);
-                return (-dirToPlayer + side).Normalized() * (_moveSpeed * 0.72f * speedScale);
+                Vector3 retreat = -dirToPlayer + side + (_cachedSeparationVec * 0.45f);
+                return (retreat.LengthSquared() > 0.001f ? retreat.Normalized() : -dirToPlayer) * (_moveSpeed * 0.72f * speedScale);
             }
             if (distToPlayer <= _standOffDistance + 1.8f)
             {
                 // Gentle arcane strafe while waiting on spell cooldown
-                Vector3 side = new Vector3(-dirToPlayer.Z, 0f, dirToPlayer.X) * _strafeSign;
-                return side * (_moveSpeed * 0.32f * speedScale);
+                Vector3 side = new Vector3(-dirToPlayer.Z, 0f, dirToPlayer.X) * _strafeSign + (_cachedSeparationVec * 0.40f);
+                return (side.LengthSquared() > 0.001f ? side.Normalized() : side) * (_moveSpeed * 0.34f * speedScale);
             }
-            return dirToPlayer * (_moveSpeed * speedScale);
+            Vector3 chase = dirToPlayer + (_cachedSeparationVec * 0.45f);
+            return (chase.LengthSquared() > 0.001f ? chase.Normalized() : dirToPlayer) * (_moveSpeed * speedScale);
         }
 
-        // PHYSICAL MELEE & BOSSES: stop at weapon stand-off reach so they NEVER bumper-car push into the hero!
+        // PHYSICAL MELEE & BOSSES: stop at weapon stand-off reach and spread around perimeter flank slots!
         if (distToPlayer <= _standOffDistance)
         {
             Vector3 tangent = new Vector3(-dirToPlayer.Z, 0f, dirToPlayer.X) * _strafeSign;
             Vector3 pushBack = distToPlayer < (_standOffDistance * 0.74f)
                 ? (-dirToPlayer * 0.48f)
                 : Vector3.Zero;
-            return (tangent * 0.34f + pushBack) * (_moveSpeed * speedScale);
+            Vector3 holdMove = (tangent * 0.34f) + pushBack + (_cachedSeparationVec * 0.45f);
+            return holdMove * (_moveSpeed * speedScale);
         }
 
-        return dirToPlayer * (_moveSpeed * speedScale);
+        bool useFlankRing = !IsRareMonster && Archetype != EnemyArchetype.VornaGateWarden && Archetype != EnemyArchetype.RimeSwornGeneral;
+        Vector3 steerDir = dirToPlayer;
+        if (useFlankRing)
+        {
+            Vector3 flankTarget = ComputeFlankApproachTarget(
+                playerPos,
+                GlobalPosition,
+                player.FacingForwardFlat,
+                MathF.Max(1.85f, _standOffDistance * 1.05f),
+                _flankSlotIndex,
+                6);
+            Vector3 toFlank = new(flankTarget.X - GlobalPosition.X, 0f, flankTarget.Z - GlobalPosition.Z);
+            if (toFlank.LengthSquared() > 0.04f)
+            {
+                steerDir = toFlank.Normalized();
+            }
+        }
+
+        Vector3 combinedChase = steerDir + (_cachedSeparationVec * 0.55f);
+        return (combinedChase.LengthSquared() > 0.001f ? combinedChase.Normalized() : steerDir) * (_moveSpeed * speedScale);
     }
 
     private Vector3 ReturnToHome(float dt)
@@ -1080,7 +1217,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void StartNextChoreographedAttack(PlayerController3D player, float distToPlayer, Vector3 dirToPlayer)
     {
-        _lockedAttackForward = dirToPlayer.LengthSquared() > 0.0001f ? dirToPlayer.Normalized() : Vector3.Back;
+        _lockedAttackForward = Archetype is EnemyArchetype.LouhiCultist or EnemyArchetype.RimeSwornGeneral or EnemyArchetype.VornaGateWarden
+            ? EnemyFrostProjectile3D.ComputePredictedInterceptDirection(
+                GlobalPosition,
+                player.GlobalPosition,
+                player.Velocity,
+                13.5f,
+                maxLeadTimeSeconds: 0.75f,
+                leadBlend: 0.68f)
+            : (dirToPlayer.LengthSquared() > 0.0001f ? dirToPlayer.Normalized() : Vector3.Back);
         Rotation = new Vector3(0f, Mathf.Atan2(_lockedAttackForward.X, _lockedAttackForward.Z), 0f);
         _motionHitDelivered = false;
         _strafeSign = -_strafeSign;
@@ -1222,16 +1367,21 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (_activeAttackStage == ChoreographedAttackStage.Windup)
         {
-            // Ranged wizards track smoothly during the first 60% of their cast windup, then lock aim so you can sidestep!
+            // Ranged wizards lead-predict strafing targets during the first 62% of their cast windup, then lock aim so sidestepping stays dodgeable!
             if (_activeAttackKind == ChoreographedAttackKind.RangedFrostCast &&
                 _attackStageTimer > _attackStageDuration * 0.38f)
             {
-                Vector3 toHero = player.GlobalPosition - GlobalPosition;
-                toHero.Y = 0f;
-                if (toHero.LengthSquared() > 0.001f)
+                Vector3 leadDir = EnemyFrostProjectile3D.ComputePredictedInterceptDirection(
+                    GlobalPosition,
+                    player.GlobalPosition,
+                    player.Velocity,
+                    13.5f,
+                    maxLeadTimeSeconds: 0.90f,
+                    leadBlend: 0.74f);
+                if (leadDir.LengthSquared() > 0.001f)
                 {
-                    _lockedAttackForward = toHero.Normalized();
-                    FaceTarget(player.GlobalPosition, dt * 1.4f);
+                    _lockedAttackForward = leadDir;
+                    FaceTarget(GlobalPosition + (leadDir * 6.0f), dt * 1.4f);
                 }
                 if (_castChargeOrb is not null)
                 {

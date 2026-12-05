@@ -33,6 +33,78 @@ public partial class EnemyFrostProjectile3D : Node3D
     private bool _dodgeNotified;
     private bool _expired;
 
+    /// <summary>
+    /// Solves the quadratic horizontal intercept equation <c>|r + v·t|² = (s·t)²</c> to return a normalized
+    /// flat XZ launch direction that leads a moving target within <paramref name="maxLeadTimeSeconds"/>.
+    /// </summary>
+    public static Vector3 ComputePredictedInterceptDirection(
+        Vector3 shooterPos,
+        Vector3 targetPos,
+        Vector3 targetVelocity,
+        float projectileSpeed,
+        float maxLeadTimeSeconds = 1.05f,
+        float leadBlend = 0.80f)
+    {
+        Vector3 r = new(targetPos.X - shooterPos.X, 0f, targetPos.Z - shooterPos.Z);
+        float distSq = r.LengthSquared();
+        if (distSq < 0.0001f)
+        {
+            return Vector3.Forward;
+        }
+
+        Vector3 direct = r / MathF.Sqrt(distSq);
+        Vector3 v = new(targetVelocity.X, 0f, targetVelocity.Z);
+        if (projectileSpeed <= 0.1f || v.LengthSquared() < 0.01f)
+        {
+            return direct;
+        }
+
+        float a = v.Dot(v) - (projectileSpeed * projectileSpeed);
+        float b = 2f * r.Dot(v);
+        float c = distSq;
+        float t;
+
+        if (MathF.Abs(a) < 1e-4f)
+        {
+            t = b < -1e-4f ? (-c / b) : (MathF.Sqrt(distSq) / projectileSpeed);
+        }
+        else
+        {
+            float disc = (b * b) - (4f * a * c);
+            if (disc < 0f)
+            {
+                t = MathF.Sqrt(distSq) / projectileSpeed;
+            }
+            else
+            {
+                float sqrtD = MathF.Sqrt(disc);
+                float t1 = (-b - sqrtD) / (2f * a);
+                float t2 = (-b + sqrtD) / (2f * a);
+
+                if (t1 > 0f && t2 > 0f)
+                {
+                    t = MathF.Min(t1, t2);
+                }
+                else if (t1 > 0f)
+                {
+                    t = t1;
+                }
+                else if (t2 > 0f)
+                {
+                    t = t2;
+                }
+                else
+                {
+                    t = MathF.Sqrt(distSq) / projectileSpeed;
+                }
+            }
+        }
+
+        float clampedTime = Mathf.Clamp(t, 0f, MathF.Max(0f, maxLeadTimeSeconds));
+        Vector3 predictedPoint = r + (v * (clampedTime * Mathf.Clamp(leadBlend, 0f, 1f)));
+        return predictedPoint.LengthSquared() > 0.0001f ? predictedPoint.Normalized() : direct;
+    }
+
     public static EnemyFrostProjectile3D Spawn(
         Node parent,
         Vector3 startWorldPos,

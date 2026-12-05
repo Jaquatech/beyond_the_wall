@@ -1013,7 +1013,59 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("SimulateEquipDelta EHP verification or tooltip formatting failed.");
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, Diminishing Mitigation & EHP/DPS Deltas, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 30. Tactical Pack Flanking Ring, Neighbor Separation & Ranged Projectile Lead-Prediction Math
+				Vector3 shooterPos = new(0f, 0f, 0f);
+				Vector3 movingTargetPos = new(0f, 0f, -12f);
+				Vector3 stationaryAim = EnemyFrostProjectile3D.ComputePredictedInterceptDirection(shooterPos, movingTargetPos, Vector3.Zero, 13.5f);
+				if (MathF.Abs(stationaryAim.X) > 0.01f || stationaryAim.Z >= -0.98f)
+				{
+					throw new InvalidOperationException("Stationary projectile aim did not point straight at target.");
+				}
+
+				Vector3 targetVel = new(6.0f, 0f, 0f);
+				Vector3 leadAim = EnemyFrostProjectile3D.ComputePredictedInterceptDirection(
+					shooterPos,
+					movingTargetPos,
+					targetVel,
+					projectileSpeed: 13.5f,
+					maxLeadTimeSeconds: 2.0f,
+					leadBlend: 1.0f);
+				if (leadAim.X <= 0.25f || leadAim.Z >= 0f)
+				{
+					throw new InvalidOperationException($"Moving target intercept failed to lead ahead in +X: {leadAim}");
+				}
+				float solvedTime = 12.0f / (13.5f * MathF.Abs(leadAim.Z));
+				Vector3 projAtT = leadAim * (13.5f * solvedTime);
+				Vector3 targetAtT = movingTargetPos + (targetVel * solvedTime);
+				if (new Vector2(projAtT.X - targetAtT.X, projAtT.Z - targetAtT.Z).Length() > 0.12f)
+				{
+					throw new InvalidOperationException("Quadratic intercept ray missed predicted target position.");
+				}
+
+				int distinctQuadrants = 0;
+				bool qPP = false, qPN = false, qNP = false, qNN = false;
+				for (int slot = 0; slot < 6; slot++)
+				{
+					Vector3 flankPt = EnemyAgent3D.ComputeFlankApproachTarget(Vector3.Zero, new Vector3(0f, 0f, 4f), Vector3.Forward, 2.4f, slot, 6);
+					if (flankPt.X >= 0f && flankPt.Z >= 0f) qPP = true;
+					if (flankPt.X >= 0f && flankPt.Z < 0f) qPN = true;
+					if (flankPt.X < 0f && flankPt.Z >= 0f) qNP = true;
+					if (flankPt.X < 0f && flankPt.Z < 0f) qNN = true;
+				}
+				distinctQuadrants = (qPP ? 1 : 0) + (qPN ? 1 : 0) + (qNP ? 1 : 0) + (qNN ? 1 : 0);
+				if (distinctQuadrants < 4)
+				{
+					throw new InvalidOperationException($"Flanking ring only covered {distinctQuadrants}/4 quadrants around hero.");
+				}
+
+				Vector3 sepPush = EnemyAgent3D.ComputePackSeparationVector(Vector3.Zero, new[] { new Vector3(0.8f, 0f, 0f) }, 1.85f);
+				Vector3 sepZero = EnemyAgent3D.ComputePackSeparationVector(Vector3.Zero, new[] { new Vector3(4.5f, 0f, 0f) }, 1.85f);
+				if (sepPush.X >= -0.25f || sepZero.LengthSquared() > 0.0001f)
+				{
+					throw new InvalidOperationException($"Pack separation math failed: sepPush={sepPush}, sepZero={sepZero}");
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}
