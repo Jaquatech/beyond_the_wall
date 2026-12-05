@@ -52,6 +52,7 @@ namespace BeyondTheWall.Gameplay.Player
         private Vector3 _dodgeDirection = Vector3.Forward;
         private float _resourceWarnCooldown;
         private float _lockedSkillWarnCooldown;
+        private static ImageTexture? _snowCrystalTex;
 
         // Active buff & sustained skill timers
         private float _warcryBuffTimer;
@@ -1760,12 +1761,13 @@ namespace BeyondTheWall.Gameplay.Player
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                AlbedoColor = new Color(0.95f, 0.98f, 1.0f, 0.82f)
+                AlbedoColor = new Color(0.88f, 0.94f, 1.0f, 0.78f),
+                AlbedoTexture = GetOrCreateSnowflakeTexture()
             };
 
             var quad = new QuadMesh
             {
-                Size = new Vector2(0.055f, 0.055f),
+                Size = new Vector2(0.065f, 0.065f),
                 Material = flakeMat
             };
 
@@ -1782,6 +1784,45 @@ namespace BeyondTheWall.Gameplay.Player
                 Position = new Vector3(0f, 8.5f, 0f)
             };
             AddChild(snowParticles);
+        }
+
+        private static ImageTexture GetOrCreateSnowflakeTexture()
+        {
+            if (_snowCrystalTex is not null)
+            {
+                return _snowCrystalTex;
+            }
+
+            const int size = 64;
+            float half = (size - 1) * 0.5f;
+            Image img = Image.CreateEmpty(size, size, useMipmaps: false, Image.Format.Rgba8);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float dist = MathF.Sqrt(dx * dx + dy * dy);
+                    if (dist >= 1.0f)
+                    {
+                        img.SetPixel(x, y, new Color(1f, 1f, 1f, 0f));
+                        continue;
+                    }
+
+                    // Soft circular glow + 6-point hexagonal crystal star rays
+                    float radial = MathF.Pow(1.0f - dist, 2.2f);
+                    float angle = MathF.Atan2(dy, dx);
+                    float hexRays = MathF.Pow(MathF.Max(0f, MathF.Cos(angle * 3.0f) * MathF.Cos(angle * 3.0f)), 4.0f);
+                    float rayMask = hexRays * MathF.Max(0f, 1.0f - dist * 1.05f) * 0.55f;
+                    float alpha = Mathf.Clamp(radial + rayMask, 0f, 1f);
+                    img.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+
+            img.GenerateMipmaps();
+            _snowCrystalTex = ImageTexture.CreateFromImage(img);
+            return _snowCrystalTex;
         }
 
         private void ClampToTerrainFloor()

@@ -80,8 +80,8 @@ public partial class LaplandWorldBuilder : Node3D
     private bool _subscribedToSession;
 
     // Dynamic Nordic Sun / Ruska Sunset / Moonlit Polar Night state
-    private const float FullDayCycleDurationSeconds = 540.0f; // 9-minute atmospheric Nordic day/night cycle
-    private float _dayNightPhase = 0.24f; // Start in crisp golden afternoon sun, rolling toward Ruska Dusk & Moonlit Night
+    private const float FullDayCycleDurationSeconds = 720.0f; // 12-minute atmospheric Nordic day/night cycle
+    private float _dayNightPhase = 0.58f; // Start in dark Moonlit Aurora Twilight matching storyboard key art
     private ShaderMaterial? _skyShaderMaterial;
     private DirectionalLight3D? _celestialLight;
     private Godot.Environment? _worldEnvironment;
@@ -1204,22 +1204,22 @@ public partial class LaplandWorldBuilder : Node3D
         float shoreRock = tarnDist > 21f && tarnDist < 31f ? (1.0f - SmoothStep(25f, 31f, tarnDist)) * 0.72f : 0f;
         float rockWeight = Mathf.Max(SmoothStep(0.065f, 0.22f, slope), shoreRock);
 
-        // Snowy Lapland winter coverage across all latitudes (patchy drifts in the south -> deep snow north).
+        // Snowy Lapland winter coverage across all latitudes (cold snowdrifts framing southern woods -> deep snow north).
         float driftNoise =
             MathF.Sin(x * 0.048f + 0.7f) * MathF.Cos(z * 0.044f - 0.5f) * 0.5f +
-            MathF.Sin((x - z) * 0.085f) * 0.25f + 0.35f;
-        float northSnowProgress = SmoothStep(40f, -340f, z);
-        float elevationSnow = Mathf.Clamp((h - 4.8f) / 4.2f, 0f, 1f);
+            MathF.Sin((x - z) * 0.085f) * 0.25f + 0.40f;
+        float northSnowProgress = SmoothStep(55f, -310f, z);
+        float elevationSnow = Mathf.Clamp((h - 3.6f) / 4.2f, 0f, 1f);
         float snowWeight = Mathf.Clamp(
-            (driftNoise * 0.58f) + (northSnowProgress * 0.72f) + (elevationSnow * 0.55f) - 0.14f,
+            (driftNoise * 0.62f) + (northSnowProgress * 0.76f) + (elevationSnow * 0.58f) - 0.04f,
             0f,
             1f);
 
-        // Keep warm hearth radius right inside Rovakylä square slightly clearer so gravel yard & fire stand out
+        // Keep central hearth cobble dark wet slate inside r < 10m while snowdrifts ring the cabins & outer yard.
         float campDist = MathF.Sqrt(x * x + z * z);
-        if (campDist < 20f)
+        if (campDist < 22f)
         {
-            snowWeight *= SmoothStep(7f, 20f, campDist) * 0.55f;
+            snowWeight *= SmoothStep(9.5f, 22f, campDist) * 0.72f;
         }
 
         if (rockWeight > 0.15f)
@@ -1228,8 +1228,8 @@ public partial class LaplandWorldBuilder : Node3D
             return snowWeight > 0.42f ? snowRockLut[rIdx] : rockLut[rIdx];
         }
 
-        // Rutted gravel footpath & Rovakylä village square weight.
-        float campGravel = 1.0f - SmoothStep(12f, 22f, campDist);
+        // Dark wet slate courtyard & frosted frontier footpaths connecting POIs across the frontier.
+        float campGravel = 1.0f - SmoothStep(12f, 21f, campDist);
         float pathDist = GetNearestFootpathDistance(x, z);
         float pathGravel = (z < -3f && z > RoutamuuriWallZ + 4f)
             ? (1.0f - SmoothStep(1.8f, 4.6f, pathDist))
@@ -1238,8 +1238,8 @@ public partial class LaplandWorldBuilder : Node3D
 
         if (trailWeight > 0.18f)
         {
-            // Keep southern & mid trails readable dark gravel with frosted snow edges; snowier far north
-            float trailSnow = Mathf.Clamp((snowWeight - 0.52f) * 1.15f, 0f, 0.78f) * SmoothStep(-120f, -480f, z);
+            // Dark slate cobble in town yards fading to frosted slate footpaths farther north
+            float trailSnow = Mathf.Clamp((snowWeight - 0.44f) * 1.15f, 0f, 0.80f) * SmoothStep(-65f, -420f, z);
             if (trailSnow > 0.15f)
             {
                 int stIdx = Mathf.Clamp(Mathf.RoundToInt(trailSnow * steps), 0, steps);
@@ -1260,12 +1260,12 @@ public partial class LaplandWorldBuilder : Node3D
 
         Terrain3DTextureAsset mossTex = CreateProceduralTerrainTexture(
             id: 0,
-            name: "Nordic Ruska Moss & Heather",
+            name: "Nordic Boreal Moss & Needles",
             seed: 101,
             frequency: 0.045f,
-            baseColor: new Color(0.38f, 0.45f, 0.24f),
-            detailColor: new Color(0.52f, 0.56f, 0.31f),
-            roughness: 0.86,
+            baseColor: new Color(0.20f, 0.25f, 0.22f),
+            detailColor: new Color(0.30f, 0.34f, 0.29f),
+            roughness: 0.88,
             uvScale: 0.085);
 
         Terrain3DTextureAsset graniteTex = CreateProceduralTerrainTexture(
@@ -1273,19 +1273,19 @@ public partial class LaplandWorldBuilder : Node3D
             name: "Lapland Lichen Granite",
             seed: 202,
             frequency: 0.065f,
-            baseColor: new Color(0.56f, 0.57f, 0.55f),
-            detailColor: new Color(0.68f, 0.68f, 0.66f),
-            roughness: 0.76,
+            baseColor: new Color(0.36f, 0.39f, 0.43f),
+            detailColor: new Color(0.48f, 0.51f, 0.56f),
+            roughness: 0.78,
             uvScale: 0.068);
 
         Terrain3DTextureAsset snowTex = CreateProceduralTerrainTexture(
             id: 2,
-            name: "Sunlit Arctic Snow",
+            name: "Moonlit Arctic Snow",
             seed: 303,
             frequency: 0.035f,
-            baseColor: new Color(0.88f, 0.91f, 0.95f),
-            detailColor: new Color(0.96f, 0.98f, 1.00f),
-            roughness: 0.60,
+            baseColor: new Color(0.76f, 0.82f, 0.90f),
+            detailColor: new Color(0.88f, 0.92f, 0.98f),
+            roughness: 0.62,
             uvScale: 0.075);
 
         assets.SetTextureAsset(0, mossTex);
@@ -1516,37 +1516,36 @@ public partial class LaplandWorldBuilder : Node3D
 
     private static Color SampleTerrainTint(float x, float z, float height)
     {
-        // Keep all color multipliers >= 0.54 so Terrain3D textures stay bright and sunlit.
+        // Cold Nordic slate, deep boreal moss, and moonlit snowdrifts matching storyboard key art.
         Vector2 pos2D = new(x, z);
 
-        // Warm sunlit meadow & golden Ruska heather variations across open fells.
         float ruskaWave = MathF.Sin(x * 0.036f + 0.5f) * MathF.Cos(z * 0.032f - 0.4f) * 0.5f + 0.5f;
         float heatherPatch = MathF.Sin((x + z) * 0.065f) * 0.5f + 0.5f;
 
-        Color meadowMoss = new Color(0.76f, 0.88f, 0.64f);
-        Color goldenRuska = new Color(0.98f, 0.82f, 0.54f);
-        Color copperHeather = new Color(0.92f, 0.70f, 0.54f);
+        Color borealMoss = new Color(0.32f, 0.38f, 0.35f);
+        Color mutedPeat = new Color(0.45f, 0.40f, 0.35f);
+        Color frostHeather = new Color(0.38f, 0.36f, 0.42f);
 
-        Color groundColor = meadowMoss.Lerp(goldenRuska, ruskaWave * 0.72f);
-        groundColor = groundColor.Lerp(copperHeather, heatherPatch * 0.35f);
+        Color groundColor = borealMoss.Lerp(mutedPeat, ruskaWave * 0.56f);
+        groundColor = groundColor.Lerp(frostHeather, heatherPatch * 0.38f);
 
-        // Eastern Ruska Birch Grove golden meadow boost.
+        // Eastern Ruska Birch Grove subtle muted amber undergrowth.
         float groveBlend = 1.0f - SmoothStep(24f, 52f, pos2D.DistanceTo(BirchGroveCenter));
-        groundColor = groundColor.Lerp(new Color(1.0f, 0.84f, 0.54f), groveBlend * 0.65f);
+        groundColor = groundColor.Lerp(new Color(0.54f, 0.46f, 0.34f), groveBlend * 0.52f);
 
-        // Mustaneva Mire mossy peatland tint (kept bright >= 0.56).
+        // Mustaneva Mire cold peatland & mist tint.
         float mireBlend = 1.0f - SmoothStep(24f, 55f, pos2D.DistanceTo(MireBoardwalkCenter));
-        groundColor = groundColor.Lerp(new Color(0.60f, 0.72f, 0.62f), mireBlend * 0.78f);
+        groundColor = groundColor.Lerp(new Color(0.32f, 0.41f, 0.43f), mireBlend * 0.78f);
 
-        // Western Frozen Tarn sandy-pebble shoreline.
+        // Western Frozen Tarn slate-pebble & blue-ice shoreline.
         float tarnDist = pos2D.DistanceTo(FrozenTarnCenter);
         if (tarnDist < 34f)
         {
             float shoreBlend = 1.0f - SmoothStep(22f, 34f, tarnDist);
-            groundColor = groundColor.Lerp(new Color(0.78f, 0.84f, 0.88f), shoreBlend * 0.85f);
+            groundColor = groundColor.Lerp(new Color(0.50f, 0.58f, 0.66f), shoreBlend * 0.85f);
         }
 
-        // Rovakylä Village & Outpost Camp sunlit sandy-gravel courtyards.
+        // Rovakylä Village & Outpost Camp dark wet charcoal-slate cobble courtyards (firelight contrasts warmly!).
         float campDist = MathF.Min(
             pos2D.DistanceTo(VillageCenter),
             MathF.Min(
@@ -1554,33 +1553,33 @@ public partial class LaplandWorldBuilder : Node3D
                 MathF.Min(pos2D.DistanceTo(TornioCampCenter), pos2D.DistanceTo(PohjanmaaCampCenter))));
         if (campDist < 24f)
         {
-            float plazaBlend = 1.0f - SmoothStep(14f, 24f, campDist);
-            groundColor = groundColor.Lerp(new Color(0.94f, 0.84f, 0.64f), plazaBlend * 0.88f);
+            float plazaBlend = 1.0f - SmoothStep(13f, 24f, campDist);
+            groundColor = groundColor.Lerp(new Color(0.38f, 0.41f, 0.47f), plazaBlend * 0.90f);
         }
 
-        // Warm sandy-ochre footpaths connecting POIs across the frontier.
+        // Cold slate-stone footpaths connecting POIs across the frontier.
         float pathDist = GetNearestFootpathDistance(x, z);
         if (pathDist < 4.8f && z < -4f && z > RoutamuuriWallZ + 4f)
         {
             float pathMask = 1.0f - SmoothStep(2.0f, 4.8f, pathDist);
-            Color sandyPath = new Color(0.96f, 0.84f, 0.58f);
-            Color frostPath = new Color(0.88f, 0.92f, 0.98f);
-            Color targetPath = sandyPath.Lerp(frostPath, SmoothStep(-500f, -640f, z));
-            groundColor = groundColor.Lerp(targetPath, pathMask * 0.86f);
+            Color wetSlatePath = new Color(0.41f, 0.44f, 0.50f);
+            Color frostPath = new Color(0.66f, 0.74f, 0.84f);
+            Color targetPath = wetSlatePath.Lerp(frostPath, SmoothStep(-360f, -640f, z));
+            groundColor = groundColor.Lerp(targetPath, pathMask * 0.88f);
         }
 
-        // Sunlit Arctic Snow across fells, drifts, and northern Lapland approaches.
+        // Moon-tinted Arctic Snow drifts across fells, town perimeter & northern approaches.
         float drift = MathF.Sin(x * 0.048f + 0.7f) * MathF.Cos(z * 0.044f - 0.5f) * 0.5f + 0.5f;
-        float snowFactor = Mathf.Clamp((height - 5.2f) / 5.0f, 0f, 1f);
-        snowFactor = MathF.Max(snowFactor, SmoothStep(35f, -340f, z) * 0.78f + drift * 0.34f - 0.12f);
-        if (campDist < 19f)
+        float snowFactor = Mathf.Clamp((height - 3.8f) / 4.8f, 0f, 1f);
+        snowFactor = MathF.Max(snowFactor, SmoothStep(50f, -310f, z) * 0.80f + drift * 0.36f - 0.04f);
+        if (campDist < 21f)
         {
-            snowFactor *= SmoothStep(7f, 19f, campDist) * 0.5f;
+            snowFactor *= SmoothStep(9.5f, 21f, campDist) * 0.72f;
         }
         snowFactor = Mathf.Clamp(snowFactor, 0f, 0.96f);
 
-        Color sunlitSnow = new Color(0.95f, 0.97f, 1.00f);
-        return groundColor.Lerp(sunlitSnow, snowFactor);
+        Color moonlitSnow = new Color(0.82f, 0.88f, 0.96f);
+        return groundColor.Lerp(moonlitSnow, snowFactor);
     }
 
     private void BuildRovakylaCamp()
@@ -1594,10 +1593,10 @@ public partial class LaplandWorldBuilder : Node3D
         StandardMaterial3D ironMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.30f, 0.33f), Metallic = 0.85f, Roughness = 0.35f };
         StandardMaterial3D windowGlowMat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(1.0f, 0.82f, 0.42f),
+            AlbedoColor = new Color(1.0f, 0.72f, 0.34f),
             EmissionEnabled = true,
-            Emission = new Color(1.0f, 0.72f, 0.28f),
-            EmissionEnergyMultiplier = 2.0f
+            Emission = new Color(1.0f, 0.64f, 0.24f),
+            EmissionEnergyMultiplier = 2.2f
         };
         StandardMaterial3D emberMat = new StandardMaterial3D
         {
@@ -1838,6 +1837,31 @@ public partial class LaplandWorldBuilder : Node3D
         // Ukko Joulupukki's Korvatunturi Sleigh & Waiting White Reindeer (Valkko) at (16.4, h, -11.8),
         // plus his ambushed overturned sleigh out in the northwest snowdrifts at (-44, -92).
         BuildJoulupukkiPaddockAndAmbushedSleigh(campRoot, timberMat, ironMat);
+
+        // Wind-packed perimeter snowdrifts framing Rovakylä's cabins, fences & well against the dark slate courtyard.
+        (float sx, float sz, float rx, float rz, float ry)[] townSnowdrifts =
+        {
+            (-16.2f, -15.4f, 3.8f, 2.2f, 0.35f),
+            (13.2f, -15.8f, 4.0f, 2.3f, -0.25f),
+            (-18.6f, 2.8f, 3.2f, 4.1f, 0.20f),
+            (18.2f, 1.8f, 3.0f, 3.8f, -0.40f),
+            (-11.8f, 14.8f, 3.6f, 2.1f, 0.15f),
+            (11.6f, 13.8f, 3.5f, 2.0f, -0.30f),
+            (-9.6f, -10.8f, 2.5f, 1.8f, 0.42f)
+        };
+        foreach ((float sx, float sz, float rx, float rz, float ry) in townSnowdrifts)
+        {
+            float sy = SampleLaplandHeight(sx, sz);
+            var driftMesh = new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 1.0f, Height = 0.75f, RadialSegments = 16, Rings = 8 },
+                MaterialOverride = NordicPbrLibrary.ArcticSnowCap,
+                Position = new Vector3(sx, sy - 0.12f, sz),
+                Rotation = new Vector3(0f, ry, 0f),
+                Scale = new Vector3(rx, 0.55f, rz)
+            };
+            campRoot.AddChild(driftMesh);
+        }
     }
 
     private void BuildJoulupukkiPaddockAndAmbushedSleigh(Node3D parent, Material timberMat, Material ironMat)
@@ -3134,32 +3158,32 @@ void sky() {
         float nightWeight = SmoothStep(0.05f, -0.38f, sunElevSin);
         float duskDawnWeight = Mathf.Clamp(1.0f - dayWeight - nightWeight, 0f, 1f);
 
-        // Palette keyframes: Day -> Ruska Dusk/Dawn -> Moonlit Polar Night (carefully balanced so snow never whites out!)
-        Color zenith = new Color(0.08f, 0.23f, 0.52f) * dayWeight
-                     + new Color(0.08f, 0.13f, 0.30f) * duskDawnWeight
-                     + new Color(0.018f, 0.036f, 0.095f) * nightWeight;
+        // Palette keyframes: Cold Overcast Day -> Misty Nordic Twilight Dusk -> Moonlit Aurora Night
+        Color zenith = new Color(0.055f, 0.135f, 0.30f) * dayWeight
+                     + new Color(0.038f, 0.068f, 0.165f) * duskDawnWeight
+                     + new Color(0.012f, 0.026f, 0.068f) * nightWeight;
 
-        Color midSky = new Color(0.22f, 0.43f, 0.70f) * dayWeight
-                     + new Color(0.32f, 0.26f, 0.44f) * duskDawnWeight
-                     + new Color(0.042f, 0.082f, 0.185f) * nightWeight;
+        Color midSky = new Color(0.14f, 0.25f, 0.42f) * dayWeight
+                     + new Color(0.14f, 0.14f, 0.26f) * duskDawnWeight
+                     + new Color(0.028f, 0.058f, 0.135f) * nightWeight;
 
-        Color horizon = new Color(0.55f, 0.65f, 0.76f) * dayWeight
-                      + new Color(0.78f, 0.45f, 0.28f) * duskDawnWeight
-                      + new Color(0.085f, 0.145f, 0.255f) * nightWeight;
+        Color horizon = new Color(0.34f, 0.42f, 0.54f) * dayWeight
+                      + new Color(0.38f, 0.26f, 0.28f) * duskDawnWeight
+                      + new Color(0.065f, 0.115f, 0.205f) * nightWeight;
 
-        Color groundCol = new Color(0.22f, 0.26f, 0.30f) * dayWeight
-                        + new Color(0.20f, 0.16f, 0.18f) * duskDawnWeight
-                        + new Color(0.04f, 0.06f, 0.10f) * nightWeight;
+        Color groundCol = new Color(0.12f, 0.15f, 0.20f) * dayWeight
+                        + new Color(0.10f, 0.10f, 0.14f) * duskDawnWeight
+                        + new Color(0.03f, 0.045f, 0.08f) * nightWeight;
 
-        Color sunTint = new Color(1.00f, 0.91f, 0.76f).Lerp(new Color(1.00f, 0.56f, 0.28f), duskDawnWeight);
-        Color cloudTint = new Color(0.84f, 0.87f, 0.91f) * dayWeight
-                        + new Color(0.88f, 0.58f, 0.44f) * duskDawnWeight
-                        + new Color(0.14f, 0.20f, 0.32f) * nightWeight;
+        Color sunTint = new Color(0.90f, 0.85f, 0.78f).Lerp(new Color(0.88f, 0.52f, 0.30f), duskDawnWeight);
+        Color cloudTint = new Color(0.56f, 0.62f, 0.70f) * dayWeight
+                        + new Color(0.42f, 0.34f, 0.38f) * duskDawnWeight
+                        + new Color(0.09f, 0.14f, 0.24f) * nightWeight;
 
         float sunVis = SmoothStep(-0.14f, 0.18f, sunElevSin);
         float moonVis = SmoothStep(0.02f, -0.32f, sunElevSin);
         float starVis = SmoothStep(-0.04f, -0.42f, sunElevSin);
-        float auroraStr = Mathf.Lerp(0.18f, 0.58f, duskDawnWeight) + (nightWeight * 1.15f);
+        float auroraStr = Mathf.Lerp(0.28f, 0.72f, duskDawnWeight) + (nightWeight * 1.25f);
 
         if (_skyShaderMaterial is not null)
         {
@@ -3187,28 +3211,31 @@ void sky() {
 
             _celestialLight.GlobalBasis = Basis.LookingAt(-activeCelestialDir, Vector3.Up);
 
-            Color dayDuskLightCol = new Color(1.00f, 0.91f, 0.78f).Lerp(new Color(1.00f, 0.62f, 0.36f), duskDawnWeight);
-            Color moonLightCol = new Color(0.64f, 0.79f, 0.98f);
+            Color dayDuskLightCol = new Color(0.88f, 0.85f, 0.80f).Lerp(new Color(0.82f, 0.58f, 0.44f), duskDawnWeight);
+            Color moonLightCol = new Color(0.56f, 0.72f, 0.96f);
             _celestialLight.LightColor = dayDuskLightCol.Lerp(moonLightCol, nightWeight);
 
             // Dip slightly right at the sun/moon handoff (nightWeight ~ 0.52) so shadows never pop harshly
             float handoffDip = 1.0f - (0.38f * MathF.Exp(-MathF.Pow((nightWeight - 0.52f) / 0.11f, 2f)));
-            float baseEnergy = (1.02f * dayWeight) + (0.80f * duskDawnWeight) + (0.60f * nightWeight);
+            float baseEnergy = (0.86f * dayWeight) + (0.64f * duskDawnWeight) + (0.58f * nightWeight);
             _celestialLight.LightEnergy = baseEnergy * handoffDip;
-            _celestialLight.ShadowOpacity = Mathf.Lerp(0.74f, 0.62f, nightWeight);
+            _celestialLight.ShadowOpacity = Mathf.Lerp(0.78f, 0.70f, nightWeight);
         }
 
         if (_worldEnvironment is { } env)
         {
-            env.TonemapExposure = (0.85f * dayWeight) + (0.88f * duskDawnWeight) + (0.94f * nightWeight);
-            env.AmbientLightColor = new Color(0.66f, 0.76f, 0.88f) * dayWeight
-                                  + new Color(0.58f, 0.46f, 0.52f) * duskDawnWeight
-                                  + new Color(0.24f, 0.34f, 0.50f) * nightWeight;
-            env.AmbientLightEnergy = (0.58f * dayWeight) + (0.52f * duskDawnWeight) + (0.48f * nightWeight);
-            env.VolumetricFogDensity = (0.0016f * dayWeight) + (0.0021f * duskDawnWeight) + (0.0022f * nightWeight);
-            env.VolumetricFogAlbedo = new Color(0.72f, 0.80f, 0.88f) * dayWeight
-                                    + new Color(0.78f, 0.54f, 0.44f) * duskDawnWeight
-                                    + new Color(0.18f, 0.27f, 0.42f) * nightWeight;
+            env.TonemapExposure = (0.84f * dayWeight) + (0.88f * duskDawnWeight) + (0.90f * nightWeight);
+            env.AmbientLightColor = new Color(0.42f, 0.52f, 0.66f) * dayWeight
+                                  + new Color(0.34f, 0.36f, 0.48f) * duskDawnWeight
+                                  + new Color(0.18f, 0.27f, 0.42f) * nightWeight;
+            env.AmbientLightEnergy = (0.38f * dayWeight) + (0.32f * duskDawnWeight) + (0.28f * nightWeight);
+            env.VolumetricFogDensity = (0.0024f * dayWeight) + (0.0030f * duskDawnWeight) + (0.0034f * nightWeight);
+            env.VolumetricFogAlbedo = new Color(0.44f, 0.54f, 0.66f) * dayWeight
+                                    + new Color(0.36f, 0.34f, 0.42f) * duskDawnWeight
+                                    + new Color(0.14f, 0.22f, 0.36f) * nightWeight;
+            env.AdjustmentEnabled = true;
+            env.AdjustmentContrast = 1.11f;
+            env.AdjustmentSaturation = 0.93f;
         }
     }
 
@@ -3293,18 +3320,18 @@ void sky() {
                 float drift = MathF.Sin(pos.X * 0.012f + 0.6f) * MathF.Cos(pos.Z * 0.011f - 0.4f) * 4.5f;
                 float snowMask = SmoothStep(snowLine - 6f, snowLine + 14f, pos.Y + drift);
 
-                Color borealBase = new Color(0.32f, 0.40f, 0.28f).Lerp(new Color(0.58f, 0.46f, 0.30f),
+                Color borealBase = new Color(0.16f, 0.22f, 0.21f).Lerp(new Color(0.28f, 0.24f, 0.21f),
                     0.45f * (0.5f + 0.5f * MathF.Sin(pos.X * 0.009f - pos.Z * 0.008f)));
-                Color slateRock = new Color(0.42f, 0.45f, 0.50f);
-                Color tunturiSnow = new Color(0.89f, 0.93f, 0.98f);
+                Color slateRock = new Color(0.22f, 0.26f, 0.34f);
+                Color tunturiSnow = new Color(0.72f, 0.79f, 0.90f);
 
                 Color c = borealBase.Lerp(tunturiSnow, MathF.Max(snowMask, northness * 0.72f));
                 float cragMask = SmoothStep(0.18f, 0.46f, slope);
                 c = c.Lerp(slateRock, cragMask * 0.68f);
 
-                // Subtle distant Arctic aerial perspective beyond 900m
-                float haze = SmoothStep(750f, 2300f, outDist) * 0.38f;
-                c = c.Lerp(new Color(0.68f, 0.77f, 0.88f), haze);
+                // Cold Nordic misty aerial perspective beyond 750m
+                float haze = SmoothStep(750f, 2300f, outDist) * 0.46f;
+                c = c.Lerp(new Color(0.14f, 0.20f, 0.32f), haze);
                 colors[idx] = c;
             }
         }

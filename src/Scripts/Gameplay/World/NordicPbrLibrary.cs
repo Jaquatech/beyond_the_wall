@@ -62,69 +62,69 @@ public static class NordicPbrLibrary
             : LoadStandardTextureSet("snow_02");
 
         TimberPlanks = CreateTriplanarPbr(
-            new Color(0.68f, 0.52f, 0.38f),
+            new Color(0.45f, 0.36f, 0.28f),
             woodAlb, woodNor, woodRgh,
-            uvScale: 0.34f, roughness: 0.86f, normalScale: 1.15f);
+            uvScale: 0.34f, roughness: 0.88f, normalScale: 1.20f);
 
         DarkRoofTimber = CreateTriplanarPbr(
-            new Color(0.36f, 0.28f, 0.22f),
+            new Color(0.22f, 0.19f, 0.18f),
             woodAlb, woodNor, woodRgh,
-            uvScale: 0.42f, roughness: 0.90f, normalScale: 1.20f);
+            uvScale: 0.42f, roughness: 0.92f, normalScale: 1.25f);
 
         GraniteRock = CreateTriplanarPbr(
-            new Color(0.68f, 0.69f, 0.71f),
+            new Color(0.46f, 0.49f, 0.54f),
             rockAlb, rockNor, rockRgh,
-            uvScale: 0.22f, roughness: 0.84f, normalScale: 1.35f);
+            uvScale: 0.22f, roughness: 0.86f, normalScale: 1.38f);
 
         MossyGraniteRock = CreateTriplanarPbr(
-            new Color(0.54f, 0.64f, 0.50f),
+            new Color(0.36f, 0.43f, 0.38f),
             rockAlb, rockNor, rockRgh,
-            uvScale: 0.24f, roughness: 0.88f, normalScale: 1.30f);
+            uvScale: 0.24f, roughness: 0.89f, normalScale: 1.32f);
 
         BlackRoutamuuriStone = CreateTriplanarPbr(
-            new Color(0.24f, 0.27f, 0.33f),
+            new Color(0.20f, 0.23f, 0.30f),
             rockAlb, rockNor, rockRgh,
-            uvScale: 0.14f, roughness: 0.76f, normalScale: 1.45f, metallic: 0.12f);
+            uvScale: 0.14f, roughness: 0.76f, normalScale: 1.45f, metallic: 0.14f);
 
         PineBark = CreateTriplanarPbr(
-            new Color(0.62f, 0.42f, 0.28f),
+            new Color(0.40f, 0.29f, 0.22f),
             barkAlb, barkNor, barkRgh,
-            uvScale: 0.55f, roughness: 0.90f, normalScale: 1.25f);
+            uvScale: 0.55f, roughness: 0.92f, normalScale: 1.28f);
 
         BirchWhiteBark = CreateTriplanarPbr(
-            new Color(0.95f, 0.93f, 0.89f),
+            new Color(0.84f, 0.83f, 0.81f),
             barkAlb, barkNor, barkRgh,
-            uvScale: 0.50f, roughness: 0.82f, normalScale: 0.85f);
+            uvScale: 0.50f, roughness: 0.84f, normalScale: 0.85f);
 
         DeadMireBark = CreateTriplanarPbr(
-            new Color(0.52f, 0.53f, 0.55f),
+            new Color(0.40f, 0.42f, 0.45f),
             barkAlb, barkNor, barkRgh,
-            uvScale: 0.52f, roughness: 0.92f, normalScale: 1.15f);
+            uvScale: 0.52f, roughness: 0.93f, normalScale: 1.15f);
 
         PineNeedles = CreateTriplanarPbr(
-            new Color(0.20f, 0.38f, 0.22f),
+            new Color(0.11f, 0.23f, 0.16f),
             mossAlb, mossNor, mossRgh,
-            uvScale: 0.55f, roughness: 0.84f, normalScale: 0.95f, backlight: new Color(0.14f, 0.24f, 0.10f));
+            uvScale: 0.55f, roughness: 0.86f, normalScale: 0.98f, backlight: new Color(0.05f, 0.11f, 0.07f));
 
         FrostedPineNeedles = CreateTriplanarPbr(
-            new Color(0.36f, 0.50f, 0.46f),
+            new Color(0.24f, 0.36f, 0.37f),
             mossAlb, mossNor, mossRgh,
-            uvScale: 0.55f, roughness: 0.80f, normalScale: 0.95f, backlight: new Color(0.18f, 0.26f, 0.24f));
+            uvScale: 0.55f, roughness: 0.82f, normalScale: 0.98f, backlight: new Color(0.09f, 0.15f, 0.16f));
 
         RuskaGoldLeaves = CreateTriplanarPbr(
-            new Color(0.98f, 0.72f, 0.22f),
+            new Color(0.76f, 0.53f, 0.20f),
             mossAlb, mossNor, mossRgh,
-            uvScale: 0.62f, roughness: 0.78f, normalScale: 0.85f, backlight: new Color(0.45f, 0.30f, 0.06f));
+            uvScale: 0.62f, roughness: 0.80f, normalScale: 0.88f, backlight: new Color(0.28f, 0.18f, 0.05f));
 
         RuskaCopperLeaves = CreateTriplanarPbr(
-            new Color(0.92f, 0.42f, 0.16f),
+            new Color(0.68f, 0.31f, 0.15f),
             mossAlb, mossNor, mossRgh,
-            uvScale: 0.62f, roughness: 0.80f, normalScale: 0.85f, backlight: new Color(0.42f, 0.16f, 0.05f));
+            uvScale: 0.62f, roughness: 0.82f, normalScale: 0.88f, backlight: new Color(0.26f, 0.10f, 0.04f));
 
         ArcticSnowCap = CreateTriplanarPbr(
-            new Color(0.95f, 0.97f, 1.00f),
+            new Color(0.84f, 0.90f, 0.98f),
             snowAlb, snowNor, snowRgh,
-            uvScale: 0.32f, roughness: 0.56f, normalScale: 0.95f);
+            uvScale: 0.32f, roughness: 0.58f, normalScale: 0.95f);
         ArcticSnowCap.RimEnabled = true;
         ArcticSnowCap.Rim = 0.36f;
         ArcticSnowCap.RimTint = 0.22f;
@@ -165,36 +165,36 @@ public static class NordicPbrLibrary
             id: 0,
             name: "Nordic Forest Moss & Needles",
             slug: "forrest_ground_01",
-            albedoTint: new Color(0.88f, 0.92f, 0.82f),
+            albedoTint: new Color(0.48f, 0.55f, 0.48f),
             uvScale: 0.14,
-            normalDepth: 1.15,
+            normalDepth: 1.20,
             detilingRot: 0.18);
 
         Terrain3DTextureAsset? rock = TryBuildPackedTerrainSlot(
             id: 1,
             name: "Lapland Lichen Granite",
             slug: "rock_face_03",
-            albedoTint: new Color(0.84f, 0.85f, 0.86f),
+            albedoTint: new Color(0.56f, 0.60f, 0.66f),
             uvScale: 0.09,
-            normalDepth: 1.35,
+            normalDepth: 1.40,
             detilingRot: 0.12);
 
         Terrain3DTextureAsset? snow = TryBuildPackedTerrainSlot(
             id: 2,
             name: "Wind-Packed Arctic Snow",
             slug: "snow_02",
-            albedoTint: new Color(0.96f, 0.98f, 1.00f),
+            albedoTint: new Color(0.86f, 0.91f, 0.98f),
             uvScale: 0.11,
             normalDepth: 0.95,
             detilingRot: 0.22);
 
         Terrain3DTextureAsset? trail = TryBuildPackedTerrainSlot(
             id: 3,
-            name: "Rutted Frontier Gravel Trail",
+            name: "Wet Slate Frontier Cobble",
             slug: "gravelly_sand",
-            albedoTint: new Color(0.82f, 0.74f, 0.62f),
+            albedoTint: new Color(0.46f, 0.48f, 0.53f),
             uvScale: 0.16,
-            normalDepth: 1.10,
+            normalDepth: 1.15,
             detilingRot: 0.15);
 
         if (forest is null || rock is null || snow is null || trail is null)
