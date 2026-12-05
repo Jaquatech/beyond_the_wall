@@ -28,6 +28,19 @@ public sealed record ItemUpgradeStepCost(
     IReadOnlyList<(string MaterialId, int Amount)> Materials);
 
 /// <summary>
+/// Analytical &amp; seeded Monte-Carlo Expected-Value analysis for applying a Blacksmith tempering recipe.
+/// </summary>
+public sealed record TemperExpectedValueResult(
+    float MinRoll,
+    float ExpectedRoll,
+    float MaxRoll,
+    float SimulatedMean,
+    float SimulatedStdDev,
+    int Trials,
+    float ExpectedDpsDelta,
+    float ExpectedEhpDelta);
+
+/// <summary>
 /// Witcher 3-inspired simplified Finnish &amp; Mythic Smithing Diagram (<em>Taontakaava</em>):
 /// defines 1 primary component by item family (Iron, Reindeer Leather, Curly Birch, Silver/Gold, or Sampo Shard)
 /// plus secondary materials or resistance gems (Frost-Quartz / Storm-Amber), unlocked at start or via Act I quests.
@@ -1064,13 +1077,126 @@ public static class CraftingService
     }
 
     /// <summary>
+    /// Returns the theoretical expected uniform roll for <paramref name="recipe"/>.
+    /// </summary>
+    public static float ComputeTheoreticalTemperMean(CraftingRecipeOption recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        return (recipe.MinRoll + recipe.MaxRoll) * 0.5f;
+    }
+
+    /// <summary>
+    /// Deterministically simulates <paramref name="trials"/> temper rolls on a clone of <paramref name="baseItem"/>
+    /// to verify empirical mean/variance and compute expected DPS &amp; EHP gain when equipped by <paramref name="character"/>.
+    /// </summary>
+    public static TemperExpectedValueResult SimulateTemperExpectedValue(
+        CharacterSaveData character,
+        ItemData baseItem,
+        CraftingRecipeOption recipe,
+        int trials = 400,
+        int seed = 777)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        ArgumentNullException.ThrowIfNull(baseItem);
+        ArgumentNullException.ThrowIfNull(recipe);
+
+        int n = Math.Max(1, trials);
+        var rng = new Random(seed);
+        bool isPct = IsPercentageStat(recipe.StatId);
+
+        double sum = 0.0;
+        double sumSq = 0.0;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)rng.NextDouble();
+            float rawRoll = recipe.MinRoll + (recipe.MaxRoll - recipe.MinRoll) * t;
+            float val = isPct ? MathF.Round(rawRoll, 2) : MathF.Round(rawRoll);
+            sum += val;
+            sumSq += val * (double)val;
+        }
+
+        double mean = sum / n;
+        double variance = Math.Max(0.0, (sumSq / n) - (mean * mean));
+        float expectedRoll = ComputeTheoreticalTemperMean(recipe);
+
+        // Compute Expected DPS & EHP delta between equipping untempered vs Expected-Roll tempered item
+        List<ItemAffix> cleanAffixes = baseItem.Affixes is not null
+            ? new List<ItemAffix>(baseItem.Affixes.Count + 1)
+            : new List<ItemAffix>(1);
+        if (baseItem.Affixes is not null)
+        {
+            foreach (ItemAffix a in baseItem.Affixes)
+            {
+                if (!a.IsCrafted)
+                {
+                    cleanAffixes.Add(a);
+                }
+            }
+        }
+
+        var untemperedClone = new ItemData
+        {
+            InstanceId = baseItem.InstanceId,
+            TemplateId = baseItem.TemplateId,
+            DisplayName = baseItem.DisplayName,
+            Rarity = baseItem.Rarity,
+            RequiredLevel = baseItem.RequiredLevel,
+            Slot = baseItem.Slot,
+            ItemPower = baseItem.ItemPower,
+            BaseStatValue = baseItem.BaseStatValue,
+            UpgradeRank = baseItem.UpgradeRank,
+            Affixes = new List<ItemAffix>(cleanAffixes),
+            MythicLoreText = baseItem.MythicLoreText
+        };
+
+        var temperedAffixes = new List<ItemAffix>(cleanAffixes)
+        {
+            new()
+            {
+                StatId = recipe.StatId,
+                Value = isPct ? MathF.Round(expectedRoll, 2) : MathF.Round(expectedRoll),
+                Tier = recipe.Tier,
+                IsCrafted = true
+            }
+        };
+        var temperedClone = new ItemData
+        {
+            InstanceId = baseItem.InstanceId,
+            TemplateId = baseItem.TemplateId,
+            DisplayName = baseItem.DisplayName,
+            Rarity = baseItem.Rarity,
+            RequiredLevel = baseItem.RequiredLevel,
+            Slot = baseItem.Slot,
+            ItemPower = baseItem.ItemPower,
+            BaseStatValue = baseItem.BaseStatValue,
+            UpgradeRank = baseItem.UpgradeRank,
+            Affixes = temperedAffixes,
+            MythicLoreText = baseItem.MythicLoreText
+        };
+
+        EquipmentComparisonDelta beforeDelta = StatCalculator.SimulateEquipDelta(character, untemperedClone, baseItem.Slot);
+        EquipmentComparisonDelta afterDelta = StatCalculator.SimulateEquipDelta(character, temperedClone, baseItem.Slot);
+
+        return new TemperExpectedValueResult(
+            MinRoll: recipe.MinRoll,
+            ExpectedRoll: expectedRoll,
+            MaxRoll: recipe.MaxRoll,
+            SimulatedMean: (float)mean,
+            SimulatedStdDev: MathF.Sqrt((float)variance),
+            Trials: n,
+            ExpectedDpsDelta: MathF.Round(afterDelta.CandidateDps - beforeDelta.CandidateDps, 1),
+            ExpectedEhpDelta: MathF.Round(afterDelta.CandidateEhp - beforeDelta.CandidateEhp));
+    }
+
+    /// <summary>
     /// Consumes gold and materials to permanently etch the single chosen temper (<c>IsCrafted = true</c>) onto <paramref name="item"/>.
     /// </summary>
     public static bool TryCraftMod(
         CharacterSaveData character,
         ItemData item,
         CraftingRecipeOption recipe,
-        out string message)
+        out string message,
+        Random? rng = null)
     {
         if (!CanCraftMod(character, item, recipe, out string reason))
         {
@@ -1082,7 +1208,7 @@ public static class CraftingService
         character.CraftingMaterials[recipe.MaterialId] =
             character.CraftingMaterials.GetValueOrDefault(recipe.MaterialId, 0) - recipe.MaterialCost;
 
-        float t = (float)Random.Shared.NextDouble();
+        float t = (float)(rng ?? Random.Shared).NextDouble();
         float rawRoll = recipe.MinRoll + (recipe.MaxRoll - recipe.MinRoll) * t;
         bool isPercentage = IsPercentageStat(recipe.StatId);
         float rolledValue = isPercentage

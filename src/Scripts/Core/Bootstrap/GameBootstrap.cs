@@ -1065,7 +1065,97 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException($"Pack separation math failed: sepPush={sepPush}, sepZero={sepZero}");
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 31. Deterministic Loot Affix Roll Distribution & Blacksmith Temper Expected-Value Simulator
+				LootDistributionSimulationResult normSimA = LootGenerator.SimulateDropDistribution(
+					areaLevel: 8,
+					preferredClass: CharacterClassType.Warrior,
+					dropTier: EnemyDropTier.NormalMob,
+					sampleCount: 1000,
+					seed: 1337);
+				LootDistributionSimulationResult normSimB = LootGenerator.SimulateDropDistribution(
+					areaLevel: 8,
+					preferredClass: CharacterClassType.Warrior,
+					dropTier: EnemyDropTier.NormalMob,
+					sampleCount: 1000,
+					seed: 1337);
+				if (normSimA != normSimB || normSimA.DuplicateStatViolations != 0)
+				{
+					throw new InvalidOperationException("LootGenerator.SimulateDropDistribution failed determinism or duplicate-affix uniqueness.");
+				}
+				var normExpected = LootGenerator.GetExpectedRarityOdds(EnemyDropTier.NormalMob);
+				if (Math.Abs(normSimA.CommonRate - normExpected.Common) > 0.065 ||
+					Math.Abs(normSimA.MagicRate - normExpected.Magic) > 0.065 ||
+					Math.Abs(normSimA.LegendaryRate - normExpected.Legendary) > 0.025 ||
+					normSimA.UniqueRate > 0.0 ||
+					normSimA.MythicRate > 0.0)
+				{
+					throw new InvalidOperationException($"NormalMob distribution deviated from theoretical odds: {normSimA}");
+				}
+
+				LootDistributionSimulationResult miniBossSim = LootGenerator.SimulateDropDistribution(
+					areaLevel: 12,
+					preferredClass: CharacterClassType.Sorcerer,
+					dropTier: EnemyDropTier.MiniBoss,
+					sampleCount: 600,
+					seed: 2026);
+				LootDistributionSimulationResult finalBossSim = LootGenerator.SimulateDropDistribution(
+					areaLevel: 20,
+					preferredClass: CharacterClassType.Warrior,
+					dropTier: EnemyDropTier.ZoneFinalBoss,
+					sampleCount: 600,
+					seed: 4040);
+				if (miniBossSim.DuplicateStatViolations != 0 ||
+					finalBossSim.DuplicateStatViolations != 0 ||
+					miniBossSim.UniqueRate is < 0.18 or > 0.32 ||
+					miniBossSim.MythicRate > 0.0 ||
+					finalBossSim.MythicRate is < 0.09 or > 0.21 ||
+					finalBossSim.AverageAffixCount < 3.5)
+				{
+					throw new InvalidOperationException($"Boss loot distribution assertions failed: Mini={miniBossSim}, Final={finalBossSim}");
+				}
+
+				IReadOnlyList<CraftingRecipeOption> t1Recipes = CraftingService.GetAvailableRecipes(10);
+				CraftingRecipeOption apRecipe = t1Recipes.First(r => r.StatId == "attack_power");
+				CraftingRecipeOption resRecipe = t1Recipes.First(r => r.StatId == "cold_resist");
+				TemperExpectedValueResult apEv = CraftingService.SimulateTemperExpectedValue(riftHero, strongWeapon, apRecipe, trials: 400, seed: 777);
+				TemperExpectedValueResult resEv = CraftingService.SimulateTemperExpectedValue(riftHero, strongChest, resRecipe, trials: 400, seed: 778);
+				if (MathF.Abs(apEv.ExpectedRoll - 10f) > 0.01f ||
+					MathF.Abs(apEv.SimulatedMean - apEv.ExpectedRoll) > 0.55f ||
+					apEv.SimulatedStdDev <= 0.5f ||
+					apEv.ExpectedDpsDelta <= 0f)
+				{
+					throw new InvalidOperationException($"Attack Power temper EV simulation failed: {apEv}");
+				}
+				if (MathF.Abs(resEv.ExpectedRoll - 0.115f) > 0.001f ||
+					MathF.Abs(resEv.SimulatedMean - resEv.ExpectedRoll) > 0.01f ||
+					resEv.ExpectedEhpDelta <= 0f)
+				{
+					throw new InvalidOperationException($"Cold Resist temper EV simulation failed: {resEv}");
+				}
+
+				riftHero.Gold += 500;
+				riftHero.CraftingMaterials[CraftingService.MaterialIronScraps] =
+					riftHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialIronScraps, 0) + 10;
+				var temperTestWeapon = new ItemData
+				{
+					InstanceId = Guid.NewGuid(),
+					TemplateId = "temper_sim_axe",
+					DisplayName = "Temper Sim Axe",
+					Slot = EquipmentSlot.MainHand,
+					Rarity = ItemRarity.Magic,
+					RequiredLevel = 1,
+					ItemPower = 80,
+					BaseStatValue = 45f,
+					Affixes = new List<ItemAffix>()
+				};
+				if (!CraftingService.TryCraftMod(riftHero, temperTestWeapon, apRecipe, out string temperOkMsg, new Random(99)) ||
+					!temperTestWeapon.IsTempered ||
+					CraftingService.TryCraftMod(riftHero, temperTestWeapon, apRecipe, out _))
+				{
+					throw new InvalidOperationException($"Deterministic TryCraftMod or 1/1 temper lock check failed: {temperOkMsg}");
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

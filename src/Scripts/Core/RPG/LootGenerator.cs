@@ -16,10 +16,106 @@ public enum EnemyDropTier
 }
 
 /// <summary>
+/// Summary statistics produced by <see cref="LootGenerator.SimulateDropDistribution"/>.
+/// </summary>
+public sealed record LootDistributionSimulationResult(
+    int SampleCount,
+    double CommonRate,
+    double MagicRate,
+    double LegendaryRate,
+    double UniqueRate,
+    double MythicRate,
+    double AverageAffixCount,
+    double PrimaryStatRate,
+    int DuplicateStatViolations);
+
+/// <summary>
 /// Procedural loot generator producing Common, Magic, Legendary, Unique, and Mythic Lapland items.
 /// </summary>
 public static class LootGenerator
 {
+    /// <summary>
+    /// Returns the exact analytical rarity probabilities for <paramref name="dropTier"/>.
+    /// </summary>
+    public static (double Common, double Magic, double Legendary, double Unique, double Mythic) GetExpectedRarityOdds(
+        EnemyDropTier dropTier) => dropTier switch
+    {
+        EnemyDropTier.NormalMob => (0.58, 0.40, 0.02, 0.0, 0.0),
+        EnemyDropTier.EliteGeneral => (0.0, 0.68, 0.30, 0.02, 0.0),
+        EnemyDropTier.MiniBoss => (0.0, 0.0, 0.75, 0.25, 0.0),
+        EnemyDropTier.ZoneFinalBoss => (0.0, 0.0, 0.50, 0.35, 0.15),
+        _ => (1.0, 0.0, 0.0, 0.0, 0.0)
+    };
+
+    /// <summary>
+    /// Deterministically simulates <paramref name="sampleCount"/> drops using <paramref name="seed"/> and aggregates
+    /// empirical rarity rates, mean affix count, class primary-stat frequency, and duplicate-stat integrity.
+    /// </summary>
+    public static LootDistributionSimulationResult SimulateDropDistribution(
+        int areaLevel,
+        CharacterClassType preferredClass,
+        EnemyDropTier dropTier,
+        int sampleCount,
+        int seed)
+    {
+        int n = Math.Max(1, sampleCount);
+        var rng = new Random(seed);
+        string expectedPrimary = preferredClass == CharacterClassType.Warrior ? "strength" : "intelligence";
+
+        int common = 0, magic = 0, legendary = 0, unique = 0, mythic = 0;
+        int totalAffixes = 0;
+        int affixBearingDrops = 0;
+        int primaryStatHits = 0;
+        int duplicateViolations = 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            ItemData item = GenerateItem(areaLevel, preferredClass, dropTier, rng);
+            switch (item.Rarity)
+            {
+                case ItemRarity.Common: common++; break;
+                case ItemRarity.Magic: magic++; break;
+                case ItemRarity.Legendary: legendary++; break;
+                case ItemRarity.Unique: unique++; break;
+                case ItemRarity.Mythic: mythic++; break;
+            }
+
+            int affixCount = item.Affixes?.Count ?? 0;
+            totalAffixes += affixCount;
+            if (affixCount > 0 && item.Affixes is not null)
+            {
+                affixBearingDrops++;
+                var seenStats = new HashSet<string>(StringComparer.Ordinal);
+                bool hasPrimary = false;
+                foreach (ItemAffix affix in item.Affixes)
+                {
+                    if (!seenStats.Add(affix.StatId))
+                    {
+                        duplicateViolations++;
+                    }
+                    if (string.Equals(affix.StatId, expectedPrimary, StringComparison.Ordinal))
+                    {
+                        hasPrimary = true;
+                    }
+                }
+                if (hasPrimary)
+                {
+                    primaryStatHits++;
+                }
+            }
+        }
+
+        return new LootDistributionSimulationResult(
+            SampleCount: n,
+            CommonRate: common / (double)n,
+            MagicRate: magic / (double)n,
+            LegendaryRate: legendary / (double)n,
+            UniqueRate: unique / (double)n,
+            MythicRate: mythic / (double)n,
+            AverageAffixCount: totalAffixes / (double)n,
+            PrimaryStatRate: affixBearingDrops > 0 ? primaryStatHits / (double)affixBearingDrops : 0.0,
+            DuplicateStatViolations: duplicateViolations);
+    }
     private static readonly EquipmentSlot[] AllSlots =
     {
         EquipmentSlot.Helm,
