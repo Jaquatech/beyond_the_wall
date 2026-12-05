@@ -12,7 +12,8 @@ public enum StoryIllustrationKind
     RovakylaHearth = 2,
     KorvatunturiTrapper = 3,
     FrozenInarinlampi = 4,
-    SevenSeitaStones = 5
+    SevenSeitaStones = 5,
+    VikingDrakkar = 6
 }
 
 /// <summary>
@@ -105,6 +106,24 @@ public static class NordicStoryCatalog
                     "II. SQUATTERS AT THE CABIN",
                     "To make a bad Tuesday worse, army deserters moved into her lakeside cabin, burned her drying-racks for firewood, and didn't even wipe the slush off their boots.\n\nEvict them politely with steel or lightning. Keep whatever falls out of their pockets.",
                     StoryIllustrationKind.RovakylaHearth)
+            }
+        },
+        new()
+        {
+            StoryId = "story_viking_drakkar",
+            Title = "TAX COLLECTORS FROM THE FJORDS",
+            Subtitle = "Frontier Side Tale  •  Jarl Hrafn's Icebound Longship",
+            AssociatedQuestId = "q_viking_drakkar",
+            Slides = new List<NordicStorySlide>
+            {
+                new(
+                    "I. BAD NAVIGATION, WORSE MANNERS",
+                    "Every October some ambitious cousins from the western fjords row up the Tornio river in a dragon-prowed longship to 'collect winter tribute,' forget how fast Lapland water freezes, and get forty feet of oak hull cemented into Inarinlampi.\n\nInstead of walking home embarrassed, Jarl Hrafn's raiders decided they now own the shoreline and Kalastaja Aino's smoked whitefish.",
+                    StoryIllustrationKind.VikingDrakkar),
+                new(
+                    "II. NO REFUNDS ON LONGSHIPS",
+                    "To make matters livelier, their biggest berserkers drank cursed mire-water and turned into frost-bitten Draugr who don't even notice a minus-thirty headwind.\n\nMarch out to their frozen Drakkar on the western ice-bank, explain Rovakylä's local tax policy with steel or lightning, and pry open their sea-chest.",
+                    StoryIllustrationKind.FrozenInarinlampi)
             }
         },
         new()

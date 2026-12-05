@@ -317,6 +317,7 @@ public partial class LaplandWorldBuilder : Node3D
         {
             ("cache_ruska_den", "Ruska Hunter's Cache", 3, 121.5f, -92.5f, -0.6f),
             ("cache_inarinlampi_pier", "Inarinlampi Angler's Chest", 4, -99.5f, -143.2f, 1.4f),
+            ("cache_viking_drakkar", "Jarl Hrafn's Sea-Chest", 5, -144.2f, -149.2f, 0.7f),
             ("cache_korvatunturi_drift", "Korvatunturi Provision Chest", 4, -47.5f, -94.5f, 0.5f),
             ("cache_kainuu_watchtower", "Kainuu Garrison Strongbox", 7, 125.0f, -285.8f, 0.0f),
             ("cache_kontio_hollow", "Ancient Kontio Reliquary", 9, -138.0f, -291.5f, 0.8f),
@@ -330,6 +331,10 @@ public partial class LaplandWorldBuilder : Node3D
             if (id == "cache_mustaneva_fen")
             {
                 y += 0.66f; // Sit cleanly on top of the raised Mustaneva plank boardwalk!
+            }
+            else if (id == "cache_viking_drakkar")
+            {
+                y = MathF.Max(-0.24f, y); // Sit cleanly on the Inarinlampi ice-bank beside the Drakkar!
             }
             cacheRoot.AddChild(RunicCache3D.Create(id, title, lvl, new Vector3(x, y, z), yaw));
         }
@@ -2364,8 +2369,8 @@ void fragment() {
         SpawnEnemyPack(enemiesRoot, FrozenTarnCenter + new Vector2(-24f, -14f), 11.0f, seed: 202,
             (EnemyArchetype.VikingRaider, 4),
             (EnemyArchetype.VikingRaider, 4),
-            (EnemyArchetype.RabidTimberWolf, 4),
-            (EnemyArchetype.KontioBear, 5));
+            (EnemyArchetype.VikingRaider, 5),
+            (EnemyArchetype.DraugrBerserker, 6));
 
         // --- Region 4a: Kainuu Fell Watchtower Ruin (East) & Central Fells (Lv 5–9) ---
         SpawnEnemyPack(enemiesRoot, new Vector2(88f, -238f), 10.0f, seed: 301,

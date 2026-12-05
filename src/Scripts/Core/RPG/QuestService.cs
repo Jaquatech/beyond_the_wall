@@ -417,6 +417,11 @@ public static class QuestService
 			return true;
 		}
 
+		if (string.Equals(targetTag, "VikingInvader", StringComparison.OrdinalIgnoreCase))
+		{
+			return archetypeName is "VikingRaider" or "DraugrBerserker";
+		}
+
 		if (string.Equals(targetTag, "FrontierScavenger", StringComparison.OrdinalIgnoreCase))
 		{
 			return archetypeName is "RabidTimberWolf" or "OutlawHighwayman" or "VikingRaider";
@@ -528,6 +533,24 @@ public static class QuestService
 					new() { StatId = "max_health", Value = 36f, Tier = 2 }
 				},
 				MythicLoreText = "Heirloom birch-silver ring blessed by Inarinlampi's fisherfolk against unnatural winter."
+			},
+			"q_viking_drakkar" => new ItemData
+			{
+				InstanceId = Guid.NewGuid(),
+				TemplateId = "quest_viking_weapon",
+				DisplayName = isWarrior ? "Jarl Hrafn's Dane-Axe" : "Fjord-Seidr Dragon Stave",
+				Rarity = ItemRarity.Legendary,
+				RequiredLevel = Math.Min(reqLvl, 3),
+				Slot = EquipmentSlot.MainHand,
+				ItemPower = 94,
+				BaseStatValue = 46f,
+				Affixes = new List<ItemAffix>
+				{
+					new() { StatId = isWarrior ? "strength" : "intelligence", Value = 11f, Tier = 2 },
+					new() { StatId = "crit_damage", Value = 0.18f, Tier = 2 },
+					new() { StatId = isWarrior ? "attack_speed" : "core_skill_damage", Value = isWarrior ? 0.08f : 0.12f, Tier = 2 }
+				},
+				MythicLoreText = "Prized bog-iron looted from Jarl Hrafn's icebound Drakkar on Inarinlampi—no further winter tribute owed."
 			},
 			"q_bandit_iron" => new ItemData
 			{

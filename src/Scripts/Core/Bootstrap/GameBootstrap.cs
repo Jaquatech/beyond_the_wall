@@ -521,11 +521,18 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("SalvageAllByMaxRarity failed to salvage Common item.");
 				}
 
-				// 20. Verify Illustrated Nordic Storyboard Catalog & Norse Viking Enemy Spawns
+				// 20. Verify Illustrated Nordic Storyboard Catalog, Viking Longship Quest & Norse Enemy Spawns
 				if (NordicStoryCatalog.GetStory(NordicStoryCatalog.PrologueStoryId) is not { Slides.Count: >= 4 } ||
-					NordicStoryCatalog.GetStoryForQuest("q_joulupukki_reindeer") is not { Slides.Count: >= 2 })
+					NordicStoryCatalog.GetStoryForQuest("q_joulupukki_reindeer") is not { Slides.Count: >= 2 } ||
+					NordicStoryCatalog.GetStoryForQuest("q_viking_drakkar") is not { Slides.Count: >= 2 } ||
+					QuestCatalog.GetQuest("q_viking_drakkar") is null)
 				{
-					throw new InvalidOperationException("NordicStoryCatalog missing Prologue or Korvatunturi side story slides.");
+					throw new InvalidOperationException("NordicStoryCatalog or QuestCatalog missing Prologue, Korvatunturi, or Viking Drakkar entries.");
+				}
+				var drakkarCache = world.FindNearestClosedCache(new Vector3(-144.2f, 0f, -149.2f), 5.0f);
+				if (drakkarCache is null)
+				{
+					throw new InvalidOperationException("Expected Jarl Hrafn's Sea-Chest near the Frozen Viking Longship.");
 				}
 				bool hasVikings = GetTree().GetNodesInGroup("damageable_enemies")
 					.OfType<EnemyAgent3D>()

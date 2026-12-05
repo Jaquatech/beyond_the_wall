@@ -226,6 +226,29 @@ public static class QuestCatalog
         },
         new()
         {
+            QuestId = "q_viking_drakkar",
+            Title = "Tax Collectors from the Fjords",
+            IsMainSaga = false,
+            RecommendedLevel = 5,
+            MinimumAcceptLevel = 3,
+            GiverNpcId = "npc_aino",
+            TurnInNpcId = "npc_aino",
+            OfferStoryText = "As if local poachers weren't enough, a crew of horned Norse raiders got their dragon-prowed longship frozen solid into the western ice of Inarinlampi—and now they demand 'winter tribute' in dried pike and silver! Board their icebound Drakkar and drive those fjord-pirates and their Draugr berserker back across the border.",
+            InProgressReminderText = "Reach the Frozen Viking Longship on Inarinlampi's western ice-bank (-148, -152) and defeat 6 Norse Fjord-Raiders or Draugr Berserkers.",
+            TurnInCompletionText = "Ha! That taught those horned tax-collectors some Finnish manners! Look what Seppä Ilmari helped salvage from their sea-chest—wield this Nordic fjord-weapon well, friend.",
+            Objectives = new List<QuestObjectiveDefinition>
+            {
+                new(QuestObjectiveKind.ReachLocation, "Board the Frozen Viking Longship at Inarinlampi", 1, "viking_drakkar", new Vector2(-148f, -152f), 26f),
+                new(QuestObjectiveKind.KillEnemyTarget, "Defeat Norse Fjord-Raiders or Draugr Berserkers", 6, "VikingInvader", new Vector2(-148f, -152f), 48f)
+            },
+            RewardXp = 920,
+            RewardGold = 380,
+            RewardPotions = 2,
+            RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 5, ["rune_dust"] = 4, ["thunder_flint"] = 1 },
+            RewardItemSummary = "Legendary Main-Hand: Jarl Hrafn's Dane-Axe / Fjord-Seidr Stave"
+        },
+        new()
+        {
             QuestId = "q_bandit_iron",
             Title = "Stolen Bog-Iron of Kainuu",
             IsMainSaga = false,

@@ -84,6 +84,7 @@ internal sealed partial class StoryCinematicBackdrop : Control
             StoryIllustrationKind.KorvatunturiTrapper => "res://Assets/Storyboards/story_korvatunturi_trapper.jpg",
             StoryIllustrationKind.FrozenInarinlampi => "res://Assets/Storyboards/story_frozen_inarinlampi.jpg",
             StoryIllustrationKind.SevenSeitaStones => "res://Assets/Storyboards/story_seven_seita.jpg",
+            StoryIllustrationKind.VikingDrakkar => "res://Assets/Storyboards/story_viking_drakkar.jpg",
             _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
         };
 
