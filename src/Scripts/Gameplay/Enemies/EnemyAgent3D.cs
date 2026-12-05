@@ -2482,7 +2482,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             AlbedoColor = albedo,
             Metallic = metallic,
-            Roughness = roughness
+            Roughness = roughness,
+            RimEnabled = true,
+            Rim = 0.24f,
+            RimTint = 0.36f
         };
         if (emission.HasValue && emissionEnergy > 0f)
         {
@@ -2522,17 +2525,20 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private void BuildWolfMesh(Node3D root)
     {
         StandardMaterial3D furMat = CreateFlashableMaterial(new Color(0.24f, 0.23f, 0.27f), 0.0f, 0.90f);
+        StandardMaterial3D ruffMat = CreateFlashableMaterial(new Color(0.32f, 0.32f, 0.38f), 0.0f, 0.88f);
         StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(1.0f, 0.45f, 0.10f), 0f, 0.2f, new Color(1.0f, 0.45f, 0.10f), 2.4f);
 
-        AddPart(root, new BoxMesh { Size = new Vector3(0.55f, 0.50f, 1.15f) }, furMat, new Vector3(0f, 0.65f, 0f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.38f, 0.36f, 0.46f) }, furMat, new Vector3(0f, 0.82f, 0.68f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.22f, 0.18f, 0.28f) }, furMat, new Vector3(0f, 0.76f, 0.98f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.08f, 0.14f, 0.08f) }, furMat, new Vector3(-0.12f, 1.05f, 0.62f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.08f, 0.14f, 0.08f) }, furMat, new Vector3(0.12f, 1.05f, 0.62f));
-        AddPart(root, new SphereMesh { Radius = 0.045f }, eyeMat, new Vector3(-0.10f, 0.87f, 0.90f));
-        AddPart(root, new SphereMesh { Radius = 0.045f }, eyeMat, new Vector3(0.10f, 0.87f, 0.90f));
+        // Sculpted lupine torso + shaggy frost neck ruff + tapering snout + hackle spine
+        AddPart(root, new CapsuleMesh { Radius = 0.27f, Height = 1.18f, RadialSegments = 10 }, furMat, new Vector3(0f, 0.65f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.32f, Height = 0.56f, RadialSegments = 10 }, ruffMat, new Vector3(0f, 0.74f, 0.38f));
+        AddPart(root, new SphereMesh { Radius = 0.21f, Height = 0.42f, RadialSegments = 10 }, furMat, new Vector3(0f, 0.82f, 0.68f));
+        AddPart(root, new CapsuleMesh { Radius = 0.095f, Height = 0.34f, RadialSegments = 8 }, furMat, new Vector3(0f, 0.75f, 0.94f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.01f, BottomRadius = 0.06f, Height = 0.18f, RadialSegments = 6 }, furMat, new Vector3(-0.12f, 1.06f, 0.62f), new Vector3(0.18f, 0f, 0.22f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.01f, BottomRadius = 0.06f, Height = 0.18f, RadialSegments = 6 }, furMat, new Vector3(0.12f, 1.06f, 0.62f), new Vector3(0.18f, 0f, -0.22f));
+        AddPart(root, new SphereMesh { Radius = 0.045f }, eyeMat, new Vector3(-0.09f, 0.86f, 0.88f));
+        AddPart(root, new SphereMesh { Radius = 0.045f }, eyeMat, new Vector3(0.09f, 0.86f, 0.88f));
 
-        // Four legs and tail.
+        // Four tapered legs + paws and bushy tail.
         Vector3[] legPositions =
         {
             new(-0.18f, 0.25f, 0.40f),
@@ -2542,27 +2548,31 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         foreach (Vector3 lp in legPositions)
         {
-            AddPart(root, new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.055f, Height = 0.50f }, furMat, lp);
+            AddPart(root, new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.05f, Height = 0.50f }, furMat, lp);
+            AddPart(root, new BoxMesh { Size = new Vector3(0.11f, 0.07f, 0.15f) }, ruffMat, new Vector3(lp.X, 0.035f, lp.Z + 0.03f));
         }
-        AddPart(root, new BoxMesh { Size = new Vector3(0.12f, 0.12f, 0.55f) }, furMat, new Vector3(0f, 0.72f, -0.78f), new Vector3(-0.45f, 0f, 0f));
+        AddPart(root, new CapsuleMesh { Radius = 0.075f, Height = 0.58f, RadialSegments = 8 }, ruffMat, new Vector3(0f, 0.68f, -0.78f), new Vector3(-1.05f, 0f, 0f));
     }
 
     private void BuildBanditMesh(Node3D root)
     {
         StandardMaterial3D cloakMat = CreateFlashableMaterial(new Color(0.28f, 0.19f, 0.14f), 0.05f, 0.85f);
+        StandardMaterial3D cowlMat = CreateFlashableMaterial(new Color(0.18f, 0.14f, 0.13f), 0.04f, 0.88f);
         StandardMaterial3D ironMat = CreateFlashableMaterial(new Color(0.45f, 0.47f, 0.52f), 0.78f, 0.35f);
         StandardMaterial3D skinMat = CreateFlashableMaterial(new Color(0.68f, 0.53f, 0.44f), 0f, 0.75f);
 
-        AddPart(root, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.13f, Height = 0.75f }, cloakMat, new Vector3(-0.18f, 0.38f, 0f));
-        AddPart(root, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.13f, Height = 0.75f }, cloakMat, new Vector3(0.18f, 0.38f, 0f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.66f, 0.85f, 0.38f) }, cloakMat, new Vector3(0f, 1.15f, 0f));
-        AddPart(root, new SphereMesh { Radius = 0.22f }, skinMat, new Vector3(0f, 1.78f, 0f));
-        AddPart(root, new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.25f, Height = 0.22f }, ironMat, new Vector3(0f, 1.90f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.12f, Height = 0.75f }, cowlMat, new Vector3(-0.18f, 0.38f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.12f, Height = 0.75f }, cowlMat, new Vector3(0.18f, 0.38f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.28f, Height = 0.86f, RadialSegments = 10 }, cloakMat, new Vector3(0f, 1.15f, 0f));
+        AddPart(root, new CapsuleMesh { Radius = 0.16f, Height = 0.72f }, cowlMat, new Vector3(0f, 1.54f, -0.04f), new Vector3(0f, 0f, Mathf.Pi * 0.5f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.56f, 0.84f, 0.07f) }, cowlMat, new Vector3(0f, 1.08f, -0.22f));
+        AddPart(root, new SphereMesh { Radius = 0.21f }, skinMat, new Vector3(0f, 1.78f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.15f, BottomRadius = 0.25f, Height = 0.24f }, ironMat, new Vector3(0f, 1.90f, 0f));
 
         _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.42f, 1.40f, 0.08f) };
         root.AddChild(_weaponPivot);
-        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.12f, 0.75f, 0.12f) }, cloakMat, new Vector3(0f, -0.25f, 0.22f), new Vector3(0.85f, 0f, 0f));
-        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.06f, 0.36f, 0.28f) }, ironMat, new Vector3(0f, -0.45f, 0.55f));
+        AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.032f, BottomRadius = 0.035f, Height = 0.78f }, cloakMat, new Vector3(0f, -0.25f, 0.22f), new Vector3(0.85f, 0f, 0f));
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.06f, 0.38f, 0.28f) }, ironMat, new Vector3(0f, -0.45f, 0.55f));
     }
 
     private void BuildVikingRaiderMesh(Node3D root)
@@ -2621,7 +2631,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         AddPart(root, new SphereMesh { Radius = 0.045f, Height = 0.09f }, draugrEyeMat, new Vector3(-0.09f, 2.10f, 0.22f));
         AddPart(root, new SphereMesh { Radius = 0.045f, Height = 0.09f }, draugrEyeMat, new Vector3(0.09f, 2.10f, 0.22f));
 
-        // Curved Viking Helm Horns
+        // Glowing frost chest runes + spiked iron pauldrons + ragged Draugr war-cloak + curved horns
+        AddPart(root, new BoxMesh { Size = new Vector3(0.28f, 0.34f, 0.50f) }, draugrEyeMat, new Vector3(0f, 1.38f, 0.02f));
+        AddPart(root, new SphereMesh { Radius = 0.22f, Height = 0.30f }, darkIronMat, new Vector3(-0.48f, 1.72f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.22f, Height = 0.30f }, darkIronMat, new Vector3(0.48f, 1.72f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.76f, 1.15f, 0.08f) }, bearPeltMat, new Vector3(0f, 1.12f, -0.28f));
+
         AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.065f, Height = 0.38f }, darkIronMat, new Vector3(-0.26f, 2.34f, 0.04f), new Vector3(0.25f, 0f, 0.55f));
         AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.065f, Height = 0.38f }, darkIronMat, new Vector3(0.26f, 2.34f, 0.04f), new Vector3(0.25f, 0f, -0.55f));
 
@@ -2629,7 +2644,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         root.AddChild(_weaponPivot);
         AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.045f, BottomRadius = 0.05f, Height = 1.48f }, bearPeltMat,
             new Vector3(0f, -0.32f, 0.42f), new Vector3(0.96f, 0f, 0f));
-        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.07f, 0.56f, 0.38f) }, darkIronMat,
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.07f, 0.62f, 0.42f) }, darkIronMat,
             new Vector3(0f, -0.68f, 0.88f));
     }
 
@@ -2637,10 +2652,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         StandardMaterial3D plateMat = CreateFlashableMaterial(new Color(0.18f, 0.24f, 0.34f), 0.82f, 0.28f);
         StandardMaterial3D iceMat = CreateFlashableMaterial(new Color(0.35f, 0.86f, 1.0f), 0.15f, 0.2f, new Color(0.25f, 0.82f, 1.0f), 2.1f);
+        StandardMaterial3D cloakMat = CreateFlashableMaterial(new Color(0.12f, 0.16f, 0.24f), 0.08f, 0.84f);
 
-        AddPart(root, new BoxMesh { Size = new Vector3(0.24f, 0.90f, 0.24f) }, plateMat, new Vector3(-0.24f, 0.45f, 0f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.24f, 0.90f, 0.24f) }, plateMat, new Vector3(0.24f, 0.45f, 0f));
+        AddPart(root, new CapsuleMesh { Radius = 0.15f, Height = 0.92f }, plateMat, new Vector3(-0.24f, 0.45f, 0f));
+        AddPart(root, new CapsuleMesh { Radius = 0.15f, Height = 0.92f }, plateMat, new Vector3(0.24f, 0.45f, 0f));
         AddPart(root, new BoxMesh { Size = new Vector3(0.92f, 1.12f, 0.52f) }, plateMat, new Vector3(0f, 1.42f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.24f, Height = 0.34f }, plateMat, new Vector3(-0.56f, 1.88f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.24f, Height = 0.34f }, plateMat, new Vector3(0.56f, 1.88f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.84f, 1.35f, 0.08f) }, cloakMat, new Vector3(0f, 1.18f, -0.32f));
         AddPart(root, new SphereMesh { Radius = 0.26f }, plateMat, new Vector3(0f, 2.22f, 0f));
         AddPart(root, new BoxMesh { Size = new Vector3(0.32f, 0.28f, 0.22f) }, iceMat, new Vector3(0f, 1.50f, 0.20f));
 
@@ -2650,7 +2669,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.58f, 1.72f, 0.10f) };
         root.AddChild(_weaponPivot);
-        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.10f, 1.45f, 0.20f) }, iceMat, new Vector3(0f, -0.35f, 0.45f), new Vector3(0.95f, 0f, 0f));
+        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.10f, 1.52f, 0.26f) }, iceMat, new Vector3(0f, -0.35f, 0.45f), new Vector3(0.95f, 0f, 0f));
 
         // Glowing frost aura ring at feet.
         _frostAuraRing = new Node3D { Name = "FrostAuraRing", Position = new Vector3(0f, 0.10f, 0f) };
@@ -2680,34 +2699,42 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildVornaBossMesh(Node3D root)
     {
-        StandardMaterial3D bogIronMat = CreateFlashableMaterial(new Color(0.14f, 0.15f, 0.17f), 0.86f, 0.34f);
+        StandardMaterial3D bogIronMat = CreateFlashableMaterial(new Color(0.14f, 0.15f, 0.18f), 0.86f, 0.32f);
+        StandardMaterial3D cloakMat = CreateFlashableMaterial(new Color(0.16f, 0.14f, 0.16f), 0.06f, 0.90f);
         StandardMaterial3D runeCoreMat = CreateFlashableMaterial(new Color(0.25f, 0.86f, 1.0f), 0.1f, 0.2f, new Color(0.25f, 0.86f, 1.0f), 2.8f);
-        StandardMaterial3D antlerMat = CreateFlashableMaterial(new Color(0.36f, 0.33f, 0.30f), 0.45f, 0.55f);
+        StandardMaterial3D antlerMat = CreateFlashableMaterial(new Color(0.38f, 0.35f, 0.32f), 0.45f, 0.52f);
 
-        // Colossal legs and torso.
-        AddPart(root, new BoxMesh { Size = new Vector3(0.45f, 1.45f, 0.45f) }, bogIronMat, new Vector3(-0.46f, 0.72f, 0f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.45f, 1.45f, 0.45f) }, bogIronMat, new Vector3(0.46f, 0.72f, 0f));
+        // Colossal armored greaves, rune knee guards, broad chest plate, glowing frost core & tattered war cloak.
+        AddPart(root, new CapsuleMesh { Radius = 0.26f, Height = 1.48f }, bogIronMat, new Vector3(-0.46f, 0.72f, 0f));
+        AddPart(root, new CapsuleMesh { Radius = 0.26f, Height = 1.48f }, bogIronMat, new Vector3(0.46f, 0.72f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.18f }, runeCoreMat, new Vector3(-0.46f, 0.82f, 0.24f));
+        AddPart(root, new SphereMesh { Radius = 0.18f }, runeCoreMat, new Vector3(0.46f, 0.82f, 0.24f));
         AddPart(root, new BoxMesh { Size = new Vector3(1.65f, 1.75f, 0.95f) }, bogIronMat, new Vector3(0f, 2.25f, 0f));
-        AddPart(root, new SphereMesh { Radius = 0.42f }, runeCoreMat, new Vector3(0f, 2.35f, 0.35f));
+        AddPart(root, new BoxMesh { Size = new Vector3(1.52f, 2.35f, 0.12f) }, cloakMat, new Vector3(0f, 1.85f, -0.58f));
+        AddPart(root, new SphereMesh { Radius = 0.44f }, runeCoreMat, new Vector3(0f, 2.35f, 0.38f));
 
         // Heavy spiked pauldrons.
-        AddPart(root, new BoxMesh { Size = new Vector3(0.75f, 0.65f, 0.85f) }, bogIronMat, new Vector3(-1.05f, 2.95f, 0f), new Vector3(0f, 0f, 0.25f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.75f, 0.65f, 0.85f) }, bogIronMat, new Vector3(1.05f, 2.95f, 0f), new Vector3(0f, 0f, -0.25f));
+        AddPart(root, new SphereMesh { Radius = 0.48f, Height = 0.78f }, bogIronMat, new Vector3(-1.05f, 2.95f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.48f, Height = 0.78f }, bogIronMat, new Vector3(1.05f, 2.95f, 0f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.10f, Height = 0.45f }, antlerMat, new Vector3(-1.18f, 3.38f, 0f), new Vector3(0f, 0f, 0.42f));
+        AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.10f, Height = 0.45f }, antlerMat, new Vector3(1.18f, 3.38f, 0f), new Vector3(0f, 0f, -0.42f));
 
         // Iron-skulled head + glowing eyes.
-        AddPart(root, new BoxMesh { Size = new Vector3(0.58f, 0.62f, 0.62f) }, bogIronMat, new Vector3(0f, 3.42f, 0.08f));
+        AddPart(root, new SphereMesh { Radius = 0.34f, Height = 0.68f }, bogIronMat, new Vector3(0f, 3.44f, 0.08f));
         AddPart(root, new SphereMesh { Radius = 0.08f }, runeCoreMat, new Vector3(-0.14f, 3.45f, 0.38f));
         AddPart(root, new SphereMesh { Radius = 0.08f }, runeCoreMat, new Vector3(0.14f, 3.45f, 0.38f));
 
-        // Towering branching iron-elk antlers.
+        // Towering multi-tine branching iron-elk antlers.
         foreach (int side in new[] { -1, 1 })
         {
-            AddPart(root, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.11f, Height = 1.25f }, antlerMat,
+            AddPart(root, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.11f, Height = 1.35f }, antlerMat,
                 new Vector3(side * 0.42f, 4.10f, -0.05f), new Vector3(-0.15f, 0f, -side * 0.55f));
-            AddPart(root, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.07f, Height = 0.85f }, antlerMat,
-                new Vector3(side * 0.88f, 4.65f, -0.15f), new Vector3(0.10f, 0f, -side * 0.25f));
-            AddPart(root, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.055f, Height = 0.65f }, antlerMat,
+            AddPart(root, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.07f, Height = 0.92f }, antlerMat,
+                new Vector3(side * 0.88f, 4.68f, -0.15f), new Vector3(0.10f, 0f, -side * 0.25f));
+            AddPart(root, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.055f, Height = 0.68f }, antlerMat,
                 new Vector3(side * 0.55f, 4.35f, 0.22f), new Vector3(0.55f, 0f, -side * 0.35f));
+            AddPart(root, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.048f, Height = 0.58f }, antlerMat,
+                new Vector3(side * 1.12f, 5.05f, 0.08f), new Vector3(0.32f, 0f, -side * 0.48f));
         }
 
         // Colossal bog-iron great-maul.
@@ -2748,11 +2775,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         StandardMaterial3D snoutMat = CreateFlashableMaterial(new Color(0.36f, 0.24f, 0.15f), 0.0f, 0.85f);
         StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(1.0f, 0.62f, 0.14f), 0f, 0.2f, new Color(1.0f, 0.55f, 0.10f), 2.0f);
 
-        // Hulking bear torso, hump, and broad head.
-        AddPart(root, new BoxMesh { Size = new Vector3(1.02f, 0.92f, 1.65f) }, furMat, new Vector3(0f, 0.98f, 0f));
-        AddPart(root, new SphereMesh { Radius = 0.44f }, furMat, new Vector3(0f, 1.38f, 0.35f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.56f, 0.50f, 0.56f) }, furMat, new Vector3(0f, 1.24f, 0.96f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.34f, 0.24f, 0.32f) }, snoutMat, new Vector3(0f, 1.12f, 1.32f));
+        // Hulking bear torso, hump, rounded head & claws.
+        AddPart(root, new CapsuleMesh { Radius = 0.48f, Height = 1.72f, RadialSegments = 12 }, furMat, new Vector3(0f, 0.98f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.48f }, furMat, new Vector3(0f, 1.38f, 0.35f));
+        AddPart(root, new SphereMesh { Radius = 0.32f, Height = 0.54f }, furMat, new Vector3(0f, 1.24f, 0.96f));
+        AddPart(root, new CapsuleMesh { Radius = 0.14f, Height = 0.36f }, snoutMat, new Vector3(0f, 1.12f, 1.28f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
         AddPart(root, new SphereMesh { Radius = 0.09f }, furMat, new Vector3(-0.22f, 1.54f, 0.88f));
         AddPart(root, new SphereMesh { Radius = 0.09f }, furMat, new Vector3(0.22f, 1.54f, 0.88f));
         AddPart(root, new SphereMesh { Radius = 0.055f }, eyeMat, new Vector3(-0.15f, 1.30f, 1.22f));
@@ -2772,7 +2799,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.52f, 1.10f, 0.58f) };
         root.AddChild(_weaponPivot);
-        AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.26f, 0.36f, 0.42f) }, furMat, new Vector3(0f, -0.22f, 0.24f));
+        AddPart(_weaponPivot, new SphereMesh { Radius = 0.18f, Height = 0.34f }, furMat, new Vector3(0f, -0.22f, 0.24f));
     }
 
     private void BuildWolverineMesh(Node3D root)
@@ -2782,10 +2809,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(0.95f, 0.86f, 0.22f), 0f, 0.2f, new Color(0.95f, 0.82f, 0.18f), 2.3f);
 
         // Low, compact, ferocious wolverine silhouette with pale shoulder stripe.
-        AddPart(root, new BoxMesh { Size = new Vector3(0.62f, 0.46f, 0.98f) }, darkFurMat, new Vector3(0f, 0.52f, 0f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.66f, 0.18f, 0.72f) }, stripeMat, new Vector3(0f, 0.66f, 0.04f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.36f, 0.30f, 0.38f) }, darkFurMat, new Vector3(0f, 0.62f, 0.60f));
-        AddPart(root, new BoxMesh { Size = new Vector3(0.22f, 0.16f, 0.24f) }, stripeMat, new Vector3(0f, 0.56f, 0.84f));
+        AddPart(root, new CapsuleMesh { Radius = 0.26f, Height = 1.02f, RadialSegments = 10 }, darkFurMat, new Vector3(0f, 0.52f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.28f, Height = 0.34f }, stripeMat, new Vector3(0f, 0.64f, 0.08f));
+        AddPart(root, new SphereMesh { Radius = 0.20f, Height = 0.36f }, darkFurMat, new Vector3(0f, 0.62f, 0.60f));
+        AddPart(root, new CapsuleMesh { Radius = 0.09f, Height = 0.28f }, stripeMat, new Vector3(0f, 0.56f, 0.82f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f));
         AddPart(root, new SphereMesh { Radius = 0.042f }, eyeMat, new Vector3(-0.10f, 0.67f, 0.78f));
         AddPart(root, new SphereMesh { Radius = 0.042f }, eyeMat, new Vector3(0.10f, 0.67f, 0.78f));
 
@@ -2820,7 +2847,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.45f, 1.48f, 0.10f) };
         root.AddChild(_weaponPivot);
         AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.045f, Height = 1.95f }, trimMat, new Vector3(0f, -0.15f, 0.22f), new Vector3(0.35f, 0f, 0f));
-        AddPart(_weaponPivot, new SphereMesh { Radius = 0.13f }, frostRuneMat, new Vector3(0f, 0.76f, 0.56f));
+        AddPart(_weaponPivot, new PrismMesh { Size = new Vector3(0.22f, 0.34f, 0.22f) }, frostRuneMat, new Vector3(0f, 0.78f, 0.56f), new Vector3(0.35f, 0f, 0f));
+        AddPart(_weaponPivot, new TorusMesh { InnerRadius = 0.16f, OuterRadius = 0.19f, Rings = 12, RingSegments = 6 }, trimMat, new Vector3(0f, 0.76f, 0.56f), new Vector3(0.35f, 0f, 0f));
 
         // Swelling icy-cyan spell charge orb shown at the staff tip during RangedFrostCast windup!
         _castChargeOrb = new MeshInstance3D
