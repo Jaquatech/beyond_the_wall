@@ -2863,33 +2863,56 @@ public partial class LaplandWorldBuilder : Node3D
                 AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.10f * scale, Height = 1.8f * scale }, deadBarkMat,
                     new Vector3(-0.50f * scale, 4.4f * scale, 0.25f * scale), new Vector3(0.35f, 0f, 0.82f), withCollider: false);
             }
-            else if (tz > -340f && rng.NextDouble() < 0.34)
+            else if (tz > -340f && rng.NextDouble() < 0.30)
             {
                 BuildBirchTree(tree, scale, birchBarkMat, ruskaGoldMat, ruskaOrangeMat, rng);
+            }
+            else if (rng.NextDouble() < 0.22)
+            {
+                bool frostedCrown = tz < -160f || ty > 5.0f || rng.NextDouble() < 0.50;
+                BuildScotsPineTree(tree, scale, barkMat, frostedCrown ? frostedPineMat : pineMat, snowCapMat, frostedCrown, rng);
             }
             else
             {
                 bool isSnowySpruce = tz < -110f || ty > 4.2f || rng.NextDouble() < 0.72;
-                Material foliageMat = isSnowySpruce ? frostedPineMat : pineMat;
-                AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.18f * scale, BottomRadius = 0.32f * scale, Height = 4.6f * scale }, barkMat,
-                    new Vector3(0f, 2.3f * scale, 0f), withCollider: true);
-                AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.15f, BottomRadius = 2.05f * scale, Height = 3.2f * scale }, foliageMat,
-                    new Vector3(0f, 4.0f * scale, 0f), withCollider: false);
-                AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 1.60f * scale, Height = 2.7f * scale }, foliageMat,
-                    new Vector3(0f, 5.6f * scale, 0f), withCollider: false);
-                AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 1.05f * scale, Height = 2.1f * scale }, foliageMat,
-                    new Vector3(0f, 7.0f * scale, 0f), withCollider: false);
-
-                if (isSnowySpruce)
-                {
-                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.12f, BottomRadius = 1.52f * scale, Height = 0.72f * scale }, snowCapMat,
-                        new Vector3(0f, 6.45f * scale, 0f), withCollider: false);
-                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.96f * scale, Height = 0.92f * scale }, snowCapMat,
-                        new Vector3(0f, 7.65f * scale, 0f), withCollider: false);
-                }
+                BuildCandleSpruceTree(tree, scale, barkMat, isSnowySpruce ? frostedPineMat : pineMat, snowCapMat, isSnowySpruce, rng);
             }
 
             treesPlaced++;
+        }
+
+        // ~95 Mossy Tree Stumps & Weathered Fallen Forest Logs across dark clearings
+        int floorPropsPlaced = 0;
+        for (int attempt = 0; attempt < 650 && floorPropsPlaced < 95; attempt++)
+        {
+            float px = Mathf.Lerp(-445f, 445f, (float)rng.NextDouble());
+            float pz = Mathf.Lerp(-690f, 48f, (float)rng.NextDouble());
+            if (IsInProtectedClearZone(px, pz))
+            {
+                continue;
+            }
+
+            float py = SampleLaplandHeight(px, pz);
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            if (floorPropsPlaced % 2 == 0)
+            {
+                // Mossy / snow-dusted tree stump
+                float sr = Mathf.Lerp(0.28f, 0.48f, (float)rng.NextDouble());
+                float sh = Mathf.Lerp(0.55f, 1.05f, (float)rng.NextDouble());
+                AddStaticBoxOrMesh(natureRoot, new CylinderMesh { TopRadius = sr * 0.85f, BottomRadius = sr * 1.15f, Height = sh, RadialSegments = 9 },
+                    barkMat, new Vector3(px, py + (sh * 0.45f), pz), new Vector3(0f, yaw, 0f), withCollider: true);
+                AddStaticBoxOrMesh(natureRoot, new CylinderMesh { TopRadius = sr * 0.75f, BottomRadius = sr * 0.88f, Height = 0.14f, RadialSegments = 9 },
+                    snowCapMat, new Vector3(px, py + sh - 0.02f, pz), withCollider: false);
+            }
+            else
+            {
+                // Fallen deadfall pine trunk resting along terrain
+                float logLen = Mathf.Lerp(3.2f, 6.2f, (float)rng.NextDouble());
+                AddStaticBoxOrMesh(natureRoot, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.28f, Height = logLen, RadialSegments = 8 },
+                    mossyGraniteMat, new Vector3(px, py + 0.16f, pz), new Vector3(Mathf.Pi * 0.5f, yaw, 0f), withCollider: true);
+            }
+
+            floorPropsPlaced++;
         }
 
         // ~280 Granite Boulders distributed across the widened Lapland expanse.
@@ -2983,8 +3006,8 @@ void vertex() {
 
 void fragment() {
     ALBEDO = COLOR.rgb;
-    ROUGHNESS = 0.82;
-    BACKLIGHT = vec3(0.28, 0.32, 0.14);
+    ROUGHNESS = 0.88;
+    BACKLIGHT = vec3(0.06, 0.09, 0.07);
 }
 "
         };
@@ -3036,26 +3059,26 @@ void fragment() {
             Basis basis = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(new Vector3(scaleXZ, scaleY, scaleXZ));
             multiMesh.SetInstanceTransform(count, new Transform3D(basis, new Vector3(gx, gy - 0.03f, gz)));
 
-            // Natural Valheim-style Lapland palette: mossy sedge green, autumn Ruska gold, & heather copper.
+            // Dark Nordic storyboard tundra grass palette: deep boreal sedge, frost heather, muted bronze & arctic frost tips.
             float roll = (float)rng.NextDouble();
             float groveBoost = 1.0f - SmoothStep(18f, 58f, p2.DistanceTo(BirchGroveCenter));
             Color tint;
-            if (roll < 0.25f + groveBoost * 0.40f)
+            if (roll < 0.22f + groveBoost * 0.35f)
             {
-                tint = new Color(0.95f, 0.78f, 0.34f, (float)rng.NextDouble()); // Ruska golden sedge
+                tint = new Color(0.46f, 0.35f, 0.20f, (float)rng.NextDouble()); // Muted Ruska bronze sedge
             }
-            else if (roll < 0.45f)
+            else if (roll < 0.46f)
             {
-                tint = new Color(0.78f, 0.48f, 0.32f, (float)rng.NextDouble()); // Lapland heather
+                tint = new Color(0.32f, 0.25f, 0.27f, (float)rng.NextDouble()); // Dark Lapland heather
             }
             else
             {
-                tint = new Color(0.52f, 0.72f, 0.38f, (float)rng.NextDouble()); // Boreal meadow grass
+                tint = new Color(0.22f, 0.30f, 0.25f, (float)rng.NextDouble()); // Deep boreal meadow sedge
             }
 
-            if (gz < -160f)
+            if (gz < -140f)
             {
-                tint = tint.Lerp(new Color(0.84f, 0.90f, 0.95f, tint.A), SmoothStep(-160f, -460f, gz) * 0.75f);
+                tint = tint.Lerp(new Color(0.58f, 0.66f, 0.76f, tint.A), SmoothStep(-140f, -440f, gz) * 0.78f);
             }
 
             multiMesh.SetInstanceCustomData(count, tint);
@@ -3082,8 +3105,8 @@ void fragment() {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        Color rootDark = new Color(0.28f, 0.32f, 0.20f);
-        Color tipBright = new Color(1.0f, 1.0f, 1.0f);
+        Color rootDark = new Color(0.12f, 0.15f, 0.13f);
+        Color tipBright = new Color(0.86f, 0.89f, 0.94f);
 
         float[] angles = { 0f, Mathf.Pi / 3f, (2f * Mathf.Pi) / 3f };
         foreach (float a in angles)
@@ -3111,6 +3134,97 @@ void fragment() {
         }
 
         return st.Commit();
+    }
+
+    private static void BuildCandleSpruceTree(
+        Node3D treeRoot,
+        float scale,
+        Material barkMat,
+        Material foliageMat,
+        Material snowCapMat,
+        bool isSnowy,
+        Random rng)
+    {
+        // Narrow, towering 6-tier Lapland Kynttiläkuusi (Candle-Spruce) matching dark Nordic storyboard silhouettes
+        float heightScale = scale * Mathf.Lerp(1.18f, 1.48f, (float)rng.NextDouble());
+        float leanX = ((float)rng.NextDouble() - 0.5f) * 0.06f;
+        float leanZ = ((float)rng.NextDouble() - 0.5f) * 0.06f;
+
+        AddStaticBoxOrMesh(treeRoot, new CylinderMesh { TopRadius = 0.09f * scale, BottomRadius = 0.31f * scale, Height = 7.4f * heightScale, RadialSegments = 8 },
+            barkMat, new Vector3(0f, 3.7f * heightScale, 0f), new Vector3(leanX, 0f, leanZ), withCollider: true);
+
+        (float yPos, float botR, float topR, float tierH)[] tiers =
+        {
+            (2.85f, 1.85f, 0.42f, 2.35f),
+            (4.35f, 1.58f, 0.34f, 2.15f),
+            (5.75f, 1.32f, 0.26f, 1.95f),
+            (7.05f, 1.05f, 0.20f, 1.75f),
+            (8.22f, 0.76f, 0.12f, 1.55f),
+            (9.28f, 0.46f, 0.02f, 1.35f)
+        };
+
+        for (int i = 0; i < tiers.Length; i++)
+        {
+            (float y, float br, float tr, float h) = tiers[i];
+            float jx = ((float)rng.NextDouble() - 0.5f) * 0.09f;
+            float jz = ((float)rng.NextDouble() - 0.5f) * 0.09f;
+            AddStaticBoxOrMesh(
+                treeRoot,
+                new CylinderMesh { TopRadius = tr * scale, BottomRadius = br * scale, Height = h * heightScale, RadialSegments = 9 },
+                foliageMat,
+                new Vector3(leanX * y, y * heightScale, leanZ * y),
+                new Vector3(jx, (float)rng.NextDouble() * Mathf.Tau, jz),
+                withCollider: false);
+
+            if (isSnowy && i >= 2)
+            {
+                AddStaticBoxOrMesh(
+                    treeRoot,
+                    new CylinderMesh { TopRadius = tr * scale * 0.92f, BottomRadius = br * scale * 0.92f, Height = h * heightScale * 0.34f, RadialSegments = 9 },
+                    snowCapMat,
+                    new Vector3(leanX * y, (y + h * 0.28f) * heightScale, leanZ * y),
+                    new Vector3(jx, 0f, jz),
+                    withCollider: false);
+            }
+        }
+    }
+
+    private static void BuildScotsPineTree(
+        Node3D treeRoot,
+        float scale,
+        Material barkMat,
+        Material foliageMat,
+        Material snowCapMat,
+        bool isSnowy,
+        Random rng)
+    {
+        // Gnarled sub-arctic Lapland Scots Pine (Mänty): tall bare upper trunk with broad wind-sculpted needle boughs
+        float trunkH = 6.2f * scale;
+        float swayX = ((float)rng.NextDouble() - 0.5f) * 0.12f;
+        float swayZ = ((float)rng.NextDouble() - 0.5f) * 0.12f;
+        AddStaticBoxOrMesh(treeRoot, new CylinderMesh { TopRadius = 0.16f * scale, BottomRadius = 0.30f * scale, Height = trunkH, RadialSegments = 8 },
+            barkMat, new Vector3(0f, trunkH * 0.5f, 0f), new Vector3(swayX, 0f, swayZ), withCollider: true);
+
+        Vector3[] boughs =
+        {
+            new(0.0f, 6.4f * scale, 0.0f),
+            new(1.05f * scale, 5.55f * scale, 0.55f * scale),
+            new(-1.02f * scale, 5.72f * scale, -0.48f * scale),
+            new(0.25f * scale, 5.35f * scale, -0.98f * scale)
+        };
+        float[] radii = { 1.48f, 1.15f, 1.10f, 0.98f };
+
+        for (int i = 0; i < boughs.Length; i++)
+        {
+            float r = radii[i] * scale;
+            AddStaticBoxOrMesh(treeRoot, new SphereMesh { Radius = r, Height = r * 1.15f, RadialSegments = 10, Rings = 5 },
+                foliageMat, boughs[i], withCollider: false);
+            if (isSnowy && i < 2)
+            {
+                AddStaticBoxOrMesh(treeRoot, new SphereMesh { Radius = r * 0.88f, Height = r * 0.62f, RadialSegments = 9, Rings = 4 },
+                    snowCapMat, boughs[i] + new Vector3(0f, r * 0.28f, 0f), withCollider: false);
+            }
+        }
     }
 
     private static void BuildBirchTree(
