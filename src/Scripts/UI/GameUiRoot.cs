@@ -715,7 +715,7 @@ public partial class GameUiRoot : CanvasLayer
         _deathRecapOverlay.Visible = false;
         _hudOverlay.Visible = false;
         _titleOverlay.Visible = true;
-        _titleOverlay.RefreshCharacters();
+        _titleOverlay.OpenHeroHallDirectly();
         SyncModalAndMouseState();
     }
 

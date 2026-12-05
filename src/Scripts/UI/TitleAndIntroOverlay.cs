@@ -218,7 +218,8 @@ public partial class TitleAndIntroOverlay : Control
     private Control _heroHallStageRoot = null!;
 
     // Stage 1: Starting Splash controls
-    private Button _splashContinueButton = null!;
+    private ScrollContainer _splashHeroesScroll = null!;
+    private VBoxContainer _splashSavedHeroesBox = null!;
     private Button _splashHeroHallButton = null!;
 
     // Stage 2: Graphical Hero Hall controls
@@ -235,7 +236,15 @@ public partial class TitleAndIntroOverlay : Control
     private CharacterClassType _selectedClass = CharacterClassType.Warrior;
     private bool _hasUserEditedName;
     private Guid _pendingDeleteCharacterId = Guid.Empty;
-    private CharacterSaveData? _mostRecentHero;
+
+    /// <summary>
+    /// Opens directly to the Hall of Champions roster &amp; character creator stage (used by Return to Character Select).
+    /// </summary>
+    public void OpenHeroHallDirectly()
+    {
+        RefreshCharacters();
+        SetStage(heroHall: true);
+    }
 
     /// <inheritdoc />
     public override void _Ready()
@@ -313,30 +322,47 @@ public partial class TitleAndIntroOverlay : Control
         List<CharacterSaveData> characters = SaveManager.Instance?.ListCharacters() ?? new List<CharacterSaveData>();
         _emptyRosterLabel.Visible = characters.Count == 0;
 
-        _mostRecentHero = null;
-        foreach (CharacterSaveData c in characters)
+        if (_splashSavedHeroesBox is not null && _splashHeroesScroll is not null)
         {
-            if (_mostRecentHero is null || c.LastSavedUtc >= _mostRecentHero.LastSavedUtc)
+            foreach (Node child in _splashSavedHeroesBox.GetChildren())
             {
-                _mostRecentHero = c;
+                child.QueueFree();
             }
-            _characterListContainer.AddChild(CreateSavedCharacterRow(c));
+            _splashHeroesScroll.Visible = characters.Count > 0;
+            _splashHeroesScroll.CustomMinimumSize = new Vector2(0f, MathF.Min(172f, characters.Count * 56f));
         }
 
-        if (_splashContinueButton is not null)
+        for (int i = 0; i < characters.Count; i++)
         {
-            if (_mostRecentHero is { } recent)
+            CharacterSaveData c = characters[i];
+            _characterListContainer.AddChild(CreateSavedCharacterRow(c));
+
+            if (_splashSavedHeroesBox is not null)
             {
-                string cls = recent.ClassType == CharacterClassType.Warrior ? "Soturi" : "Tietäjä";
-                _splashContinueButton.Visible = true;
-                _splashContinueButton.Text = $"▶  CONTINUE  —  {recent.CharacterName} (Lv {recent.Level} {cls})";
-                _splashHeroHallButton.Text = "⚔  CHAMPIONS & NEW HERO";
+                string cls = c.ClassType == CharacterClassType.Warrior ? "Soturi Warrior" : "Tietäjä Sorcerer";
+                string prefix = i == 0 ? "▶  CONTINUE" : "▶  PLAY";
+                var heroBtn = new Button
+                {
+                    Text = $"{prefix}  —  {c.CharacterName}  (Lv {c.Level} {cls})",
+                    CustomMinimumSize = new Vector2(0f, 48f),
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill
+                };
+                UiThemeHelper.ApplyButtonTheme(heroBtn, isPrimary: i == 0, fontSize: 15);
+                CharacterSaveData captured = c;
+                heroBtn.Pressed += () =>
+                {
+                    NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.85f);
+                    StartGameWithCharacter(captured);
+                };
+                _splashSavedHeroesBox.AddChild(heroBtn);
             }
-            else
-            {
-                _splashContinueButton.Visible = false;
-                _splashHeroHallButton.Text = "⚔  NEW GAME  —  FORGE CHAMPION";
-            }
+        }
+
+        if (_splashHeroHallButton is not null)
+        {
+            _splashHeroHallButton.Text = characters.Count > 0
+                ? $"⚔  MANAGE CHAMPIONS & NEW HERO  ({characters.Count} Saved)"
+                : "⚔  NEW GAME  —  FORGE CHAMPION";
         }
     }
 
@@ -432,21 +458,19 @@ public partial class TitleAndIntroOverlay : Control
         menuVBox.AddThemeConstantOverride("separation", 12);
         menuPlate.AddChild(menuVBox);
 
-        _splashContinueButton = new Button
+        _splashHeroesScroll = new ScrollContainer
         {
-            Text = "▶  CONTINUE",
-            CustomMinimumSize = new Vector2(0f, 52f)
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            CustomMinimumSize = new Vector2(0f, 0f)
         };
-        UiThemeHelper.ApplyButtonTheme(_splashContinueButton, isPrimary: true, fontSize: 17);
-        _splashContinueButton.Pressed += () =>
+        menuVBox.AddChild(_splashHeroesScroll);
+
+        _splashSavedHeroesBox = new VBoxContainer
         {
-            if (_mostRecentHero is not null)
-            {
-                NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.85f);
-                StartGameWithCharacter(_mostRecentHero);
-            }
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
-        menuVBox.AddChild(_splashContinueButton);
+        _splashSavedHeroesBox.AddThemeConstantOverride("separation", 8);
+        _splashHeroesScroll.AddChild(_splashSavedHeroesBox);
 
         _splashHeroHallButton = new Button
         {
