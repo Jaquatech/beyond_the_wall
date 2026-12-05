@@ -1754,7 +1754,33 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.35f, BottomRadius = 0.35f, Height = 0.06f }, ironMat, new Vector3(-1.32f, 0.62f, 0.72f), withCollider: false);
         AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.29f, BottomRadius = 0.29f, Height = 0.04f }, quenchWaterMat, new Vector3(-1.32f, 0.80f, 0.72f), withCollider: false);
 
-        Node3D weaponRack = new Node3D { Name = "SmithyWeaponRack", Position = new Vector3(0.25f, 0f, -1.75f), Rotation = new Vector3(0f, 0.22f, 0f) };
+        // Open-sided Timber Smithy Pavilion Roof + Leather Forge Bellows + Whetstone Grindstone
+        (float px, float pz)[] smithyPosts = { (-1.65f, -1.65f), (-1.65f, 1.65f), (1.95f, -1.65f), (1.95f, 1.65f) };
+        foreach ((float px, float pz) in smithyPosts)
+        {
+            AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.11f, BottomRadius = 0.13f, Height = 3.05f }, roofMat,
+                new Vector3(px, 1.52f, pz), withCollider: true);
+        }
+        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(4.15f, 0.16f, 2.25f) }, roofMat,
+            new Vector3(0.15f, 3.25f, 0.88f), new Vector3(0.32f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(4.15f, 0.16f, 2.25f) }, roofMat,
+            new Vector3(0.15f, 3.25f, -0.88f), new Vector3(-0.32f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(4.02f, 0.11f, 2.12f) }, NordicPbrLibrary.ArcticSnowCap,
+            new Vector3(0.15f, 3.36f, 0.85f), new Vector3(0.32f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(4.02f, 0.11f, 2.12f) }, NordicPbrLibrary.ArcticSnowCap,
+            new Vector3(0.15f, 3.36f, -0.85f), new Vector3(-0.32f, 0f, 0f), withCollider: false);
+        // Hearth Bellows (oak frame + leather accordion + iron tuyere nozzle)
+        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.75f, 0.42f, 0.54f) }, NordicPbrLibrary.WeatheredLeather,
+            new Vector3(1.15f, 1.28f, -1.10f), new Vector3(0.15f, 0.25f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.07f, Height = 0.55f }, ironMat,
+            new Vector3(1.22f, 1.25f, -0.62f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        // Pedestal Whetstone Grindstone
+        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.58f, 0.62f, 0.46f) }, timberMat,
+            new Vector3(-1.35f, 0.31f, -0.92f), withCollider: false);
+        AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.30f, BottomRadius = 0.30f, Height = 0.14f, RadialSegments = 16 }, stoneMat,
+            new Vector3(-1.35f, 0.72f, -0.92f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+
+        Node3D weaponRack = new Node3D { Name = "SmithyWeaponRack", Position = new Vector3(0.25f, 0f, -2.05f), Rotation = new Vector3(0f, 0.22f, 0f) };
         forgeNode.AddChild(weaponRack);
         AddStaticBoxOrMesh(weaponRack, new BoxMesh { Size = new Vector3(1.55f, 1.35f, 0.14f) }, timberMat, new Vector3(0f, 0.68f, 0f), new Vector3(-0.14f, 0f, 0f), withCollider: true);
         AddStaticBoxOrMesh(weaponRack, new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.035f, Height = 1.25f }, timberMat, new Vector3(-0.38f, 0.72f, 0.12f), new Vector3(0f, 0f, 0.12f), withCollider: false);
@@ -1782,17 +1808,28 @@ public partial class LaplandWorldBuilder : Node3D
         BuildLogCabin(campRoot, new Vector3(-15.5f, SampleLaplandHeight(-15.5f, 9.0f), 9.0f), yawRadians: -0.55f, timberMat, roofMat, stoneMat, windowGlowMat);
         BuildLogCabin(campRoot, new Vector3(14.0f, SampleLaplandHeight(14.0f, 8.0f), 8.0f), yawRadians: 2.55f, timberMat, roofMat, stoneMat, windowGlowMat);
 
-        // Village Well at (-4.8, h, 7.2).
+        // Village Well at (-4.8, h, 7.2) with timber axle crank & hanging water bucket.
         float wellY = SampleLaplandHeight(-4.8f, 7.2f);
         Node3D well = new Node3D { Name = "RovakylaVillageWell", Position = new Vector3(-4.8f, wellY, 7.2f) };
         campRoot.AddChild(well);
         AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 1.05f, BottomRadius = 1.20f, Height = 2.15f }, stoneMat, new Vector3(0f, -0.12f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(well, new TorusMesh { InnerRadius = 0.86f, OuterRadius = 1.12f, Rings = 14, RingSegments = 8 }, stoneMat,
+            new Vector3(0f, 0.94f, 0f), new Vector3(0f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.11f, Height = 2.4f }, timberMat, new Vector3(-0.85f, 1.2f, 0f), withCollider: true);
         AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.11f, Height = 2.4f }, timberMat, new Vector3(0.85f, 1.2f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.07f, Height = 1.72f }, roofMat,
+            new Vector3(0f, 1.76f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.02f, Height = 0.72f }, NordicPbrLibrary.WeatheredLeather,
+            new Vector3(0f, 1.40f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.18f, Height = 0.34f }, timberMat,
+            new Vector3(0f, 1.04f, 0f), withCollider: false);
         AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.3f, 0.18f, 1.4f) }, roofMat, new Vector3(0f, 2.45f, 0.45f), new Vector3(0.45f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.3f, 0.18f, 1.4f) }, roofMat, new Vector3(0f, 2.45f, -0.45f), new Vector3(-0.45f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.22f, 0.11f, 1.32f) }, NordicPbrLibrary.ArcticSnowCap, new Vector3(0f, 2.55f, 0.44f), new Vector3(0.45f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(well, new BoxMesh { Size = new Vector3(2.22f, 0.11f, 1.32f) }, NordicPbrLibrary.ArcticSnowCap, new Vector3(0f, 2.55f, -0.44f), new Vector3(-0.45f, 0f, 0f), withCollider: false);
+
+        // Build detailed granite flagstone walkways, log benches, barrels, pelt rack & hand-cart inside Rovakylä
+        BuildRovakylaVillageDetails(campRoot, timberMat, roofMat, stoneMat, ironMat);
 
         // Low rustic wooden homestead fences with wide exits North, East, West & South.
         (float x1, float z1, float x2, float z2)[] fenceSpans =
@@ -1994,32 +2031,65 @@ public partial class LaplandWorldBuilder : Node3D
         };
         parent.AddChild(cabin);
 
-        // Main timber cabin body (6.2m x 3.2m x 4.8m).
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.2f, 3.2f, 4.8f) }, timberMat, new Vector3(0f, 1.6f, 0f), withCollider: true);
+        // Core collider + inner wall backing (slightly inset so stacked round-log courses stand proud!)
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.10f, 3.2f, 4.70f) }, timberMat, new Vector3(0f, 1.6f, 0f), withCollider: true);
+
+        // Stacked Horizontal Round-Log (*hirsi*) courses with protruding *hirsinurkka* notched corner joints
+        for (int course = 0; course < 8; course++)
+        {
+            float ly = 0.28f + (course * 0.39f);
+            // Front & rear full-width logs (protruding past +-3.05m corners to +-3.42m)
+            AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.19f, BottomRadius = 0.19f, Height = 6.84f, RadialSegments = 10 }, timberMat,
+                new Vector3(0f, ly, 2.38f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.19f, BottomRadius = 0.19f, Height = 6.84f, RadialSegments = 10 }, timberMat,
+                new Vector3(0f, ly, -2.38f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            // Left & right interlocking logs (protruding past +-2.38m corners to +-2.74m)
+            float sideLy = ly + 0.19f;
+            AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.19f, BottomRadius = 0.19f, Height = 5.48f, RadialSegments = 10 }, timberMat,
+                new Vector3(-3.08f, sideLy, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.19f, BottomRadius = 0.19f, Height = 5.48f, RadialSegments = 10 }, timberMat,
+                new Vector3(3.08f, sideLy, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        }
+
         // Deep granite foundation plinth extending from Y = +0.45m down to Y = -3.75m (zero floating corners on any slope!)
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.55f, 4.20f, 5.15f) }, stoneMat, new Vector3(0f, -1.65f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.62f, 4.20f, 5.22f) }, stoneMat, new Vector3(0f, -1.65f, 0f), withCollider: true);
         // Front doorway stone threshold & steps grounded into the slope
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.85f, 3.90f, 1.05f) }, stoneMat, new Vector3(0f, -1.68f, 2.75f), withCollider: true);
-        // Hearth chimney grounded down through the plinth + curling woodsmoke plume
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(2.15f, 3.90f, 1.25f) }, stoneMat, new Vector3(0f, -1.68f, 2.90f), withCollider: true);
+        // Hearth chimney grounded down through the plinth + chimney crown & curling woodsmoke plume
         AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(0.95f, 7.6f, 0.95f) }, stoneMat, new Vector3(2.2f, 1.0f, -1.6f), withCollider: true);
-        SpawnChimneySmokeVfx(cabin, new Vector3(2.2f, 4.90f, -1.6f));
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.16f, 0.22f, 1.16f) }, stoneMat, new Vector3(2.2f, 4.82f, -1.6f), withCollider: false);
+        SpawnChimneySmokeVfx(cabin, new Vector3(2.2f, 5.02f, -1.6f));
 
-        // Pitched timber roof slopes + winter snow blanket on top (dark timber eaves visible underneath!).
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.9f, 0.24f, 3.5f) }, roofMat,
-            new Vector3(0f, 3.85f, 1.35f), new Vector3(0.55f, 0f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.9f, 0.24f, 3.5f) }, roofMat,
-            new Vector3(0f, 3.85f, -1.35f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.65f, 0.16f, 3.25f) }, NordicPbrLibrary.ArcticSnowCap,
-            new Vector3(0f, 4.00f, 1.30f), new Vector3(0.55f, 0f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.65f, 0.16f, 3.25f) }, NordicPbrLibrary.ArcticSnowCap,
-            new Vector3(0f, 4.00f, -1.30f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
+        // Pitched timber roof slopes + ridge beam + winter snow blanket on top (dark timber eaves visible underneath!).
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(7.15f, 0.24f, 3.62f) }, roofMat,
+            new Vector3(0f, 3.85f, 1.38f), new Vector3(0.55f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(7.15f, 0.24f, 3.62f) }, roofMat,
+            new Vector3(0f, 3.85f, -1.38f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.18f, Height = 7.35f, RadialSegments = 10 }, roofMat,
+            new Vector3(0f, 4.80f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.85f, 0.17f, 3.35f) }, NordicPbrLibrary.ArcticSnowCap,
+            new Vector3(0f, 4.01f, 1.33f), new Vector3(0.55f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(6.85f, 0.17f, 3.35f) }, NordicPbrLibrary.ArcticSnowCap,
+            new Vector3(0f, 4.01f, -1.33f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
 
-        // Warm glowing front & side windows + doorway frame + porch lantern + roof-eave icicles + stacked birch firewood!
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.1f, 0.95f, 0.12f) }, windowGlowMat, new Vector3(-1.6f, 1.75f, 2.42f), withCollider: false);
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.1f, 0.95f, 0.12f) }, windowGlowMat, new Vector3(1.6f, 1.75f, 2.42f), withCollider: false);
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(0.12f, 0.95f, 1.1f) }, windowGlowMat, new Vector3(-3.12f, 1.75f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.25f, 2.15f, 0.16f) }, roofMat, new Vector3(0f, 1.08f, 2.42f), withCollider: false);
-        AddStaticBoxOrMesh(cabin, new SphereMesh { Radius = 0.12f, Height = 0.26f }, windowGlowMat, new Vector3(0.82f, 2.08f, 2.54f), withCollider: false);
+        // Timber Front Porch Awning with twin log support posts & warm iron porch lantern
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(2.45f, 0.15f, 1.28f) }, roofMat,
+            new Vector3(0f, 2.52f, 3.00f), new Vector3(0.28f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(2.35f, 0.10f, 1.18f) }, NordicPbrLibrary.ArcticSnowCap,
+            new Vector3(0f, 2.61f, 2.98f), new Vector3(0.28f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.10f, Height = 2.40f }, roofMat,
+            new Vector3(-1.02f, 1.25f, 3.42f), withCollider: true);
+        AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.10f, Height = 2.40f }, roofMat,
+            new Vector3(1.02f, 1.25f, 3.42f), withCollider: true);
+
+        // 4-Pane Recessed Mullioned Windows (front + side) & framed Plank Door
+        AddMullionedCabinWindow(cabin, new Vector3(-1.72f, 1.75f, 2.52f), 0f, roofMat, windowGlowMat);
+        AddMullionedCabinWindow(cabin, new Vector3(1.72f, 1.75f, 2.52f), 0f, roofMat, windowGlowMat);
+        AddMullionedCabinWindow(cabin, new Vector3(-3.24f, 1.75f, 0f), Mathf.Pi * 0.5f, roofMat, windowGlowMat);
+
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.36f, 2.26f, 0.22f) }, roofMat, new Vector3(0f, 1.13f, 2.50f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(1.08f, 2.08f, 0.26f) }, NordicPbrLibrary.WeatheredLeather, new Vector3(0f, 1.08f, 2.52f), withCollider: false);
+        AddStaticBoxOrMesh(cabin, new SphereMesh { Radius = 0.12f, Height = 0.24f }, windowGlowMat, new Vector3(0.84f, 2.08f, 2.68f), withCollider: false);
 
         // Translucent frost icicles along front & rear roof eaves
         var icicleMat = new StandardMaterial3D
@@ -2033,9 +2103,9 @@ public partial class LaplandWorldBuilder : Node3D
             float ix = ic * 0.88f;
             float iLen = 0.34f + ((Math.Abs(ic * 7) % 4) * 0.08f);
             AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.038f, BottomRadius = 0.005f, Height = iLen, RadialSegments = 6 }, icicleMat,
-                new Vector3(ix, 2.86f - (iLen * 0.5f), 2.74f), withCollider: false);
+                new Vector3(ix, 2.86f - (iLen * 0.5f), 2.82f), withCollider: false);
             AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.038f, BottomRadius = 0.005f, Height = iLen, RadialSegments = 6 }, icicleMat,
-                new Vector3(ix, 2.86f - (iLen * 0.5f), -2.74f), withCollider: false);
+                new Vector3(ix, 2.86f - (iLen * 0.5f), -2.82f), withCollider: false);
         }
 
         // Stacked white-birch firewood pile tucked under the right cabin eave
@@ -2047,9 +2117,157 @@ public partial class LaplandWorldBuilder : Node3D
             {
                 float lz = -0.75f + (row * 0.13f) + (l * 0.26f);
                 AddStaticBoxOrMesh(cabin, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.11f, Height = 0.92f, RadialSegments = 8 }, birchLogMat,
-                    new Vector3(3.38f, 0.14f + (row * 0.19f), lz), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+                    new Vector3(3.48f, 0.14f + (row * 0.19f), lz), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
             }
         }
+    }
+
+    private static void AddMullionedCabinWindow(
+        Node3D cabin,
+        Vector3 localPos,
+        float yaw,
+        Material frameMat,
+        Material glowMat)
+    {
+        Node3D win = new() { Position = localPos, Rotation = new Vector3(0f, yaw, 0f) };
+        cabin.AddChild(win);
+
+        // Glowing warm hearth pane + deep outer timber frame + cross muntin bars + sill
+        AddStaticBoxOrMesh(win, new BoxMesh { Size = new Vector3(1.06f, 0.92f, 0.08f) }, glowMat, Vector3.Zero, withCollider: false);
+        AddStaticBoxOrMesh(win, new BoxMesh { Size = new Vector3(1.22f, 0.10f, 0.14f) }, frameMat, new Vector3(0f, 0.48f, 0.02f), withCollider: false);
+        AddStaticBoxOrMesh(win, new BoxMesh { Size = new Vector3(1.28f, 0.12f, 0.20f) }, frameMat, new Vector3(0f, -0.49f, 0.04f), withCollider: false);
+        AddStaticBoxOrMesh(win, new BoxMesh { Size = new Vector3(0.10f, 0.96f, 0.14f) }, frameMat, new Vector3(-0.56f, 0f, 0.02f), withCollider: false);
+        AddStaticBoxOrMesh(win, new BoxMesh { Size = new Vector3(0.10f, 0.96f, 0.14f) }, frameMat, new Vector3(0.56f, 0f, 0.02f), withCollider: false);
+        // Inner 4-pane mullions
+        AddStaticBoxOrMesh(win, new BoxMesh { Size = new Vector3(0.06f, 0.90f, 0.12f) }, frameMat, new Vector3(0f, 0f, 0.03f), withCollider: false);
+        AddStaticBoxOrMesh(win, new BoxMesh { Size = new Vector3(1.04f, 0.06f, 0.12f) }, frameMat, new Vector3(0f, 0f, 0.03f), withCollider: false);
+    }
+
+    private void BuildRovakylaVillageDetails(
+        Node3D campRoot,
+        Material timberMat,
+        Material roofMat,
+        Material stoneMat,
+        Material ironMat)
+    {
+        Node3D detailsRoot = new() { Name = "RovakylaVillageDetails" };
+        campRoot.AddChild(detailsRoot);
+
+        // 1. 3D Granite Flagstone Walkways radiating across the central village square
+        Vector2[] rayTargets =
+        {
+            new(0f, -11.5f),   // North toward Waystone Portal
+            new(7.2f, -3.5f),  // East toward Blacksmith Smithy
+            new(-3.8f, -3.6f), // West toward Town Strongbox
+            new(-4.8f, 7.2f),  // South-west toward Well
+            new(0f, 12.0f)     // South gate approach
+        };
+        var rng = new Random(918273);
+        foreach (Vector2 target in rayTargets)
+        {
+            Vector2 start = new(0f, -2.5f);
+            int stepCount = Math.Max(4, Mathf.RoundToInt(start.DistanceTo(target) / 1.55f));
+            for (int s = 1; s <= stepCount; s++)
+            {
+                float t = s / (float)stepCount;
+                Vector2 p = start.Lerp(target, t);
+                float jx = ((float)rng.NextDouble() - 0.5f) * 0.45f;
+                float jz = ((float)rng.NextDouble() - 0.5f) * 0.45f;
+                float fx = p.X + jx;
+                float fz = p.Y + jz;
+                float fy = SampleLaplandHeight(fx, fz);
+                float sw = 0.72f + ((float)rng.NextDouble() * 0.36f);
+                float sd = 0.58f + ((float)rng.NextDouble() * 0.34f);
+                AddStaticBoxOrMesh(detailsRoot, new BoxMesh { Size = new Vector3(sw, 0.10f, sd) }, stoneMat,
+                    new Vector3(fx, fy - 0.01f, fz), new Vector3(0f, (float)rng.NextDouble() * Mathf.Tau, 0f), withCollider: false);
+            }
+        }
+
+        // 2. Hewn Timber Benches ring around the Central Campfire (0, -4.5)
+        (float angle, float radius)[] benchSpecs = { (0.65f, 2.75f), (2.75f, 2.75f), (4.85f, 2.75f) };
+        foreach ((float ang, float rad) in benchSpecs)
+        {
+            float bx = MathF.Cos(ang) * rad;
+            float bz = -4.5f + (MathF.Sin(ang) * rad);
+            float by = SampleLaplandHeight(bx, bz);
+            Node3D bench = new() { Position = new Vector3(bx, by, bz), Rotation = new Vector3(0f, -ang + (Mathf.Pi * 0.5f), 0f) };
+            detailsRoot.AddChild(bench);
+            AddStaticBoxOrMesh(bench, new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.17f, Height = 1.65f, RadialSegments = 8 }, timberMat,
+                new Vector3(0f, 0.42f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticBoxOrMesh(bench, new CylinderMesh { TopRadius = 0.11f, BottomRadius = 0.13f, Height = 0.36f }, roofMat,
+                new Vector3(-0.56f, 0.18f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(bench, new CylinderMesh { TopRadius = 0.11f, BottomRadius = 0.13f, Height = 0.36f }, roofMat,
+                new Vector3(0.56f, 0.18f, 0f), withCollider: false);
+        }
+
+        // 3. Chopping Block Stump + Embedded Iron Axe beside the Forge Yard
+        float chopX = 4.6f;
+        float chopZ = -0.8f;
+        float chopY = SampleLaplandHeight(chopX, chopZ);
+        Node3D chopBlock = new() { Position = new Vector3(chopX, chopY, chopZ) };
+        detailsRoot.AddChild(chopBlock);
+        AddStaticBoxOrMesh(chopBlock, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.36f, Height = 0.66f }, NordicPbrLibrary.BirchWhiteBark,
+            new Vector3(0f, 0.33f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(chopBlock, new BoxMesh { Size = new Vector3(0.24f, 0.18f, 0.05f) }, ironMat,
+            new Vector3(0.05f, 0.68f, 0f), new Vector3(0f, 0.3f, -0.35f), withCollider: false);
+        AddStaticBoxOrMesh(chopBlock, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.028f, Height = 0.72f }, timberMat,
+            new Vector3(-0.18f, 0.96f, -0.05f), new Vector3(0f, 0.3f, 0.52f), withCollider: false);
+
+        // 4. Iron-Hooped Provision Barrels & Supply Crates tucked near the cabins & trading post
+        (float cx, float cz, bool isCrate)[] storageProps =
+        {
+            (-8.8f, -6.2f, false),
+            (-9.4f, -5.4f, true),
+            (-10.2f, 4.4f, false),
+            (-9.6f, 5.1f, false),
+            (10.8f, 3.2f, true),
+            (11.5f, 3.8f, false),
+            (5.4f, -8.8f, true)
+        };
+        foreach ((float px, float pz, bool isCrate) in storageProps)
+        {
+            float py = SampleLaplandHeight(px, pz);
+            if (isCrate)
+            {
+                AddStaticBoxOrMesh(detailsRoot, new BoxMesh { Size = new Vector3(0.84f, 0.78f, 0.84f) }, timberMat,
+                    new Vector3(px, py + 0.39f, pz), new Vector3(0f, (px + pz) * 0.35f, 0f), withCollider: true);
+            }
+            else
+            {
+                AddStaticBoxOrMesh(detailsRoot, new CylinderMesh { TopRadius = 0.31f, BottomRadius = 0.28f, Height = 0.86f, RadialSegments = 10 }, timberMat,
+                    new Vector3(px, py + 0.43f, pz), withCollider: true);
+                AddStaticBoxOrMesh(detailsRoot, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.32f, Height = 0.05f, RadialSegments = 10 }, ironMat,
+                    new Vector3(px, py + 0.65f, pz), withCollider: false);
+                AddStaticBoxOrMesh(detailsRoot, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.32f, Height = 0.05f, RadialSegments = 10 }, ironMat,
+                    new Vector3(px, py + 0.22f, pz), withCollider: false);
+            }
+        }
+
+        // 5. Trapper's Wolf-Pelt Drying Frame near the western cabin
+        float rackX = -10.8f;
+        float rackZ = 2.4f;
+        float rackY = SampleLaplandHeight(rackX, rackZ);
+        Node3D peltRack = new() { Position = new Vector3(rackX, rackY, rackZ), Rotation = new Vector3(0f, 0.55f, 0f) };
+        detailsRoot.AddChild(peltRack);
+        AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.055f, BottomRadius = 0.07f, Height = 1.95f }, roofMat, new Vector3(-0.85f, 0.97f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.055f, BottomRadius = 0.07f, Height = 1.95f }, roofMat, new Vector3(0.85f, 0.97f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.05f, Height = 1.95f }, roofMat,
+            new Vector3(0f, 1.82f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        AddStaticBoxOrMesh(peltRack, new BoxMesh { Size = new Vector3(1.15f, 1.05f, 0.08f) }, NordicPbrLibrary.NordicWolfPelt,
+            new Vector3(0f, 1.24f, 0f), withCollider: false);
+
+        // 6. Timber Supply Hand-Cart parked near Rovakylä Crossroad
+        float cartX = 3.2f;
+        float cartZ = -11.4f;
+        float cartY = SampleLaplandHeight(cartX, cartZ);
+        Node3D cart = new() { Position = new Vector3(cartX, cartY, cartZ), Rotation = new Vector3(0f, -0.52f, 0f) };
+        detailsRoot.AddChild(cart);
+        AddStaticBoxOrMesh(cart, new BoxMesh { Size = new Vector3(1.22f, 0.44f, 1.65f) }, timberMat, new Vector3(0f, 0.62f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(cart, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.12f, RadialSegments = 12 }, roofMat,
+            new Vector3(-0.68f, 0.36f, 0.10f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        AddStaticBoxOrMesh(cart, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.12f, RadialSegments = 12 }, roofMat,
+            new Vector3(0.68f, 0.36f, 0.10f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        AddStaticBoxOrMesh(cart, new SphereMesh { Radius = 0.32f, Height = 0.45f }, NordicPbrLibrary.GraniteRock, new Vector3(0f, 0.94f, -0.15f), withCollider: false);
     }
 
     private void BuildWoodenFenceSegment(Node3D parent, Vector2 start, Vector2 end, Material timberMat)
@@ -2063,6 +2281,12 @@ public partial class LaplandWorldBuilder : Node3D
             float py = SampleLaplandHeight(p.X, p.Y);
             AddStaticBoxOrMesh(parent, new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.11f, Height = 1.25f }, timberMat,
                 new Vector3(p.X, py + 0.62f, p.Y), withCollider: true);
+            // Anchoring granite cairn stone beside every second fence post
+            if (i % 2 == 0)
+            {
+                AddStaticBoxOrMesh(parent, new BoxMesh { Size = new Vector3(0.46f, 0.32f, 0.42f) }, NordicPbrLibrary.GraniteRock,
+                    new Vector3(p.X + 0.18f, py + 0.12f, p.Y), new Vector3(0f, i * 0.7f, 0f), withCollider: false);
+            }
         }
 
         Vector2 mid = (start + end) * 0.5f;

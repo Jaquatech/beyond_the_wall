@@ -691,6 +691,12 @@ public partial class OccupiedStronghold3D : Node3D
                 lp + new Vector3(0f, 1.6f, 0f), new Vector3(0f, -a, 0f), withCollider: true);
             AddStaticPart(this, new BoxMesh { Size = new Vector3(0.62f, 0.22f, 4.95f) }, snowMat,
                 lp + new Vector3(0f, 3.45f, 0f), new Vector3(0f, -a, 0f), withCollider: false);
+            // Sharpened palisade stake tips along the wall segment
+            for (int st = -1; st <= 1; st++)
+            {
+                Vector3 stakeOff = new(MathF.Cos(a) * wallRadius - MathF.Sin(a) * (st * 1.45f), 3.72f, MathF.Sin(a) * wallRadius + MathF.Cos(a) * (st * 1.45f));
+                AddStaticPart(this, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.18f, Height = 0.72f, RadialSegments = 6 }, darkTimberMat, stakeOff, withCollider: false);
+            }
         }
 
         // Twin Gatehouse Watch-Posts flanking the entrance
@@ -722,13 +728,20 @@ public partial class OccupiedStronghold3D : Node3D
         BuildCampCabin(new Vector3(9.5f, 0f, -12.5f), -0.35f, timberMat, darkTimberMat, stoneMat, snowMat);
         BuildCampCabin(new Vector3(0f, 0f, 14.0f), MathF.PI, timberMat, darkTimberMat, stoneMat, snowMat);
 
-        // 3. Outpost Blacksmith Forge & Anvil at local (+8.2, 0, +3.2)
+        // 3. Outpost Blacksmith Forge Pavilion & Anvil at local (+8.2, 0, +3.2)
         Node3D forgeRoot = new() { Name = "OutpostForge", Position = new Vector3(8.2f, 0f, 3.2f) };
         AddChild(forgeRoot);
         AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(2.3f, 2.4f, 1.75f) }, stoneMat, new Vector3(1.45f, 0.8f, 0f), withCollider: true);
         AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(1.05f, 3.6f, 1.05f) }, stoneMat, new Vector3(1.85f, 1.8f, 0f), withCollider: true);
         AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.40f, BottomRadius = 0.46f, Height = 0.65f }, timberMat, new Vector3(-0.35f, 0.32f, 0f), withCollider: true);
         AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(0.84f, 0.38f, 0.42f) }, ironMat, new Vector3(-0.35f, 0.82f, 0f), withCollider: true);
+        // Timber Smithy Awning, Water Quench Barrel & Forge Bellows
+        AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.12f, Height = 2.85f }, darkTimberMat, new Vector3(-1.45f, 1.42f, -1.35f), withCollider: true);
+        AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.12f, Height = 2.85f }, darkTimberMat, new Vector3(-1.45f, 1.42f, 1.35f), withCollider: true);
+        AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(3.45f, 0.16f, 3.20f) }, darkTimberMat, new Vector3(-0.15f, 2.95f, 0f), new Vector3(0f, 0f, 0.18f), withCollider: false);
+        AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(3.35f, 0.10f, 3.10f) }, snowMat, new Vector3(-0.15f, 3.06f, 0f), new Vector3(0f, 0f, 0.18f), withCollider: false);
+        AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.28f, Height = 0.78f }, timberMat, new Vector3(-1.12f, 0.39f, 0.85f), withCollider: true);
+        AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(0.70f, 0.38f, 0.48f) }, NordicPbrLibrary.WeatheredLeather, new Vector3(1.15f, 1.24f, -0.95f), new Vector3(0.15f, 0.2f, 0f), withCollider: false);
 
         _forgeLockChains = new Node3D { Name = "ForgeOccupiedBarricade" };
         forgeRoot.AddChild(_forgeLockChains);
@@ -803,6 +816,30 @@ public partial class OccupiedStronghold3D : Node3D
             OmniRange = 12.0f,
             Position = new Vector3(9.0f, 2.0f, 3.2f)
         });
+
+        // Courtyard Barrels & Supply Crates near cabins and strongbox
+        (float cx, float cz, bool crate)[] yardProps =
+        {
+            (-11.0f, -7.2f, false),
+            (-10.2f, -6.5f, true),
+            (11.2f, -7.2f, true),
+            (10.4f, -6.4f, false),
+            (-4.5f, 11.2f, false),
+            (4.5f, 11.2f, true)
+        };
+        foreach ((float px, float pz, bool crate) in yardProps)
+        {
+            if (crate)
+            {
+                AddStaticPart(this, new BoxMesh { Size = new Vector3(0.85f, 0.80f, 0.85f) }, timberMat,
+                    new Vector3(px, 0.40f, pz), new Vector3(0f, (px + pz) * 0.25f, 0f), withCollider: true);
+            }
+            else
+            {
+                AddStaticPart(this, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.29f, Height = 0.86f, RadialSegments = 10 }, timberMat,
+                    new Vector3(px, 0.43f, pz), withCollider: true);
+            }
+        }
     }
 
     private void BuildCampCabin(
@@ -817,11 +854,31 @@ public partial class OccupiedStronghold3D : Node3D
         AddChild(cabin);
 
         AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.2f, 2.4f, 5.0f) }, stoneMat, new Vector3(0f, -0.85f, 0f), withCollider: true);
-        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(5.9f, 3.1f, 4.7f) }, timberMat, new Vector3(0f, 1.55f, 0f), withCollider: true);
-        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.6f, 0.24f, 3.4f) }, roofMat, new Vector3(0f, 3.72f, 1.30f), new Vector3(0.55f, 0f, 0f), withCollider: false);
-        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.6f, 0.24f, 3.4f) }, roofMat, new Vector3(0f, 3.72f, -1.30f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
-        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.4f, 0.16f, 3.2f) }, snowMat, new Vector3(0f, 3.88f, 1.26f), new Vector3(0.55f, 0f, 0f), withCollider: false);
-        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.4f, 0.16f, 3.2f) }, snowMat, new Vector3(0f, 3.88f, -1.26f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(5.8f, 3.1f, 4.6f) }, timberMat, new Vector3(0f, 1.55f, 0f), withCollider: true);
+
+        // Stacked Horizontal Round-Log (*hirsi*) courses with protruding *hirsinurkka* corner joints
+        for (int course = 0; course < 7; course++)
+        {
+            float ly = 0.32f + (course * 0.41f);
+            AddStaticPart(cabin, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.18f, Height = 6.50f, RadialSegments = 10 }, timberMat,
+                new Vector3(0f, ly, 2.34f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticPart(cabin, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.18f, Height = 6.50f, RadialSegments = 10 }, timberMat,
+                new Vector3(0f, ly, -2.34f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticPart(cabin, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.18f, Height = 5.26f, RadialSegments = 10 }, timberMat,
+                new Vector3(-2.94f, ly + 0.18f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+            AddStaticPart(cabin, new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.18f, Height = 5.26f, RadialSegments = 10 }, timberMat,
+                new Vector3(2.94f, ly + 0.18f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        }
+
+        // Front doorway frame & window shutters
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(1.24f, 2.15f, 0.20f) }, roofMat, new Vector3(0f, 1.08f, 2.40f), withCollider: false);
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(1.16f, 0.92f, 0.16f) }, roofMat, new Vector3(-1.62f, 1.72f, 2.38f), withCollider: false);
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(1.16f, 0.92f, 0.16f) }, roofMat, new Vector3(1.62f, 1.72f, 2.38f), withCollider: false);
+
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.8f, 0.24f, 3.45f) }, roofMat, new Vector3(0f, 3.72f, 1.32f), new Vector3(0.55f, 0f, 0f), withCollider: false);
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.8f, 0.24f, 3.45f) }, roofMat, new Vector3(0f, 3.72f, -1.32f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.55f, 0.16f, 3.22f) }, snowMat, new Vector3(0f, 3.88f, 1.28f), new Vector3(0.55f, 0f, 0f), withCollider: false);
+        AddStaticPart(cabin, new BoxMesh { Size = new Vector3(6.55f, 0.16f, 3.22f) }, snowMat, new Vector3(0f, 3.88f, -1.28f), new Vector3(-0.55f, 0f, 0f), withCollider: false);
     }
 
     private static void AddStaticPart(
