@@ -171,15 +171,42 @@ public partial class ForgeCraftingPanel : Control
         closeBtn.Pressed += () => CloseRequested?.Invoke();
         headerRow.AddChild(closeBtn);
 
-        // Materials strip
-        var matStrip = new PanelContainer();
-        matStrip.AddThemeStyleboxOverride(
+        // Painted Bog-Iron Anvil & Hearth Header Banner + Overlaid Materials Strip
+        var forgeBannerCard = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(0f, 88f)
+        };
+        forgeBannerCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 7));
-        rootVBox.AddChild(matStrip);
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GoldAccent, 2, 4, 3, 3));
+        rootVBox.AddChild(forgeBannerCard);
 
-        _materialsHeaderLabel = UiThemeHelper.CreateStyledLabel("Gold: 0", UiThemeHelper.PaleGoldText, 13, wrap: true);
-        matStrip.AddChild(_materialsHeaderLabel);
+        var hearthArt = new FramedArtBannerControl
+        {
+            ArtResPath = UiThemeHelper.ForgeHearthBannerPath,
+            FrameColor = UiThemeHelper.GoldAccent,
+            BottomScrimFraction = 0.65f,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        forgeBannerCard.AddChild(hearthArt);
+
+        var matMargin = new MarginContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        matMargin.AddThemeConstantOverride("margin_left", 14);
+        matMargin.AddThemeConstantOverride("margin_right", 14);
+        matMargin.AddThemeConstantOverride("margin_bottom", 8);
+        forgeBannerCard.AddChild(matMargin);
+
+        _materialsHeaderLabel = UiThemeHelper.CreateStyledLabel("Gold: 0", UiThemeHelper.PaleGoldText, 14, wrap: true);
+        _materialsHeaderLabel.VerticalAlignment = VerticalAlignment.Bottom;
+        _materialsHeaderLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
+        matMargin.AddChild(_materialsHeaderLabel);
 
         rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
 

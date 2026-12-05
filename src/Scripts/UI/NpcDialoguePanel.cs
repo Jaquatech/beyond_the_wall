@@ -17,6 +17,7 @@ public partial class NpcDialoguePanel : Control
 
     private Label _npcHeaderLabel = null!;
     private Label _npcRoleLabel = null!;
+    private FramedArtBannerControl _npcSceneBanner = null!;
     private Label _greetingLabel = null!;
     private VBoxContainer _questCardsContainer = null!;
     private string? _activeNpcId;
@@ -56,6 +57,20 @@ public partial class NpcDialoguePanel : Control
         _npcHeaderLabel.Text = npc.DisplayName.ToUpperInvariant();
         _npcRoleLabel.Text = npc.RoleTitle;
         _greetingLabel.Text = $"\"{npc.GreetingDialogue}\"";
+        if (_npcSceneBanner is not null)
+        {
+            _npcSceneBanner.ArtResPath = npc.NpcId switch
+            {
+                "npc_ilmari" => UiThemeHelper.ForgeHearthBannerPath,
+                "npc_aino" => "res://Assets/Storyboards/story_frozen_inarinlampi.jpg",
+                "npc_joulupukki" => "res://Assets/Storyboards/story_korvatunturi_trapper.jpg",
+                "npc_kauko" => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
+                "npc_vainamo" => "res://Assets/Storyboards/story_seven_seita.jpg",
+                "npc_tapio" => "res://Assets/Storyboards/story_routamuuri_wall.jpg",
+                _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
+            };
+            _npcSceneBanner.QueueRedraw();
+        }
 
         foreach (Node child in _questCardsContainer.GetChildren())
         {
@@ -281,7 +296,7 @@ public partial class NpcDialoguePanel : Control
 
         var card = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(780f, 560f)
+            CustomMinimumSize = new Vector2(820f, 620f)
         };
         card.AddThemeStyleboxOverride(
             "panel",
@@ -311,6 +326,16 @@ public partial class NpcDialoguePanel : Control
         headerRow.AddChild(closeBtn);
 
         rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
+
+        _npcSceneBanner = new FramedArtBannerControl
+        {
+            ArtResPath = "res://Assets/Storyboards/story_rovakyla_village.jpg",
+            FrameColor = UiThemeHelper.BronzeBorder,
+            BottomScrimFraction = 0.25f,
+            CustomMinimumSize = new Vector2(0f, 108f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        rootVBox.AddChild(_npcSceneBanner);
 
         var greetingBox = new PanelContainer();
         greetingBox.AddThemeStyleboxOverride(

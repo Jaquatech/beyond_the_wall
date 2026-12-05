@@ -68,6 +68,23 @@ public static class UiThemeHelper
     public const string WarriorPortraitPath = "res://Assets/UI/portrait_warrior_soturi.jpg";
     public const string SorcererPortraitPath = "res://Assets/UI/portrait_sorcerer_tietaja.jpg";
     public const string CarvedSlatePath = "res://Assets/UI/ui_carved_nordic_slate.jpg";
+    public const string ForgeHearthBannerPath = "res://Assets/UI/banner_forge_hearth.jpg";
+    public const string SkillConstellationBgPath = "res://Assets/UI/bg_skill_constellation.jpg";
+
+    public static string GetStoryPaintingPath(StoryIllustrationKind kind) => kind switch
+    {
+        StoryIllustrationKind.PermafrostExcavation => "res://Assets/Storyboards/story_permafrost_excavation.jpg",
+        StoryIllustrationKind.RoutamuuriWall => "res://Assets/Storyboards/story_routamuuri_wall.jpg",
+        StoryIllustrationKind.RovakylaHearth => "res://Assets/Storyboards/story_rovakyla_village.jpg",
+        StoryIllustrationKind.KorvatunturiTrapper => "res://Assets/Storyboards/story_korvatunturi_trapper.jpg",
+        StoryIllustrationKind.FrozenInarinlampi => "res://Assets/Storyboards/story_frozen_inarinlampi.jpg",
+        StoryIllustrationKind.SevenSeitaStones => "res://Assets/Storyboards/story_seven_seita.jpg",
+        StoryIllustrationKind.VikingDrakkar => "res://Assets/Storyboards/story_viking_drakkar.jpg",
+        StoryIllustrationKind.RuskaBirchWolves => "res://Assets/Storyboards/story_ruska_wolves.jpg",
+        StoryIllustrationKind.KainuuWatchtower => "res://Assets/Storyboards/story_kainuu_watchtower.jpg",
+        StoryIllustrationKind.KontioBearWoods => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
+        _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
+    };
 
     private static readonly Dictionary<string, Texture2D?> CachedArtTextures = new(StringComparer.Ordinal);
     private static readonly Dictionary<ulong, ImageTexture> CachedNineSliceTextures = new();

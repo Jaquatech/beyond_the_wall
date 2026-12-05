@@ -53,8 +53,22 @@ internal sealed partial class SkillGraphCanvas : Control
             return;
         }
 
-        // Subtle dark Nordic constellation grid
-        var gridColor = new Color(0.24f, 0.22f, 0.19f, 0.16f);
+        // Painted Cosmic-Nordic Constellation & Rune-Wheel Sky Backdrop
+        DrawRect(new Rect2(Vector2.Zero, size), new Color(0.03f, 0.045f, 0.075f, 1f), true);
+        if (UiThemeHelper.LoadUiArtTexture(UiThemeHelper.SkillConstellationBgPath) is { } skyTex)
+        {
+            Vector2 ts = skyTex.GetSize();
+            if (ts.X > 1f && ts.Y > 1f)
+            {
+                float scale = MathF.Max(size.X / ts.X, size.Y / ts.Y);
+                Vector2 drawSz = ts * scale;
+                Vector2 pos = (size - drawSz) * 0.5f;
+                DrawTextureRect(skyTex, new Rect2(pos, drawSz), false);
+            }
+        }
+
+        // Subtle golden star-chart coordinate lines
+        var gridColor = new Color(0.55f, 0.68f, 0.85f, 0.07f);
         for (int gx = 1; gx < 8; gx++)
         {
             float x = size.X * (gx / 8f);
@@ -129,11 +143,36 @@ internal sealed partial class SkillGraphCanvas : Control
                 coreWidth = 1.8f;
             }
 
-            DrawLine(fromPos, toPos, glowColor, coreWidth + 5.0f, antialiased: true);
+            DrawLine(fromPos, toPos, glowColor, coreWidth + 6.5f, antialiased: true);
             DrawLine(fromPos, toPos, coreColor, coreWidth, antialiased: true);
 
             Vector2 mid = (fromPos + toPos) * 0.5f;
-            DrawCircle(mid, 3.5f, coreColor);
+            DrawCircle(mid, 5.2f, new Color(0.04f, 0.05f, 0.08f, 0.92f));
+            DrawCircle(mid, 3.4f, coreColor);
+        }
+
+        // Radial star-glow halos behind allocated and unlockable skill nodes
+        foreach (SkillNodeDefinition n in _nodes)
+        {
+            if (!_nodeCenters.TryGetValue(n.NodeId, out Vector2 center))
+            {
+                continue;
+            }
+
+            int r = GetRank(n.NodeId);
+            bool canAlloc = _character is not null && SkillTreeCatalog.CanAllocateNode(_character, n.NodeId, out _);
+            bool sel = string.Equals(_selectedNodeId, n.NodeId, StringComparison.Ordinal);
+
+            if (r > 0 || canAlloc || sel)
+            {
+                Color halo = r > 0
+                    ? new Color(1.0f, 0.78f, 0.26f, sel ? 0.24f : 0.15f)
+                    : canAlloc
+                        ? new Color(0.32f, 0.86f, 1.0f, 0.14f)
+                        : new Color(0.95f, 0.85f, 0.55f, 0.12f);
+                DrawCircle(center, 58f, halo);
+                DrawArc(center, 50f, 0f, Mathf.Tau, 28, new Color(halo.R, halo.G, halo.B, halo.A * 1.6f), 1.4f);
+            }
         }
     }
 
@@ -334,6 +373,7 @@ public partial class SkillTreePanel : Control
     private Label _classTitleLabel = null!;
     private Label _unspentPointsLabel = null!;
     private SkillGraphCanvas _canvas = null!;
+    private FramedArtBannerControl _inspectorPortrait = null!;
 
     private Label _nodeNameLabel = null!;
     private Label _nodeMetaLabel = null!;
@@ -385,6 +425,13 @@ public partial class SkillTreePanel : Control
         }
 
         _classTitleLabel.Text = $"SKILL TREE  —  {UiThemeHelper.FormatClassName(character.ClassType)}";
+        if (_inspectorPortrait is not null)
+        {
+            bool isWarrior = character.ClassType == CharacterClassType.Warrior;
+            _inspectorPortrait.ArtResPath = isWarrior ? UiThemeHelper.WarriorPortraitPath : UiThemeHelper.SorcererPortraitPath;
+            _inspectorPortrait.FrameColor = isWarrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan;
+            _inspectorPortrait.QueueRedraw();
+        }
         _unspentPointsLabel.Text = character.UnspentSkillPoints == 1
             ? "1 Unspent Skill Point"
             : $"{character.UnspentSkillPoints} Unspent Skill Points";
@@ -495,6 +542,15 @@ public partial class SkillTreePanel : Control
         inspectorPanel.AddChild(inspVBox);
 
         inspVBox.AddChild(UiThemeHelper.CreateSectionHeader("NODE INSPECTOR", 16));
+        _inspectorPortrait = new FramedArtBannerControl
+        {
+            ArtResPath = UiThemeHelper.WarriorPortraitPath,
+            FrameColor = UiThemeHelper.GoldAccent,
+            BottomScrimFraction = 0.25f,
+            CustomMinimumSize = new Vector2(0f, 96f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        inspVBox.AddChild(_inspectorPortrait);
         inspVBox.AddChild(UiThemeHelper.CreateDivider());
 
         _nodeNameLabel = UiThemeHelper.CreateStyledLabel("Select a Skill Node", UiThemeHelper.PaleGoldText, 20, wrap: true);

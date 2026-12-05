@@ -15,6 +15,7 @@ public partial class QuestJournalPanel : Control
 
     private VBoxContainer _questListContainer = null!;
     private RichTextLabel _chronicleBannerText = null!;
+    private FramedArtBannerControl _questSceneBanner = null!;
     private RichTextLabel _detailText = null!;
     private Button _trackAndPinButton = null!;
     private string? _selectedQuestId = "q_trial_of_routamuuri";
@@ -213,8 +214,18 @@ public partial class QuestJournalPanel : Control
         split.AddChild(rightPanel);
 
         var rightVBox = new VBoxContainer();
-        rightVBox.AddThemeConstantOverride("separation", 12);
+        rightVBox.AddThemeConstantOverride("separation", 10);
         rightPanel.AddChild(rightVBox);
+
+        _questSceneBanner = new FramedArtBannerControl
+        {
+            ArtResPath = "res://Assets/Storyboards/story_routamuuri_wall.jpg",
+            FrameColor = UiThemeHelper.GoldAccent,
+            BottomScrimFraction = 0.28f,
+            CustomMinimumSize = new Vector2(0f, 134f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        rightVBox.AddChild(_questSceneBanner);
 
         var detailScroll = new ScrollContainer
         {
@@ -305,6 +316,15 @@ public partial class QuestJournalPanel : Control
         if (quest is null)
         {
             return;
+        }
+
+        if (_questSceneBanner is not null)
+        {
+            NordicStoryDefinition? story = NordicStoryCatalog.GetStoryForQuest(quest.QuestId);
+            StoryIllustrationKind artKind = story is { Slides.Count: > 0 } ? story.Slides[0].Illustration : StoryIllustrationKind.RoutamuuriWall;
+            _questSceneBanner.ArtResPath = UiThemeHelper.GetStoryPaintingPath(artKind);
+            _questSceneBanner.FrameColor = quest.IsMainSaga ? UiThemeHelper.GoldAccent : UiThemeHelper.BronzeBorder;
+            _questSceneBanner.QueueRedraw();
         }
 
         bool active = QuestService.IsQuestActive(character, quest.QuestId);
