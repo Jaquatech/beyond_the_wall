@@ -134,6 +134,11 @@ public class CharacterSaveData
     public List<string> UnlockedCraftingRecipeIds { get; set; } = new();
 
     /// <summary>
+    /// Persistent IDs of Frontier Roadside Signposts visited/attuned by this hero for Rovakylä Town Portal travel.
+    /// </summary>
+    public List<string> DiscoveredSignpostIds { get; set; } = new();
+
+    /// <summary>
     /// True once the celebratory Act I Completion Herald has been shown upon crossing north through the Routamuuri Gate.
     /// </summary>
     public bool BeyondTheWallHeraldShown { get; set; }

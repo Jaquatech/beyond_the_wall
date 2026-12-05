@@ -58,9 +58,15 @@ public partial class LaplandWorldBuilder : Node3D
     private bool _subscribedToSession;
 
     /// <summary>
-    /// Metadata for a roadside signpost in the Lapland Frontier (wilderness signposts act as `[E]` town waystones).
+    /// Metadata for a roadside signpost in the Lapland Frontier (wilderness signposts act as bidirectional town waystones once discovered).
     /// </summary>
-    public sealed record RoadsideSignpostInfo(string Title, Vector3 WorldPosition, bool IsTownCrossroad);
+    public sealed record RoadsideSignpostInfo(
+        string SignpostId,
+        string Title,
+        string ZoneSummary,
+        string ArtResPath,
+        Vector3 WorldPosition,
+        bool IsTownCrossroad);
 
     /// <summary>
     /// Read-only list of all Roadside Signposts placed across Act I.
@@ -79,6 +85,9 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>World position of the Rovakylä Class-Shared Town Storage Strongbox.</summary>
     public Vector3 StashWorldPosition { get; private set; }
 
+    /// <summary>World position of the Rovakylä Town Waystone Portal Arch.</summary>
+    public Vector3 PortalWorldPosition { get; private set; }
+
     /// <summary>World position of the Routamuuri Iron Gate at Z = -725.</summary>
     public Vector3 GateWorldPosition { get; private set; }
 
@@ -91,6 +100,7 @@ public partial class LaplandWorldBuilder : Node3D
         TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 2f) + 0.1f, 2f);
         ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
         StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
+        PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -10.8f), -10.8f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
     }
 
@@ -107,6 +117,7 @@ public partial class LaplandWorldBuilder : Node3D
         TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 2f) + 0.1f, 2f);
         ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
         StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
+        PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -10.8f), -10.8f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
 
         bool hasGpu = RenderingServer.GetRenderingDevice() != null;
@@ -163,6 +174,7 @@ public partial class LaplandWorldBuilder : Node3D
     public override void _Process(double delta)
     {
         UpdateWaypointBeacon3D((float)delta);
+        CheckPlayerSignpostDiscovery();
     }
 
     /// <inheritdoc />
@@ -219,6 +231,85 @@ public partial class LaplandWorldBuilder : Node3D
     }
 
     /// <summary>
+    /// Returns true when the player position is within interaction distance of the Rovakylä Town Waystone Portal.
+    /// </summary>
+    public bool IsPlayerNearTownPortal(Vector3 playerPos, float radius = 4.2f)
+    {
+        float dx = playerPos.X - PortalWorldPosition.X;
+        float dz = playerPos.Z - PortalWorldPosition.Z;
+        float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
+        return horizontalDist <= radius && MathF.Abs(playerPos.Y - PortalWorldPosition.Y) <= 3.2f;
+    }
+
+    /// <summary>
+    /// Retroactively marks any wilderness signpost inside already-explored Fog-of-War cells as discovered.
+    /// </summary>
+    public void SyncDiscoveredSignpostsFromFog(BeyondTheWall.Core.Models.CharacterSaveData character)
+    {
+        character.DiscoveredSignpostIds ??= new System.Collections.Generic.List<string>();
+        BeyondTheWall.UI.WorldMapService.SyncCharacterFog(character);
+
+        foreach (RoadsideSignpostInfo sign in _roadsideSignposts)
+        {
+            if (sign.IsTownCrossroad || character.DiscoveredSignpostIds.Contains(sign.SignpostId))
+            {
+                continue;
+            }
+
+            if (BeyondTheWall.UI.WorldMapService.IsWorldXZExplored(new Vector2(sign.WorldPosition.X, sign.WorldPosition.Z)))
+            {
+                character.DiscoveredSignpostIds.Add(sign.SignpostId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns true if <paramref name="sign"/> has been visited or explored by <paramref name="character"/>.
+    /// </summary>
+    public bool IsSignpostDiscovered(BeyondTheWall.Core.Models.CharacterSaveData character, RoadsideSignpostInfo sign)
+    {
+        if (sign.IsTownCrossroad)
+        {
+            return true;
+        }
+
+        character.DiscoveredSignpostIds ??= new System.Collections.Generic.List<string>();
+        return character.DiscoveredSignpostIds.Contains(sign.SignpostId)
+            || BeyondTheWall.UI.WorldMapService.IsWorldXZExplored(new Vector2(sign.WorldPosition.X, sign.WorldPosition.Z));
+    }
+
+    private void CheckPlayerSignpostDiscovery()
+    {
+        if (GameSession.Instance?.ActiveCharacter is not { } character ||
+            BeyondTheWall.Gameplay.Player.PlayerController3D.Instance is not { } player ||
+            !IsInstanceValid(player))
+        {
+            return;
+        }
+
+        character.DiscoveredSignpostIds ??= new System.Collections.Generic.List<string>();
+        Vector2 p2 = new(player.GlobalPosition.X, player.GlobalPosition.Z);
+        const float attuneRadiusSq = 26.0f * 26.0f;
+
+        foreach (RoadsideSignpostInfo sign in _roadsideSignposts)
+        {
+            if (sign.IsTownCrossroad || character.DiscoveredSignpostIds.Contains(sign.SignpostId))
+            {
+                continue;
+            }
+
+            Vector2 s2 = new(sign.WorldPosition.X, sign.WorldPosition.Z);
+            if (p2.DistanceSquaredTo(s2) <= attuneRadiusSq)
+            {
+                character.DiscoveredSignpostIds.Add(sign.SignpostId);
+                NordicAudioService.Play(NordicSfxKind.WaystoneTeleport, 0.55f);
+                GameSession.Instance.PostNotification($"🌀 Waystone Attuned: {sign.Title} — Unlocked at Rovakylä Town Portal [V]!");
+                GameSession.Instance.SaveActiveCharacter();
+            }
+        }
+    }
+
+    /// <summary>
     /// Finds the closest wilderness Roadside Signpost within <paramref name="maxRadius"/> that can teleport the hero back to Rovakylä Village.
     /// </summary>
     public RoadsideSignpostInfo? FindNearestTeleportSignpost(Vector3 playerPos, float maxRadius = 4.8f)
@@ -251,6 +342,15 @@ public partial class LaplandWorldBuilder : Node3D
     /// </summary>
     public void TeleportPlayerToRovakylaTown(BeyondTheWall.Gameplay.Player.PlayerController3D player, RoadsideSignpostInfo? fromSignpost = null)
     {
+        if (fromSignpost is not null && !fromSignpost.IsTownCrossroad && GameSession.Instance?.ActiveCharacter is { } c)
+        {
+            c.DiscoveredSignpostIds ??= new System.Collections.Generic.List<string>();
+            if (!c.DiscoveredSignpostIds.Contains(fromSignpost.SignpostId))
+            {
+                c.DiscoveredSignpostIds.Add(fromSignpost.SignpostId);
+            }
+        }
+
         player.DismountImmediate(playVfx: false);
         Vector3 dest = TownSpawnPoint + new Vector3(0f, 0.35f, 0f);
         player.Velocity = Vector3.Zero;
@@ -266,6 +366,35 @@ public partial class LaplandWorldBuilder : Node3D
         string fromLabel = fromSignpost is not null ? $" from {fromSignpost.Title}" : "";
         NordicAudioService.Play(NordicSfxKind.WaystoneTeleport);
         GameSession.Instance?.PostNotification($"🪧 Traveled via Roadside Signpost{fromLabel} back to Rovakylä Village!");
+    }
+
+    /// <summary>
+    /// Teleports the hero from Rovakylä's Town Waystone Portal directly out to a discovered Frontier Roadside Signpost.
+    /// </summary>
+    public void TeleportPlayerFromTownToSignpost(
+        BeyondTheWall.Gameplay.Player.PlayerController3D player,
+        RoadsideSignpostInfo destination)
+    {
+        player.DismountImmediate(playVfx: false);
+        float arrivalX = destination.WorldPosition.X + (destination.WorldPosition.X >= 0f ? -2.2f : 2.2f);
+        float arrivalZ = destination.WorldPosition.Z + 2.2f;
+        float arrivalY = SampleLaplandHeight(arrivalX, arrivalZ) + 0.35f;
+        Vector3 dest = new(arrivalX, arrivalY, arrivalZ);
+
+        player.Velocity = Vector3.Zero;
+        player.GlobalPosition = dest;
+        BeyondTheWall.UI.WorldMapService.RevealAround(dest, 38f);
+        BeyondTheWall.Gameplay.Combat.CombatVfxFactory.SpawnAuraPulse(
+            this,
+            player,
+            dest,
+            3.0f,
+            new Color(0.36f, 0.90f, 1.0f),
+            0.65f,
+            1);
+        NordicAudioService.Play(NordicSfxKind.WaystoneTeleport);
+        GameSession.Instance?.PostNotification($"🌀 Stepped through the Waystone Portal to {destination.Title}!");
+        GameSession.Instance?.SaveActiveCharacter();
     }
 
     /// <summary>
@@ -1313,6 +1442,57 @@ public partial class LaplandWorldBuilder : Node3D
             Position = new Vector3(0f, 1.72f, 0f)
         });
 
+        // Rovakylä Frontier Waystone Portal Arch at PortalWorldPosition (0, h, -10.8)
+        Node3D portalNode = new Node3D
+        {
+            Name = "RovakylaWaystonePortal",
+            Position = PortalWorldPosition
+        };
+        campRoot.AddChild(portalNode);
+        var portalRuneMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.32f, 0.88f, 1.0f),
+            EmissionEnabled = true,
+            Emission = new Color(0.28f, 0.85f, 1.0f),
+            EmissionEnergyMultiplier = 2.6f
+        };
+        var portalVeilMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = new Color(0.26f, 0.82f, 1.0f, 0.42f)
+        };
+        AddStaticBoxOrMesh(portalNode, new CylinderMesh { TopRadius = 2.15f, BottomRadius = 2.40f, Height = 0.72f, RadialSegments = 16 }, stoneMat, new Vector3(0f, -0.18f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(portalNode, new BoxMesh { Size = new Vector3(0.56f, 3.30f, 0.56f) }, stoneMat, new Vector3(-1.35f, 1.65f, 0f), new Vector3(0f, 0f, -0.05f), withCollider: true);
+        AddStaticBoxOrMesh(portalNode, new BoxMesh { Size = new Vector3(0.56f, 3.30f, 0.56f) }, stoneMat, new Vector3(1.35f, 1.65f, 0f), new Vector3(0f, 0f, 0.05f), withCollider: true);
+        AddStaticBoxOrMesh(portalNode, new BoxMesh { Size = new Vector3(3.45f, 0.52f, 0.68f) }, stoneMat, new Vector3(0f, 3.36f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(portalNode, new TorusMesh { InnerRadius = 1.05f, OuterRadius = 1.24f, Rings = 24, RingSegments = 10 }, portalRuneMat,
+            new Vector3(0f, 1.82f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(portalNode, new CylinderMesh { TopRadius = 1.08f, BottomRadius = 1.08f, Height = 0.05f, RadialSegments = 20 }, portalVeilMat,
+            new Vector3(0f, 1.82f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        portalNode.AddChild(new OmniLight3D
+        {
+            Name = "WaystonePortalLight",
+            LightColor = new Color(0.34f, 0.88f, 1.0f),
+            LightEnergy = 2.2f,
+            OmniRange = 9.5f,
+            Position = new Vector3(0f, 1.9f, 0.35f)
+        });
+        portalNode.AddChild(new Label3D
+        {
+            Name = "WaystonePortalLabel3D",
+            Text = "🌀 Frontier Waystone Portal\n<Press [E] or [V] — Travel to Discovered Signposts>",
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FontSize = 26,
+            OutlineSize = 7,
+            PixelSize = 0.007f,
+            Modulate = new Color(0.46f, 0.94f, 1.0f),
+            OutlineModulate = new Color(0.02f, 0.04f, 0.07f),
+            Position = new Vector3(0f, 4.10f, 0f)
+        });
+
         // Town Blacksmith Forge & Anvil at ForgeWorldPosition.
         Node3D forgeNode = new Node3D { Name = "RovakylaBlacksmithForge", Position = ForgeWorldPosition };
         campRoot.AddChild(forgeNode);
@@ -1646,16 +1826,16 @@ public partial class LaplandWorldBuilder : Node3D
 
         // Roadside signposts placed 4.8m–5.4m OFF the footpath centerline on the grass/snow shoulder, angled toward approaching travelers.
         // Wilderness signposts double as Roadside Waystones ([E] to travel back to Rovakylä Town!).
-        (float x, float z, float yaw, string shortTitle, string text, Color tint, bool isTownCrossroad)[] signposts =
+        (string id, float x, float z, float yaw, string shortTitle, string zoneSummary, string artResPath, string text, Color tint, bool isTownCrossroad)[] signposts =
         {
-            (-5.0f, -13.5f, 0.28f, "Rovakylä Crossroad", "Rovakylä Crossroad\n<- West: Inarinlampi Tarn (Lv 2–5)\n^ North: Fells & Routamuuri\nEast: Ruska Birch Grove (Lv 1–4) ->", new Color(0.98f, 0.92f, 0.68f), true),
-            (90.5f, -72.0f, -0.58f, "Ruska Birch Signpost", "Eastern Ruska Birch Grove (Lv 1–4)\nWolf Den & Autumn Birch Woods\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.82f, 0.42f), false),
-            (-78.0f, -122.0f, 0.58f, "Inarinlampi Signpost", "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires\n[Press E — Travel to Rovakylä Town]", new Color(0.68f, 0.92f, 1.0f), false),
-            (118.2f, -252.0f, -0.25f, "Kainuu Watchtower Signpost", "Kainuu Fell Watchtower Ruin (Lv 5–8)\nBandit Stronghold on the East Crest\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.78f, 0.40f), false),
-            (-121.8f, -263.0f, 0.28f, "Kontio Bear Woods Signpost", "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves\n[Press E — Travel to Rovakylä Town]", new Color(0.76f, 0.96f, 0.68f), false),
-            (-98.0f, -423.0f, 0.25f, "Mustaneva Mire Signpost", "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli\n[Press E — Travel to Rovakylä Town]", new Color(0.62f, 0.90f, 1.0f), false),
-            (107.2f, -445.0f, -0.25f, "Ancient Seita Signpost", "Ancient Seita Stone Circle (Lv 10–15)\nSacred Standing Stones & Rime-Sworn\n[Press E — Travel to Rovakylä Town]", new Color(0.72f, 0.88f, 1.0f), false),
-            (5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.42f, 0.36f), false)
+            ("sign_rovakyla_crossroad", -5.0f, -13.5f, 0.28f, "Rovakylä Crossroad", "Rovakylä Village Hub", "res://Assets/Storyboards/story_rovakyla_village.jpg", "Rovakylä Crossroad\n<- West: Inarinlampi Tarn (Lv 2–5)\n^ North: Fells & Routamuuri\nEast: Ruska Birch Grove (Lv 1–4) ->", new Color(0.98f, 0.92f, 68f / 100f), true),
+            ("sign_ruska_birch", 90.5f, -72.0f, -0.58f, "Ruska Birch Signpost", "Lv 1–4  •  Eastern Autumn Birch Woods & Wolf Den", "res://Assets/Storyboards/story_ruska_wolves.jpg", "Eastern Ruska Birch Grove (Lv 1–4)\nWolf Den & Autumn Birch Woods\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.82f, 0.42f), false),
+            ("sign_inarinlampi", -78.0f, -122.0f, 0.58f, "Inarinlampi Signpost", "Lv 2–5  •  Frozen Lake & Viking Longship", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires\n[Press E — Travel to Rovakylä Town]", new Color(0.68f, 0.92f, 1.0f), false),
+            ("sign_kainuu_tower", 118.2f, -252.0f, -0.25f, "Kainuu Watchtower Signpost", "Lv 5–8  •  Eastern Bandit Crest", "res://Assets/Storyboards/story_kainuu_watchtower.jpg", "Kainuu Fell Watchtower Ruin (Lv 5–8)\nBandit Stronghold on the East Crest\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.78f, 0.40f), false),
+            ("sign_kontio_woods", -121.8f, -263.0f, 0.28f, "Kontio Bear Woods Signpost", "Lv 7–9  •  Western Grizzly Forest", "res://Assets/Storyboards/story_kontio_bear_woods.jpg", "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves\n[Press E — Travel to Rovakylä Town]", new Color(0.76f, 0.96f, 0.68f), false),
+            ("sign_mustaneva_mire", -98.0f, -423.0f, 0.25f, "Mustaneva Mire Signpost", "Lv 10–15  •  Sunken Boardwalks & Wolverines", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli\n[Press E — Travel to Rovakylä Town]", new Color(0.62f, 0.90f, 1.0f), false),
+            ("sign_ancient_seita", 107.2f, -445.0f, -0.25f, "Ancient Seita Signpost", "Lv 10–15  •  Seven Monoliths & Frost-Cultists", "res://Assets/Storyboards/story_seven_seita.jpg", "Ancient Seita Stone Circle (Lv 10–15)\nSacred Standing Stones & Rime-Sworn\n[Press E — Travel to Rovakylä Town]", new Color(0.72f, 0.88f, 1.0f), false),
+            ("sign_gate_crucible", 5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Lv 16–20  •  Vorna's Northern Arena", "res://Assets/Storyboards/story_routamuuri_wall.jpg", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Travel to Rovakylä Town]", new Color(1.0f, 0.42f, 0.36f), false)
         };
 
         var waystoneGlowMat = new StandardMaterial3D
@@ -1666,11 +1846,11 @@ public partial class LaplandWorldBuilder : Node3D
             EmissionEnergyMultiplier = 2.4f
         };
 
-        foreach ((float sx, float sz, float yaw, string shortTitle, string labelText, Color tint, bool isTownCrossroad) in signposts)
+        foreach ((string id, float sx, float sz, float yaw, string shortTitle, string zoneSummary, string artResPath, string labelText, Color tint, bool isTownCrossroad) in signposts)
         {
             float sy = SampleLaplandHeight(sx, sz);
             Vector3 worldPos = new(sx, sy, sz);
-            _roadsideSignposts.Add(new RoadsideSignpostInfo(shortTitle, worldPos, isTownCrossroad));
+            _roadsideSignposts.Add(new RoadsideSignpostInfo(id, shortTitle, zoneSummary, artResPath, worldPos, isTownCrossroad));
 
             Node3D signNode = new Node3D
             {

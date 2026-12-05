@@ -8,7 +8,8 @@ using Godot;
 namespace BeyondTheWall.Core.Audio;
 
 /// <summary>
-/// Procedural Nordic sound effect cues synthesized natively into cached 16-bit PCM <see cref="AudioStreamWav"/> clips.
+/// High-definition 44.1 kHz stereo Nordic sound effect cues synthesized into cached 16-bit stereo PCM <see cref="AudioStreamWav"/> clips
+/// and routed through a dedicated studio reverb &amp; warmth bus.
 /// </summary>
 public enum NordicSfxKind
 {
@@ -28,13 +29,14 @@ public enum NordicSfxKind
 }
 
 /// <summary>
-/// Zero-dependency procedural audio synthesizer and 8-channel <see cref="AudioStreamPlayer"/> pool
-/// providing tactile combat, Blacksmith Forge, Reindeer sleigh-bell, loot, and progression SFX.
+/// 44.1 kHz stereo physical-modeling audio engine with dedicated Godot <see cref="AudioServer"/> acoustic warmth &amp; reverb bus,
+/// providing rich SoundBlaster-era-beating modern foley for combat, Blacksmith Forge, Reindeer sleigh-bells, loot, horns, and ambient soundscapes.
 /// </summary>
 public partial class NordicAudioService : Node
 {
-    private const int SampleRate = 22050;
-    private const int ChannelPoolSize = 8;
+    private const int SampleRate = 44100;
+    private const int ChannelPoolSize = 10;
+    public const string StudioSfxBusName = "NordicStudioSfx";
 
     private readonly Dictionary<NordicSfxKind, AudioStreamWav> _clips = new();
     private readonly List<AudioStreamPlayer> _players = new(ChannelPoolSize);
@@ -44,13 +46,13 @@ public partial class NordicAudioService : Node
     private float _windAmbienceBlend;
     private int _nextPlayerIdx;
     private bool _audioAvailable;
-    private float _masterVolume = 0.72f;
+    private float _masterVolume = 0.76f;
 
     /// <summary>Active singleton instance attached to the root scene.</summary>
     public static NordicAudioService? Instance { get; private set; }
 
     /// <summary>
-    /// Master sound effects volume (<c>0.0 .. 1.0</c>), adjustable from the <c>[Esc]</c> System Menu.
+    /// Master sound effects &amp; voice volume (<c>0.0 .. 1.0</c>), adjustable from the <c>[Esc]</c> System Menu.
     /// </summary>
     public float MasterVolume
     {
@@ -58,7 +60,7 @@ public partial class NordicAudioService : Node
         set => _masterVolume = Mathf.Clamp(value, 0f, 1.0f);
     }
 
-    /// <summary>True when procedural PCM clips were generated (false in headless CLI test runs).</summary>
+    /// <summary>True when 44.1 kHz stereo PCM clips were generated (false in headless CLI test runs).</summary>
     public bool IsAudioReady => _audioAvailable && _clips.Count > 0;
 
     /// <inheritdoc />
@@ -87,11 +89,14 @@ public partial class NordicAudioService : Node
             return;
         }
 
+        string busName = EnsureStudioBusConfigured();
+
         for (int i = 0; i < ChannelPoolSize; i++)
         {
             var player = new AudioStreamPlayer
             {
                 Name = $"SfxChannel_{i}",
+                Bus = busName,
                 ProcessMode = ProcessModeEnum.Always
             };
             AddChild(player);
@@ -100,6 +105,43 @@ public partial class NordicAudioService : Node
 
         SynthesizeAllClips();
         SynthesizeAmbientSoundscapes();
+    }
+
+    private static string EnsureStudioBusConfigured()
+    {
+        int existing = AudioServer.GetBusIndex(StudioSfxBusName);
+        if (existing >= 0)
+        {
+            return StudioSfxBusName;
+        }
+
+        int idx = AudioServer.BusCount;
+        AudioServer.AddBus(idx);
+        AudioServer.SetBusName(idx, StudioSfxBusName);
+        AudioServer.SetBusSend(idx, "Master");
+
+        // 1. Gentle analog low-pass warmth filter removing harsh digital Nyquist fizz
+        var warmthFilter = new AudioEffectLowPassFilter
+        {
+            CutoffHz = 11800f,
+            Resonance = 0.42f
+        };
+        AudioServer.AddBusEffect(idx, warmthFilter);
+
+        // 2. Subtle Nordic timber-hall / open-fell acoustic reverb so SFX never sound dry or 8-bit
+        var reverb = new AudioEffectReverb
+        {
+            RoomSize = 0.28f,
+            Damping = 0.66f,
+            Spread = 0.82f,
+            PredelayMsec = 18f,
+            PredelayFeedback = 0.18f,
+            Dry = 0.90f,
+            Wet = 0.16f
+        };
+        AudioServer.AddBusEffect(idx, reverb);
+
+        return StudioSfxBusName;
     }
 
     /// <inheritdoc />
@@ -126,8 +168,8 @@ public partial class NordicAudioService : Node
         _townAmbienceBlend = Mathf.MoveToward(_townAmbienceBlend, targetTown, dt * 0.65f);
         _windAmbienceBlend = Mathf.MoveToward(_windAmbienceBlend, targetWind, dt * 0.65f);
 
-        ApplyLoopVolume(_townHearthPlayer, _townAmbienceBlend * _masterVolume * 0.16f);
-        ApplyLoopVolume(_arcticWindPlayer, _windAmbienceBlend * _masterVolume * 0.14f);
+        ApplyLoopVolume(_townHearthPlayer, _townAmbienceBlend * _masterVolume * 0.17f);
+        ApplyLoopVolume(_arcticWindPlayer, _windAmbienceBlend * _masterVolume * 0.15f);
     }
 
     private static void ApplyLoopVolume(AudioStreamPlayer loopPlayer, float linearGain)
@@ -149,10 +191,9 @@ public partial class NordicAudioService : Node
     }
 
     /// <summary>
-    /// Plays a synthesized Nordic sound cue with subtle natural pitch variation.
-    /// Safe no-op when muted or running in <c>--headless</c> mode.
+    /// Plays a 44.1 kHz stereo Nordic sound cue with organic pitch variation.
     /// </summary>
-    public static void Play(NordicSfxKind kind, float volumeScale = 1.0f, float pitchJitter = 0.06f)
+    public static void Play(NordicSfxKind kind, float volumeScale = 1.0f, float pitchJitter = 0.05f)
     {
         NordicAudioService? svc = Instance;
         if (svc is null || !svc._audioAvailable || svc._masterVolume <= 0.01f)
@@ -168,7 +209,7 @@ public partial class NordicAudioService : Node
         AudioStreamPlayer channel = svc._players[svc._nextPlayerIdx];
         svc._nextPlayerIdx = (svc._nextPlayerIdx + 1) % svc._players.Count;
 
-        float linear = Mathf.Clamp(svc._masterVolume * volumeScale * 0.65f, 0.001f, 1.0f);
+        float linear = Mathf.Clamp(svc._masterVolume * volumeScale * 0.72f, 0.001f, 1.0f);
         channel.Stream = stream;
         channel.VolumeDb = Mathf.LinearToDb(linear);
         channel.PitchScale = 1.0f + ((Random.Shared.NextSingle() * 2f - 1f) * pitchJitter);
@@ -179,166 +220,276 @@ public partial class NordicAudioService : Node
     {
         var rng = new Random(1849);
 
-        // 1. Melee Swing: filtered low-mid air whoosh
-        _clips[NordicSfxKind.MeleeSwing] = BuildClip(0.18f, t =>
+        // 1. Melee Swing: Warm resonant leather/steel air-displacement whoosh (swept 2-pole lowpass noise + low chest thump)
         {
-            float env = MathF.Sin(MathF.Min(1f, t / 0.18f) * MathF.PI);
-            float sweep = 180f - (t * 520f);
-            float noise = ((float)rng.NextDouble() * 2f - 1f) * 0.45f;
-            return (MathF.Sin(t * MathF.Tau * MathF.Max(55f, sweep)) * 0.45f + noise) * env * 0.55f;
-        });
+            float lp1 = 0f, lp2 = 0f;
+            _clips[NordicSfxKind.MeleeSwing] = BuildStereoClip(0.24f, t =>
+            {
+                float env = MathF.Sin(MathF.Min(1f, t / 0.24f) * MathF.PI);
+                env *= env;
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                float cutoff = 0.04f + 0.14f * MathF.Sin(MathF.Min(1f, t / 0.20f) * MathF.PI);
+                lp1 += cutoff * (raw - lp1);
+                lp2 += cutoff * (lp1 - lp2);
+                float body = MathF.Sin(t * MathF.Tau * (135f - t * 220f)) * MathF.Exp(-t * 14f) * 0.45f;
+                float edge = MathF.Sin(t * MathF.Tau * 640f) * MathF.Exp(-t * 28f) * 0.08f;
+                return (lp2 * 1.65f + body + edge) * env * 0.78f;
+            }, stereoHaasMs: 4.5f);
+        }
 
-        // 2. Heavy Slam (Hammer of the Ancients): sub-bass thud + granite crack
-        _clips[NordicSfxKind.HeavySlam] = BuildClip(0.38f, t =>
+        // 2. Heavy Slam (Hammer of the Ancients): Deep tectonic sub-impact + boulder crunch + forged-iron resonance
         {
-            float env = MathF.Exp(-t * 9.5f);
-            float sub = MathF.Sin(t * MathF.Tau * (95f * MathF.Exp(-t * 4.5f) + 36f));
-            float crack = ((float)rng.NextDouble() * 2f - 1f) * MathF.Exp(-t * 22f) * 0.65f;
-            return (sub * 0.85f + crack) * env * 0.85f;
-        });
+            float rumbleLp = 0f, gritLp = 0f;
+            _clips[NordicSfxKind.HeavySlam] = BuildStereoClip(0.52f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                rumbleLp = rumbleLp * 0.965f + raw * 0.035f;
+                gritLp = gritLp * 0.84f + raw * 0.16f;
 
-        // 3. Arcane Zap (Spark Bolt / Chain Lightning): FM electric snap
-        _clips[NordicSfxKind.ArcaneZap] = BuildClip(0.22f, t =>
-        {
-            float env = MathF.Exp(-t * 13f);
-            float mod = MathF.Sin(t * MathF.Tau * 68f) * 420f;
-            float carrier = MathF.Sin(t * MathF.Tau * (720f + mod - t * 1400f));
-            float spark = ((float)rng.NextDouble() * 2f - 1f) * 0.25f;
-            return (carrier * 0.65f + spark) * env * 0.55f;
-        });
+                float impactPitch = 42f + 78f * MathF.Exp(-t * 18f);
+                float sub = MathF.Sin(t * MathF.Tau * impactPitch) * MathF.Exp(-t * 6.8f);
+                float punch = MathF.Sin(t * MathF.Tau * (impactPitch * 2.0f)) * MathF.Exp(-t * 15f) * 0.45f;
+                float stoneCrack = gritLp * MathF.Exp(-t * 20f) * 0.85f;
+                float earthTail = rumbleLp * MathF.Exp(-t * 5.2f) * 1.35f;
+                return MathF.Tanh((sub * 0.95f + punch + stoneCrack + earthTail) * 1.35f) * 0.82f;
+            }, stereoHaasMs: 7.0f);
+        }
 
-        // 4. Frost Wind (Teleport / Barrier / Blizzard / Warcry): crystalline shimmer + wind
-        _clips[NordicSfxKind.FrostWind] = BuildClip(0.34f, t =>
+        // 3. Arcane Zap (Spark Bolt / Chain Lightning): Thunderous crack + rich harmonic plasma hum (no harsh square wave!)
         {
-            float env = MathF.Sin(MathF.Min(1f, t / 0.34f) * MathF.PI) * MathF.Exp(-t * 2.5f);
-            float chime = MathF.Sin(t * MathF.Tau * 880f) * 0.25f + MathF.Sin(t * MathF.Tau * 1320f) * 0.18f;
-            float wind = ((float)rng.NextDouble() * 2f - 1f) * 0.28f;
-            return (chime + wind) * env * 0.58f;
-        });
+            float snapLp = 0f;
+            _clips[NordicSfxKind.ArcaneZap] = BuildStereoClip(0.30f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                snapLp = snapLp * 0.76f + raw * 0.24f;
+                float transient = (raw - snapLp) * MathF.Exp(-t * 42f) * 0.75f;
+                float body = snapLp * MathF.Exp(-t * 14f) * 0.55f;
+                float arcFreq = 220f + 380f * MathF.Exp(-t * 16f);
+                float arc = (MathF.Sin(t * MathF.Tau * arcFreq) * 0.42f +
+                             MathF.Sin(t * MathF.Tau * arcFreq * 1.498f) * 0.28f +
+                             MathF.Sin(t * MathF.Tau * arcFreq * 2.02f) * 0.16f) * MathF.Exp(-t * 11f);
+                return MathF.Tanh((transient + body + arc) * 1.25f) * 0.68f;
+            }, stereoHaasMs: 5.5f);
+        }
 
-        // 5. Blacksmith Forge Anvil Clang: bright inharmonic steel ring!
-        _clips[NordicSfxKind.ForgeAnvilClang] = BuildClip(0.46f, t =>
+        // 4. Frost Wind (Blizzard / Frost Barrier / Story Transition): Soft arctic gust + natural ice-crystal glass harmonics
         {
-            float env = MathF.Exp(-t * 7.5f);
-            float strike = ((float)rng.NextDouble() * 2f - 1f) * MathF.Exp(-t * 55f) * 0.7f;
-            float ring =
-                MathF.Sin(t * MathF.Tau * 1046f) * 0.45f +
-                MathF.Sin(t * MathF.Tau * 1582f) * 0.32f +
-                MathF.Sin(t * MathF.Tau * 2480f) * 0.20f;
-            return (strike + ring * env) * 0.72f;
-        });
+            float w1 = 0f, w2 = 0f;
+            _clips[NordicSfxKind.FrostWind] = BuildStereoClip(0.56f, t =>
+            {
+                float env = MathF.Sin(MathF.Min(1f, t / 0.56f) * MathF.PI);
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                w1 += 0.055f * (raw - w1);
+                w2 += 0.055f * (w1 - w2);
+                float crystal =
+                    (MathF.Sin(t * MathF.Tau * 523.25f) * 0.18f +
+                     MathF.Sin(t * MathF.Tau * 783.99f) * 0.14f +
+                     MathF.Sin(t * MathF.Tau * 1174.66f) * 0.08f) * MathF.Exp(-t * 5.5f);
+                return (w2 * 1.85f * env + crystal) * 0.68f;
+            }, stereoHaasMs: 9.0f);
+        }
 
-        // 6. Salvage Crunch: double metallic break
-        _clips[NordicSfxKind.ForgeSalvageCrunch] = BuildClip(0.28f, t =>
+        // 5. Blacksmith Forge Anvil Clang: Real modal forged-iron anvil strike + hammer wood-haft thud + steam hiss
         {
-            float env = MathF.Exp(-t * 11f);
-            float body = MathF.Sin(t * MathF.Tau * 240f) * 0.4f + ((float)rng.NextDouble() * 2f - 1f) * 0.55f;
-            return body * env * 0.62f;
-        });
+            float hissLp = 0f;
+            _clips[NordicSfxKind.ForgeAnvilClang] = BuildStereoClip(0.62f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                hissLp = hissLp * 0.85f + raw * 0.15f;
+                float hammerThud = MathF.Sin(t * MathF.Tau * (165f * MathF.Exp(-t * 18f) + 65f)) * MathF.Exp(-t * 22f) * 0.60f;
+                float strikeClick = (raw - hissLp) * MathF.Exp(-t * 85f) * 0.55f;
+                // Authentic cast-steel anvil modal overtone ratios (1 : 1.51 : 2.37 : 3.14) with faster high-partial damping
+                float modalAnvil =
+                    MathF.Sin(t * MathF.Tau * 832f) * MathF.Exp(-t * 5.8f) * 0.42f +
+                    MathF.Sin(t * MathF.Tau * 1256f) * MathF.Exp(-t * 7.5f) * 0.30f +
+                    MathF.Sin(t * MathF.Tau * 1972f) * MathF.Exp(-t * 10.5f) * 0.18f +
+                    MathF.Sin(t * MathF.Tau * 2612f) * MathF.Exp(-t * 15.0f) * 0.10f;
+                return MathF.Tanh((hammerThud + strikeClick + modalAnvil) * 1.25f) * 0.76f;
+            }, stereoHaasMs: 6.0f);
+        }
 
-        // 7. Korvatunturi Reindeer Sleigh-Bells: triple bright brass jingle!
-        _clips[NordicSfxKind.ReindeerSleighBells] = BuildClip(0.48f, t =>
+        // 6. Dismantle / Salvage Crunch: Two-stage leather/timber tear + iron buckle clatter
         {
-            float pulse1 = t >= 0f ? MathF.Exp(-t * 14f) : 0f;
-            float pulse2 = t >= 0.13f ? MathF.Exp(-(t - 0.13f) * 14f) : 0f;
-            float pulse3 = t >= 0.26f ? MathF.Exp(-(t - 0.26f) * 11f) : 0f;
-            float env = pulse1 + pulse2 * 0.9f + pulse3 * 1.05f;
-            float bell =
-                MathF.Sin(t * MathF.Tau * 1760f) * 0.36f +
-                MathF.Sin(t * MathF.Tau * 2637f) * 0.28f +
-                MathF.Sin(t * MathF.Tau * 3520f) * 0.18f;
-            return bell * env * 0.52f;
-        });
+            float lp = 0f;
+            _clips[NordicSfxKind.ForgeSalvageCrunch] = BuildStereoClip(0.38f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                lp = lp * 0.88f + raw * 0.12f;
+                float hit1 = MathF.Exp(-t * 18f);
+                float hit2 = t >= 0.11f ? MathF.Exp(-(t - 0.11f) * 16f) * 0.85f : 0f;
+                float woodSnap = MathF.Sin(t * MathF.Tau * 185f) * hit1 * 0.5f + MathF.Sin(t * MathF.Tau * 142f) * hit2 * 0.48f;
+                float metalClink = MathF.Sin(t * MathF.Tau * 1140f) * hit2 * 0.22f;
+                return (lp * (hit1 + hit2) * 1.2f + woodSnap + metalClink) * 0.72f;
+            }, stereoHaasMs: 5.0f);
+        }
 
-        // 8. Gold Coin Chime
-        _clips[NordicSfxKind.GoldCoinChime] = BuildClip(0.20f, t =>
+        // 7. Korvatunturi Reindeer Sleigh-Bells: Warm cast-bronze harness bells + soft leather strap rustle
         {
-            float env = MathF.Exp(-t * 16f);
-            float f = t < 0.06f ? 1568f : 2093f;
-            return MathF.Sin(t * MathF.Tau * f) * env * 0.45f;
-        });
+            float strapLp = 0f;
+            _clips[NordicSfxKind.ReindeerSleighBells] = BuildStereoClip(0.56f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                strapLp = strapLp * 0.90f + raw * 0.10f;
+                float p1 = MathF.Exp(-t * 12f);
+                float p2 = t >= 0.12f ? MathF.Exp(-(t - 0.12f) * 12f) * 0.88f : 0f;
+                float p3 = t >= 0.24f ? MathF.Exp(-(t - 0.24f) * 9.5f) * 0.96f : 0f;
 
-        // 9. Equipment Loot Pickup Ping
-        _clips[NordicSfxKind.LootDropPing] = BuildClip(0.30f, t =>
-        {
-            float env = MathF.Exp(-t * 9.5f);
-            return (MathF.Sin(t * MathF.Tau * 659.25f) * 0.45f + MathF.Sin(t * MathF.Tau * 987.77f) * 0.38f) * env * 0.55f;
-        });
+                // Warm bronze bell partials (root + minor third + fifth + octave)
+                float b1 = (MathF.Sin(t * MathF.Tau * 1318.5f) * 0.42f + MathF.Sin(t * MathF.Tau * 1975.5f) * 0.24f + MathF.Sin(t * MathF.Tau * 2637f) * 0.14f) * p1;
+                float b2 = (MathF.Sin(t * MathF.Tau * 1480.0f) * 0.40f + MathF.Sin(t * MathF.Tau * 2217.5f) * 0.22f + MathF.Sin(t * MathF.Tau * 2960f) * 0.12f) * p2;
+                float b3 = (MathF.Sin(t * MathF.Tau * 1760.0f) * 0.42f + MathF.Sin(t * MathF.Tau * 2637.0f) * 0.24f + MathF.Sin(t * MathF.Tau * 3520f) * 0.12f) * p3;
+                float leather = strapLp * (p1 + p2 + p3) * 0.18f;
+                return (b1 + b2 + b3 + leather) * 0.62f;
+            }, stereoHaasMs: 6.5f);
+        }
 
-        // 10. Healing Potion Gulp / Vital Surge
-        _clips[NordicSfxKind.PotionGulp] = BuildClip(0.26f, t =>
+        // 8. Gold Coin Chime: Real multi-coin pouch clink (3 staggered silver/gold coin modal strikes + soft suede pouch thud)
         {
-            float env = MathF.Sin(MathF.Min(1f, t / 0.26f) * MathF.PI);
-            float rise = 320f + (t * 950f);
-            return MathF.Sin(t * MathF.Tau * rise) * env * 0.48f;
-        });
+            float suedeLp = 0f;
+            _clips[NordicSfxKind.GoldCoinChime] = BuildStereoClip(0.32f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                suedeLp = suedeLp * 0.92f + raw * 0.08f;
+                float pouch = suedeLp * MathF.Exp(-t * 20f) * 0.55f;
 
-        // 11. Level-Up / Quest Complete Nordic Brass Fifth Chord (D4 + A4 + D5)
-        _clips[NordicSfxKind.LevelUpHorn] = BuildClip(0.75f, t =>
-        {
-            float attack = MathF.Min(1f, t / 0.08f);
-            float decay = MathF.Exp(-MathF.Max(0f, t - 0.12f) * 3.4f);
-            float chord =
-                MathF.Sin(t * MathF.Tau * 293.66f) * 0.42f +
-                MathF.Sin(t * MathF.Tau * 440.00f) * 0.34f +
-                MathF.Sin(t * MathF.Tau * 587.33f) * 0.26f +
-                MathF.Sin(t * MathF.Tau * 880.00f) * 0.12f;
-            return MathF.Tanh(chord * 1.4f) * attack * decay * 0.68f;
-        });
+                float c1 = t >= 0.00f ? (MathF.Sin(t * MathF.Tau * 2349f) * 0.34f + MathF.Sin(t * MathF.Tau * 3680f) * 0.18f) * MathF.Exp(-t * 22f) : 0f;
+                float c2 = t >= 0.045f ? (MathF.Sin((t - 0.045f) * MathF.Tau * 2793f) * 0.32f + MathF.Sin((t - 0.045f) * MathF.Tau * 4320f) * 0.16f) * MathF.Exp(-(t - 0.045f) * 20f) : 0f;
+                float c3 = t >= 0.095f ? (MathF.Sin((t - 0.095f) * MathF.Tau * 3136f) * 0.28f + MathF.Sin((t - 0.095f) * MathF.Tau * 4890f) * 0.14f) * MathF.Exp(-(t - 0.095f) * 18f) : 0f;
+                return (pouch + c1 + c2 + c3) * 0.68f;
+            }, stereoHaasMs: 4.0f);
+        }
 
-        // 12. Roadside Signpost Waystone Teleport Whoosh
-        _clips[NordicSfxKind.WaystoneTeleport] = BuildClip(0.42f, t =>
+        // 9. Equipment Loot Pickup: Pluck of a Finnish Kantele bronze string chord (D4 + A4 + F#5)
+        _clips[NordicSfxKind.LootDropPing] = BuildStereoClip(0.44f, t =>
         {
-            float env = MathF.Sin(MathF.Min(1f, t / 0.42f) * MathF.PI);
-            float f = 260f + (t * t * 1800f);
-            return (MathF.Sin(t * MathF.Tau * f) * 0.5f + MathF.Sin(t * MathF.Tau * f * 1.5f) * 0.3f) * env * 0.52f;
-        });
+            float n1 = KantelePluck(t, 293.66f, 6.5f) * 0.44f;
+            float n2 = t >= 0.03f ? KantelePluck(t - 0.03f, 440.00f, 6.8f) * 0.38f : 0f;
+            float n3 = t >= 0.06f ? KantelePluck(t - 0.06f, 587.33f, 7.2f) * 0.30f : 0f;
+            return (n1 + n2 + n3) * 0.72f;
+        }, stereoHaasMs: 6.5f);
 
-        // 13. Cursed Cairn / Norse War-Horn Ambush Blast (deep menacing brass drone: A2 + E3 + A3)
-        _clips[NordicSfxKind.WarHornAmbush] = BuildClip(0.88f, t =>
+        // 10. Healing Potion Gulp: Cork pop + liquid swallow + warm herbal vital shimmer
         {
-            float attack = MathF.Min(1f, t / 0.12f);
-            float decay = MathF.Exp(-MathF.Max(0f, t - 0.35f) * 3.2f);
-            float growl =
-                MathF.Sin(t * MathF.Tau * 110.0f) * 0.52f +
-                MathF.Sin(t * MathF.Tau * 164.81f) * 0.34f +
-                MathF.Sin(t * MathF.Tau * 220.0f) * 0.24f;
-            return MathF.Tanh(growl * 1.65f) * attack * decay * 0.72f;
-        });
+            float liqLp = 0f;
+            _clips[NordicSfxKind.PotionGulp] = BuildStereoClip(0.36f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                liqLp = liqLp * 0.90f + raw * 0.10f;
+                float cork = MathF.Sin(t * MathF.Tau * (420f + t * 1800f)) * MathF.Exp(-t * 55f) * 0.45f;
+                float gulp = t >= 0.06f
+                    ? MathF.Sin((t - 0.06f) * MathF.Tau * (210f + MathF.Sin((t - 0.06f) * 34f) * 45f)) * MathF.Exp(-(t - 0.06f) * 10f) * 0.50f
+                    : 0f;
+                float healChord = t >= 0.10f
+                    ? (MathF.Sin(t * MathF.Tau * 523.25f) * 0.24f + MathF.Sin(t * MathF.Tau * 659.25f) * 0.20f) * MathF.Exp(-(t - 0.10f) * 7.5f)
+                    : 0f;
+                return (cork + gulp + liqLp * MathF.Exp(-t * 14f) * 0.25f + healChord) * 0.72f;
+            }, stereoHaasMs: 5.0f);
+        }
+
+        // 11. Level-Up / Quest Complete Nordic Lur Brass Horn (Rich 6-harmonic natural brass swell with breath vibrato!)
+        _clips[NordicSfxKind.LevelUpHorn] = BuildStereoClip(0.95f, t =>
+        {
+            float attack = SmoothRamp(t, 0.11f);
+            float decay = MathF.Exp(-MathF.Max(0f, t - 0.22f) * 2.8f);
+            float vibrato = 1.0f + 0.0045f * MathF.Sin(t * MathF.Tau * 5.2f) * SmoothRamp(t, 0.25f);
+            float d3 = BrassNote(t, 146.83f * vibrato) * 0.42f;
+            float a3 = BrassNote(t, 220.00f * vibrato) * 0.34f;
+            float d4 = BrassNote(t, 293.66f * vibrato) * 0.30f;
+            float f4 = t >= 0.08f ? BrassNote(t - 0.08f, 369.99f * vibrato) * 0.22f : 0f;
+            return MathF.Tanh((d3 + a3 + d4 + f4) * 1.15f) * attack * decay * 0.72f;
+        }, stereoHaasMs: 10.0f);
+
+        // 12. Waystone Portal / Signpost Travel: Deep stone-rune hum + warm harmonic portal swell
+        {
+            float airLp = 0f;
+            _clips[NordicSfxKind.WaystoneTeleport] = BuildStereoClip(0.68f, t =>
+            {
+                float env = MathF.Sin(MathF.Min(1f, t / 0.68f) * MathF.PI);
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                airLp = airLp * 0.93f + raw * 0.07f;
+                float sweep = 1.0f + t * 0.35f;
+                float hum =
+                    MathF.Sin(t * MathF.Tau * 110f * sweep) * 0.40f +
+                    MathF.Sin(t * MathF.Tau * 220f * sweep) * 0.30f +
+                    MathF.Sin(t * MathF.Tau * 329.63f * sweep) * 0.22f +
+                    MathF.Sin(t * MathF.Tau * 440f * sweep) * 0.14f;
+                return (hum + airLp * 0.65f) * env * 0.68f;
+            }, stereoHaasMs: 11.0f);
+        }
+
+        // 13. Cursed Cairn / Viking War-Horn Ambush Blast: Deep bone-rattling Norse Gjallarhorn (A1 + E2 + A2 brass harmonics)
+        _clips[NordicSfxKind.WarHornAmbush] = BuildStereoClip(1.10f, t =>
+        {
+            float attack = SmoothRamp(t, 0.16f);
+            float decay = MathF.Exp(-MathF.Max(0f, t - 0.42f) * 2.6f);
+            float vib = 1.0f + 0.006f * MathF.Sin(t * MathF.Tau * 4.4f);
+            float low = BrassNote(t, 55.0f * vib) * 0.48f;
+            float fifth = BrassNote(t, 82.41f * vib) * 0.34f;
+            float oct = BrassNote(t, 110.0f * vib) * 0.32f;
+            return MathF.Tanh((low + fifth + oct) * 1.35f) * attack * decay * 0.78f;
+        }, stereoHaasMs: 12.0f);
+    }
+
+    private static float SmoothRamp(float t, float riseSeconds)
+    {
+        float x = Mathf.Clamp(t / MathF.Max(0.001f, riseSeconds), 0f, 1f);
+        return x * x * (3f - 2f * x);
+    }
+
+    private static float BrassNote(float t, float freq)
+    {
+        // Warm natural brass harmonic series (roll-off 1/n^1.35 so upper harmonics glow without buzzing)
+        float w = t * MathF.Tau * freq;
+        return MathF.Sin(w) * 0.50f
+             + MathF.Sin(w * 2f) * 0.32f
+             + MathF.Sin(w * 3f) * 0.21f
+             + MathF.Sin(w * 4f) * 0.13f
+             + MathF.Sin(w * 5f) * 0.07f;
+    }
+
+    private static float KantelePluck(float t, float freq, float decayRate)
+    {
+        float w = t * MathF.Tau * freq;
+        float e1 = MathF.Exp(-t * decayRate);
+        float e2 = MathF.Exp(-t * decayRate * 1.7f);
+        float e3 = MathF.Exp(-t * decayRate * 2.8f);
+        return MathF.Sin(w) * e1 * 0.58f
+             + MathF.Sin(w * 2f) * e2 * 0.28f
+             + MathF.Sin(w * 3f) * e3 * 0.14f;
     }
 
     private void SynthesizeAmbientSoundscapes()
     {
         var rng = new Random(9042);
 
-        // Seamless 4.0s Rovakylä Hearth & Forge Warmth loop (low wood-fire purr + soft birch-ember crackles)
-        float hearthState = 0f;
-        AudioStreamWav hearthStream = BuildLoopingClip(4.0f, t =>
+        // Seamless 5.0s 44.1 kHz Stereo Rovakylä Hearth & Forge Warmth loop
+        float hearthState = 0f, crackleLp = 0f;
+        AudioStreamWav hearthStream = BuildStereoLoopingClip(5.0f, t =>
         {
             float raw = (float)rng.NextDouble() * 2f - 1f;
-            hearthState = hearthState * 0.93f + raw * 0.07f; // Low-pass warm rumble
-            float swell = 0.75f + 0.25f * MathF.Sin(t * MathF.Tau * 0.5f);
-            float crackle = raw > 0.988f ? 0.22f : 0f;
-            return (hearthState * 0.55f * swell) + crackle;
-        });
+            hearthState = hearthState * 0.965f + raw * 0.035f;
+            crackleLp = crackleLp * 0.78f + raw * 0.22f;
+            float swell = 0.76f + 0.24f * MathF.Sin(t * MathF.Tau * 0.4f);
+            float pop = raw > 0.993f ? crackleLp * 0.42f : 0f;
+            return (hearthState * 0.85f * swell) + pop;
+        }, stereoHaasMs: 8.0f);
 
-        // Seamless 4.0s Lapland Arctic Fell-Wind loop (soft filtered wind howl with periodic gentle gusts)
-        float windState1 = 0f;
-        float windState2 = 0f;
-        AudioStreamWav windStream = BuildLoopingClip(4.0f, t =>
+        // Seamless 5.0s 44.1 kHz Stereo Lapland Arctic Fell-Wind loop
+        float windState1 = 0f, windState2 = 0f;
+        AudioStreamWav windStream = BuildStereoLoopingClip(5.0f, t =>
         {
             float raw = (float)rng.NextDouble() * 2f - 1f;
-            windState1 = windState1 * 0.90f + raw * 0.10f;
-            windState2 = windState2 * 0.96f + windState1 * 0.04f;
-            float gust = 0.62f + 0.38f * MathF.Sin(t * MathF.Tau * 0.25f);
-            float whistle = MathF.Sin(t * MathF.Tau * 220f) * 0.035f * gust;
-            return (windState2 * 0.65f * gust) + whistle;
-        });
+            windState1 = windState1 * 0.94f + raw * 0.06f;
+            windState2 = windState2 * 0.975f + windState1 * 0.025f;
+            float gust = 0.64f + 0.36f * MathF.Sin(t * MathF.Tau * 0.2f);
+            return windState2 * 1.15f * gust;
+        }, stereoHaasMs: 14.0f);
 
         _townHearthPlayer = new AudioStreamPlayer
         {
             Name = "TownHearthAmbience",
             Stream = hearthStream,
+            Bus = StudioSfxBusName,
             ProcessMode = ProcessModeEnum.Always
         };
         AddChild(_townHearthPlayer);
@@ -347,16 +498,17 @@ public partial class NordicAudioService : Node
         {
             Name = "ArcticWindAmbience",
             Stream = windStream,
+            Bus = StudioSfxBusName,
             ProcessMode = ProcessModeEnum.Always
         };
         AddChild(_arcticWindPlayer);
     }
 
-    private static AudioStreamWav BuildLoopingClip(float durationSeconds, Func<float, float> sampleFunc)
+    private static AudioStreamWav BuildStereoLoopingClip(float durationSeconds, Func<float, float> sampleFunc, float stereoHaasMs)
     {
-        int sampleCount = Math.Max(256, (int)(durationSeconds * SampleRate));
-        byte[] pcm = new byte[sampleCount * 2];
-        int fadeSamples = Math.Min(sampleCount / 8, (int)(0.12f * SampleRate));
+        int sampleCount = Math.Max(512, (int)(durationSeconds * SampleRate));
+        float[] mono = new float[sampleCount];
+        int fadeSamples = Math.Min(sampleCount / 8, (int)(0.18f * SampleRate));
 
         for (int i = 0; i < sampleCount; i++)
         {
@@ -371,17 +523,15 @@ public partial class NordicAudioService : Node
                 env = (sampleCount - 1 - i) / (float)fadeSamples;
             }
 
-            float s = Mathf.Clamp(sampleFunc(t) * env, -0.95f, 0.95f);
-            short val = (short)MathF.Round(s * 32760f);
-            pcm[i * 2] = (byte)(val & 0xFF);
-            pcm[i * 2 + 1] = (byte)((val >> 8) & 0xFF);
+            mono[i] = Mathf.Clamp(sampleFunc(t) * env, -0.95f, 0.95f);
         }
 
+        byte[] pcm = EncodeStereoWithHaasAndWarmth(mono, stereoHaasMs, wrapLoop: true);
         return new AudioStreamWav
         {
             Format = AudioStreamWav.FormatEnum.Format16Bits,
             MixRate = SampleRate,
-            Stereo = false,
+            Stereo = true,
             LoopMode = AudioStreamWav.LoopModeEnum.Forward,
             LoopBegin = 0,
             LoopEnd = sampleCount - 1,
@@ -389,26 +539,73 @@ public partial class NordicAudioService : Node
         };
     }
 
-    private static AudioStreamWav BuildClip(float durationSeconds, Func<float, float> sampleFunc)
+    private static AudioStreamWav BuildStereoClip(float durationSeconds, Func<float, float> sampleFunc, float stereoHaasMs)
     {
-        int sampleCount = Math.Max(64, (int)(durationSeconds * SampleRate));
-        byte[] pcm = new byte[sampleCount * 2];
+        int sampleCount = Math.Max(128, (int)(durationSeconds * SampleRate));
+        float[] mono = new float[sampleCount];
+        int tailFade = Math.Min(sampleCount / 6, (int)(0.015f * SampleRate));
 
         for (int i = 0; i < sampleCount; i++)
         {
             float t = i / (float)SampleRate;
-            float s = Mathf.Clamp(sampleFunc(t), -0.98f, 0.98f);
-            short val = (short)MathF.Round(s * 32760f);
-            pcm[i * 2] = (byte)(val & 0xFF);
-            pcm[i * 2 + 1] = (byte)((val >> 8) & 0xFF);
+            float fade = i >= sampleCount - tailFade ? (sampleCount - 1 - i) / (float)Math.Max(1, tailFade) : 1.0f;
+            mono[i] = Mathf.Clamp(sampleFunc(t) * fade, -0.98f, 0.98f);
         }
 
+        byte[] pcm = EncodeStereoWithHaasAndWarmth(mono, stereoHaasMs, wrapLoop: false);
         return new AudioStreamWav
         {
             Format = AudioStreamWav.FormatEnum.Format16Bits,
             MixRate = SampleRate,
-            Stereo = false,
+            Stereo = true,
             Data = pcm
         };
+    }
+
+    private static byte[] EncodeStereoWithHaasAndWarmth(float[] mono, float stereoHaasMs, bool wrapLoop)
+    {
+        int count = mono.Length;
+        int haasOffset = Math.Clamp((int)(stereoHaasMs * 0.001f * SampleRate), 1, 1024);
+        int tap1 = Math.Clamp((int)(0.023f * SampleRate), 1, count - 1);
+        int tap2 = Math.Clamp((int)(0.041f * SampleRate), 1, count - 1);
+
+        byte[] pcm = new byte[count * 4]; // 16-bit Stereo = 4 bytes per frame (L16, R16)
+        for (int i = 0; i < count; i++)
+        {
+            float dry = mono[i];
+            float rHaas = ReadDelayed(mono, i - haasOffset, wrapLoop);
+            float earlyL = ReadDelayed(mono, i - tap1, wrapLoop) * 0.14f;
+            float earlyR = ReadDelayed(mono, i - tap2, wrapLoop) * 0.14f;
+
+            float left = Mathf.Clamp(dry * 0.90f + earlyL, -0.98f, 0.98f);
+            float right = Mathf.Clamp((dry * 0.55f + rHaas * 0.35f) + earlyR, -0.98f, 0.98f);
+
+            short sL = (short)MathF.Round(left * 32760f);
+            short sR = (short)MathF.Round(right * 32760f);
+
+            int o = i * 4;
+            pcm[o] = (byte)(sL & 0xFF);
+            pcm[o + 1] = (byte)((sL >> 8) & 0xFF);
+            pcm[o + 2] = (byte)(sR & 0xFF);
+            pcm[o + 3] = (byte)((sR >> 8) & 0xFF);
+        }
+
+        return pcm;
+    }
+
+    private static float ReadDelayed(float[] buf, int idx, bool wrap)
+    {
+        if (idx >= 0 && idx < buf.Length)
+        {
+            return buf[idx];
+        }
+
+        if (wrap && buf.Length > 0)
+        {
+            int m = ((idx % buf.Length) + buf.Length) % buf.Length;
+            return buf[m];
+        }
+
+        return 0f;
     }
 }

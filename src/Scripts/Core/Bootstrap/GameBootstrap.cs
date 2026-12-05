@@ -633,6 +633,28 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException($"Failed to forge from Smithing Diagram: {forgeDiagMsg}");
 				}
 
+				// 23. Verify Rovakylä Town Waystone Portal, Signpost Discovery & Studio Neural Narration Clips
+				if (!world.IsPlayerNearTownPortal(world.PortalWorldPosition + new Vector3(0.5f, 0f, 0.5f)))
+				{
+					throw new InvalidOperationException("Town Waystone Portal proximity check failed.");
+				}
+				var inariSign = world.RoadsideSignposts.First(s => s.SignpostId == "sign_inarinlampi");
+				altSorcerer.DiscoveredSignpostIds.Add(inariSign.SignpostId);
+				if (!world.IsSignpostDiscovered(altSorcerer, inariSign))
+				{
+					throw new InvalidOperationException("Expected 'sign_inarinlampi' to report discovered.");
+				}
+				world.TeleportPlayerFromTownToSignpost(player, inariSign);
+				if (player.GlobalPosition.DistanceTo(inariSign.WorldPosition) > 6.0f)
+				{
+					throw new InvalidOperationException("TeleportPlayerFromTownToSignpost did not place player beside target signpost.");
+				}
+				string sampleNarrationPath = ProjectSettings.GlobalizePath("res://Assets/Audio/Narration/story_prologue_routamuuri_s0_b0.mp3");
+				if (!File.Exists(sampleNarrationPath) || new FileInfo(sampleNarrationPath).Length < 1024)
+				{
+					throw new InvalidOperationException("Studio neural narration MP3 asset missing or empty.");
+				}
+
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);

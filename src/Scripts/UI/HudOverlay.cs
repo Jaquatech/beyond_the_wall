@@ -306,6 +306,7 @@ public partial class HudOverlay : Control
     public event Action? SkillsButtonPressed;
     public event Action? ForgeButtonPressed;
     public event Action? StashButtonPressed;
+    public event Action? PortalButtonPressed;
     public event Action? MapButtonPressed;
     public event Action? QuestsButtonPressed;
     public event Action<NpcDefinition>? NpcInteractPressed;
@@ -361,6 +362,8 @@ public partial class HudOverlay : Control
     private Button _forgePromptButton = null!;
     private PanelContainer _stashPromptPanel = null!;
     private Button _stashPromptButton = null!;
+    private PanelContainer _portalPromptPanel = null!;
+    private Button _portalPromptButton = null!;
     private PanelContainer _npcPromptPanel = null!;
     private Button _npcPromptButton = null!;
     private NpcDefinition? _nearbyNpc;
@@ -1355,6 +1358,24 @@ public partial class HudOverlay : Control
         _stashPromptButton.Pressed += () => StashButtonPressed?.Invoke();
         _stashPromptPanel.AddChild(_stashPromptButton);
 
+        _portalPromptPanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        _portalPromptPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.CraftedCyan, 2, 4, 14, 6));
+        promptRow.AddChild(_portalPromptPanel);
+
+        _portalPromptButton = new Button
+        {
+            Text = "🌀 Press [E] / [V] — Open Frontier Waystone Portal"
+        };
+        UiThemeHelper.ApplyButtonTheme(_portalPromptButton, isPrimary: true, fontSize: 15);
+        _portalPromptButton.Pressed += () => PortalButtonPressed?.Invoke();
+        _portalPromptPanel.AddChild(_portalPromptButton);
+
         _shrineBuffPanel = new PanelContainer
         {
             Visible = false,
@@ -1842,6 +1863,11 @@ public partial class HudOverlay : Control
             && world is not null
             && world.IsPlayerNearTownStash(player.GlobalPosition);
         _stashPromptPanel.Visible = nearStash;
+
+        bool nearPortal = player is not null
+            && world is not null
+            && world.IsPlayerNearTownPortal(player.GlobalPosition);
+        _portalPromptPanel.Visible = nearPortal;
 
         if (player is { ActiveShrineRemainingSeconds: > 0f, ActiveShrineBlessing: not SeitaBlessingKind.None })
         {

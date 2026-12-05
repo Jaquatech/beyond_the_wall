@@ -130,6 +130,8 @@ public partial class StoryScreenOverlay : Control
     private Button _voiceToggleButton = null!;
     private Button _prevButton = null!;
     private Button _nextButton = null!;
+    private AudioStreamPlayer _narrationPlayer = null!;
+    private readonly Dictionary<string, AudioStreamMP3?> _cachedNarrationClips = new(StringComparer.Ordinal);
 
     private NordicStoryDefinition? _activeStory;
     private int _slideIndex;
@@ -172,7 +174,9 @@ public partial class StoryScreenOverlay : Control
             _beatProgressBar.Value = Mathf.Clamp(_beatElapsed / MathF.Max(1f, _beatDuration), 0f, 1f);
         }
 
-        bool stillSpeaking = _voiceEnabled && !string.IsNullOrEmpty(_resolvedVoiceId) && DisplayServer.TtsIsSpeaking();
+        bool stillSpeaking = _voiceEnabled && (
+            (_narrationPlayer is not null && _narrationPlayer.Playing) ||
+            (!string.IsNullOrEmpty(_resolvedVoiceId) && DisplayServer.TtsIsSpeaking()));
         if (_beatElapsed >= _beatDuration && !stillSpeaking)
         {
             AdvanceBeatOrSlide(manualClick: false);
@@ -254,7 +258,8 @@ public partial class StoryScreenOverlay : Control
         string line = _subtitleBeats[_beatIndex];
         _subtitleTextLabel.Text = line;
 
-        // Estimate comfortable reading & spoken duration (~15 chars/sec, clamped 4.2s..9.5s)
+        // Estimate comfortable reading & spoken duration (~15 chars/sec, clamped 4.2s..9.5s),
+        // automatically overridden below if a studio neural MP3 clip is loaded!
         _beatDuration = Mathf.Clamp(1.8f + (line.Length / 16.5f), 4.2f, 9.5f);
         _beatElapsed = 0f;
 
@@ -383,13 +388,47 @@ public partial class StoryScreenOverlay : Control
 
     private void SpeakBeatIfEnabled(string text)
     {
+        if (string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // First try the pre-rendered studio neural human voiceover MP3 clip for this exact story/slide/beat!
+        AudioStreamMP3? neuralClip = TryLoadStudioNarrationClip();
+        if (neuralClip is not null)
+        {
+            float clipLen = (float)neuralClip.GetLength();
+            if (clipLen > 0.5f)
+            {
+                _beatDuration = Mathf.Clamp(clipLen + 0.60f, 4.2f, 18.0f);
+            }
+
+            if (!_voiceEnabled)
+            {
+                return;
+            }
+
+            float vol = NordicAudioService.Instance?.MasterVolume ?? 0.76f;
+            if (vol <= 0.02f)
+            {
+                return;
+            }
+
+            _narrationPlayer.Stop();
+            _narrationPlayer.Stream = neuralClip;
+            _narrationPlayer.VolumeDb = Mathf.LinearToDb(Mathf.Clamp(vol * 0.92f, 0.01f, 1.0f));
+            _narrationPlayer.PitchScale = 1.0f;
+            _narrationPlayer.Play();
+            return;
+        }
+
         if (!_voiceEnabled || string.IsNullOrEmpty(_resolvedVoiceId))
         {
             return;
         }
 
-        float vol = NordicAudioService.Instance?.MasterVolume ?? 0.72f;
-        if (vol <= 0.02f)
+        float fallbackVol = NordicAudioService.Instance?.MasterVolume ?? 0.76f;
+        if (fallbackVol <= 0.02f)
         {
             return;
         }
@@ -397,16 +436,65 @@ public partial class StoryScreenOverlay : Control
         try
         {
             DisplayServer.TtsStop();
-            DisplayServer.TtsSpeak(text, _resolvedVoiceId, Mathf.Clamp(Mathf.RoundToInt(vol * 85f), 10, 100), 0.86f, 0.94f);
+            // Keep natural 1.0f pitch so OS fallback TTS never gets metallic 90s ring-modulation!
+            DisplayServer.TtsSpeak(text, _resolvedVoiceId, Mathf.Clamp(Mathf.RoundToInt(fallbackVol * 85f), 10, 100), 1.0f, 0.96f);
         }
         catch
         {
-            // Ignore OS TTS unavailability gracefully; timed subtitles still advance smoothly.
+            // Safe fallback to silent subtitles.
         }
     }
 
-    private static void StopTtsSafe()
+    private AudioStreamMP3? TryLoadStudioNarrationClip()
     {
+        if (_activeStory is null)
+        {
+            return null;
+        }
+
+        string key = $"{_activeStory.StoryId}_s{_slideIndex}_b{_beatIndex}";
+        if (_cachedNarrationClips.TryGetValue(key, out AudioStreamMP3? cached))
+        {
+            return cached;
+        }
+
+        string resPath = $"res://Assets/Audio/Narration/{key}.mp3";
+        string absPath = ProjectSettings.GlobalizePath(resPath);
+        if (System.IO.File.Exists(absPath))
+        {
+            try
+            {
+                byte[] bytes = System.IO.File.ReadAllBytes(absPath);
+                if (bytes.Length > 128)
+                {
+                    var mp3 = new AudioStreamMP3 { Data = bytes };
+                    _cachedNarrationClips[key] = mp3;
+                    return mp3;
+                }
+            }
+            catch
+            {
+                // Fall through to ResourceLoader
+            }
+        }
+
+        if (ResourceLoader.Exists(resPath) && GD.Load<AudioStreamMP3>(resPath) is { } importedMp3)
+        {
+            _cachedNarrationClips[key] = importedMp3;
+            return importedMp3;
+        }
+
+        _cachedNarrationClips[key] = null;
+        return null;
+    }
+
+    private void StopTtsSafe()
+    {
+        if (_narrationPlayer is not null && _narrationPlayer.Playing)
+        {
+            _narrationPlayer.Stop();
+        }
+
         if (string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -439,6 +527,13 @@ public partial class StoryScreenOverlay : Control
             }
         };
         AddChild(_backdrop);
+
+        _narrationPlayer = new AudioStreamPlayer
+        {
+            Name = "StudioStorytellerVoice",
+            ProcessMode = ProcessModeEnum.Always
+        };
+        AddChild(_narrationPlayer);
 
         // Top subtle header bar (Story Title + Narrator Toggle + Skip)
         var topMargin = new MarginContainer

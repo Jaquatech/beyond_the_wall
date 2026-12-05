@@ -267,7 +267,7 @@ public partial class SystemPausePanel : Control
 
         Label keysLabel = UiThemeHelper.CreateStyledLabel(
             "CONTROLS:  [WASD] Move  •  [Shift] Dodge / Reindeer Gallop  •  [Space] Jump  •  [R] Potion  •  [Z] Reindeer Mount\n" +
-            "[E] Talk / Open Runic Cache / Roadside Signpost Travel  •  [F] Town Forge  •  [Q] Hide Quests  •  [G] Hide FPS Graph",
+            "[E] Talk / Open Cache / Signpost / Portal  •  [B] Town Strongbox  •  [V] Town Portal  •  [F] Town Forge  •  [G] FPS Graph",
             UiThemeHelper.MutedText,
             11,
             wrap: true);

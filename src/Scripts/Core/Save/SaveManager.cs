@@ -377,6 +377,7 @@ public partial class SaveManager : Node
         data.EquippedItems ??= new Dictionary<EquipmentSlot, ItemData>();
         data.InventoryItems ??= new List<ItemData>();
         data.UnlockedCraftingRecipeIds ??= new List<string>();
+        data.DiscoveredSignpostIds ??= new List<string>();
 
         if (data.SchemaVersion < 1)
         {
