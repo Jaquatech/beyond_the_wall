@@ -162,6 +162,111 @@ internal sealed partial class CombatDamageVignetteControl : Control
 }
 
 /// <summary>
+/// Diablo IV / Path of Exile 2 inspired sculpted circular liquid Vital Orb (Life, Fury, or Mana)
+/// with animated wave meniscus, blown-glass specular highlight, and riveted forged-bronze bezel.
+/// </summary>
+internal sealed partial class NordicVitalOrbControl : Control
+{
+    private readonly Vector2[] _meniscusPts = new Vector2[17];
+    private float _waveTime;
+
+    public float FillRatio { get; set; } = 1.0f;
+    public Color LiquidColor { get; set; } = UiThemeHelper.CrimsonHealth;
+
+    public override void _Process(double delta)
+    {
+        if (!IsVisibleInTree())
+        {
+            return;
+        }
+        _waveTime += (float)delta * 2.6f;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        Vector2 sz = Size;
+        if (sz.X <= 16f || sz.Y <= 16f)
+        {
+            return;
+        }
+
+        Vector2 c = sz * 0.5f;
+        float r = MathF.Min(sz.X, sz.Y) * 0.45f;
+
+        // Outer shadow halo & dark glass cavity
+        DrawCircle(c, r + 3.5f, new Color(0.02f, 0.025f, 0.038f, 0.95f));
+        DrawCircle(c, r, new Color(0.04f, 0.045f, 0.065f, 0.97f));
+
+        // Swirling clipped liquid chords
+        float clamped = Mathf.Clamp(FillRatio, 0f, 1f);
+        if (clamped > 0.008f)
+        {
+            float baseFillY = c.Y + r - (2f * r * clamped);
+            int slices = 26;
+            float bottomY = c.Y + r - 1f;
+            float stepY = MathF.Max(1f, (bottomY - (c.Y - r)) / slices);
+
+            for (float y = bottomY; y >= baseFillY; y -= stepY)
+            {
+                float dy = y - c.Y;
+                float inside = (r * r) - (dy * dy);
+                if (inside <= 1f) continue;
+
+                float halfW = MathF.Sqrt(inside) - 1.5f;
+                if (halfW <= 0.5f) continue;
+
+                float depthT = Mathf.Clamp((y - baseFillY) / MathF.Max(4f, 2f * r * clamped), 0f, 1f);
+                float shade = Mathf.Lerp(1.26f, 0.62f, depthT);
+                Color sliceCol = new(
+                    Mathf.Clamp(LiquidColor.R * shade, 0f, 1f),
+                    Mathf.Clamp(LiquidColor.G * shade, 0f, 1f),
+                    Mathf.Clamp(LiquidColor.B * shade, 0f, 1f),
+                    0.94f);
+                DrawLine(new Vector2(c.X - halfW, y), new Vector2(c.X + halfW, y), sliceCol, stepY + 1.2f);
+            }
+
+            // Bright animated wave meniscus across the liquid surface
+            if (clamped < 0.985f && clamped > 0.03f)
+            {
+                float dyTop = baseFillY - c.Y;
+                float insideTop = (r * r) - (dyTop * dyTop);
+                if (insideTop > 9f)
+                {
+                    float halfTop = MathF.Sqrt(insideTop) - 2f;
+                    Color crestCol = new(
+                        Mathf.Clamp(LiquidColor.R * 1.45f + 0.18f, 0f, 1f),
+                        Mathf.Clamp(LiquidColor.G * 1.45f + 0.18f, 0f, 1f),
+                        Mathf.Clamp(LiquidColor.B * 1.45f + 0.18f, 0f, 1f),
+                        0.92f);
+                    for (int i = 0; i < _meniscusPts.Length; i++)
+                    {
+                        float u = i / (float)(_meniscusPts.Length - 1);
+                        float x = c.X - halfTop + (u * 2f * halfTop);
+                        float wave = MathF.Sin(_waveTime + u * 5.2f) * 2.1f;
+                        _meniscusPts[i] = new Vector2(x, Mathf.Clamp(baseFillY + wave, c.Y - r + 2f, c.Y + r - 2f));
+                    }
+                    DrawPolyline(_meniscusPts, crestCol, 2.2f, true);
+                }
+            }
+        }
+
+        // Blown-glass upper-left specular reflection arc
+        DrawArc(c, r * 0.78f, Mathf.DegToRad(202f), Mathf.DegToRad(258f), 14, new Color(1f, 1f, 1f, 0.22f), 2.4f, true);
+
+        // Forged Nordic bronze bezel + 8 compass rivets
+        DrawArc(c, r + 1.0f, 0f, Mathf.Tau, 40, UiThemeHelper.BronzeBorder, 2.8f, true);
+        DrawArc(c, r - 1.5f, 0f, Mathf.Tau, 36, new Color(0.95f, 0.82f, 0.48f, 0.35f), 1.0f, true);
+        for (int i = 0; i < 8; i++)
+        {
+            float ang = i * (Mathf.Tau / 8f);
+            Vector2 stud = c + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * (r + 1.2f);
+            DrawCircle(stud, 1.9f, UiThemeHelper.PaleGoldText);
+        }
+    }
+}
+
+/// <summary>
 /// Diablo IV inspired combat and exploration HUD displaying the Boss Health Bar, Zone &amp; Objective Banner,
 /// bottom-center Life/Resource/XP/6-Slot Skill Action Bar with live cooldowns and input glyphs,
 /// contextual Forge prompt, and fading notification toasts.
@@ -234,11 +339,11 @@ public partial class HudOverlay : Control
     private Button _mountButton = null!;
     private Button _potionButton = null!;
 
-    private ProgressBar _healthBar = null!;
+    private NordicVitalOrbControl _healthOrb = null!;
     private Label _healthTitleLabel = null!;
     private Label _healthValueLabel = null!;
 
-    private ProgressBar _resourceBar = null!;
+    private NordicVitalOrbControl _resourceOrb = null!;
     private Label _resourceTitleLabel = null!;
     private Label _resourceValueLabel = null!;
 
@@ -395,8 +500,9 @@ public partial class HudOverlay : Control
         RefreshVitalsFast();
 
         Color resourceColor = isWarrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan;
-        UiThemeHelper.ApplyProgressBarTheme(_resourceBar, resourceColor, borderColor: resourceColor, cornerRadius: 4);
-        _resourceTitleLabel.AddThemeColorOverride("font_color", resourceColor);
+        _resourceOrb.LiquidColor = resourceColor;
+        _resourceOrb.QueueRedraw();
+        _resourceTitleLabel.AddThemeColorOverride("font_color", UiThemeHelper.PaleGoldText);
 
         if (_cachedSkillClass != character.ClassType)
         {
@@ -457,14 +563,13 @@ public partial class HudOverlay : Control
         _potionButton.Disabled = character.PotionCount <= 0;
 
         float maxHp = Math.Max(1f, stats.MaxHealth);
-        _healthBar.MaxValue = maxHp;
-        _healthBar.Value = Math.Clamp(session.CurrentHealth, 0f, maxHp);
+        _healthOrb.FillRatio = Mathf.Clamp(session.CurrentHealth / maxHp, 0f, 1f);
         _healthTitleLabel.Text = "LIFE";
         _healthValueLabel.Text = $"{Mathf.CeilToInt(session.CurrentHealth)} / {Mathf.RoundToInt(maxHp)}";
 
         float maxRes = Math.Max(1f, stats.MaxResource);
-        _resourceBar.MaxValue = maxRes;
-        _resourceBar.Value = Math.Clamp(session.CurrentResource, 0f, maxRes);
+        _resourceOrb.LiquidColor = isWarrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan;
+        _resourceOrb.FillRatio = Mathf.Clamp(session.CurrentResource / maxRes, 0f, 1f);
         _resourceTitleLabel.Text = isWarrior ? "FURY" : "MANA";
         _resourceValueLabel.Text = $"{Mathf.FloorToInt(session.CurrentResource)} / {Mathf.RoundToInt(maxRes)}";
 
@@ -897,12 +1002,12 @@ public partial class HudOverlay : Control
 
         var barPanel = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(960f, 144f),
+            CustomMinimumSize = new Vector2(960f, 152f),
             MouseFilter = MouseFilterEnum.Stop
         };
         barPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 16, 10));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 2, 6, 16, 10));
         centerWrapper.AddChild(barPanel);
 
         var rootVBox = new VBoxContainer();
@@ -973,12 +1078,11 @@ public partial class HudOverlay : Control
         mainRow.AddThemeConstantOverride("separation", 14);
         rootVBox.AddChild(mainRow);
 
-        // Left: Life bar
-        mainRow.AddChild(BuildVitalColumn(
+        // Left: Sculpted Crimson Life Orb
+        mainRow.AddChild(BuildVitalOrbWidget(
             title: "LIFE",
-            titleColor: UiThemeHelper.CrimsonHealthBright,
-            fillColor: UiThemeHelper.CrimsonHealth,
-            out _healthBar,
+            liquidColor: UiThemeHelper.CrimsonHealth,
+            out _healthOrb,
             out _healthTitleLabel,
             out _healthValueLabel));
 
@@ -1010,56 +1114,57 @@ public partial class HudOverlay : Control
             skillsRow.AddChild(widget.Frame);
         }
 
-        // Right: Resource bar
-        mainRow.AddChild(BuildVitalColumn(
+        // Right: Sculpted Fury / Mana Orb
+        mainRow.AddChild(BuildVitalOrbWidget(
             title: "FURY",
-            titleColor: UiThemeHelper.WarriorFuryAmber,
-            fillColor: UiThemeHelper.WarriorFuryAmber,
-            out _resourceBar,
+            liquidColor: UiThemeHelper.WarriorFuryAmber,
+            out _resourceOrb,
             out _resourceTitleLabel,
             out _resourceValueLabel));
     }
 
-    private static Control BuildVitalColumn(
+    private static Control BuildVitalOrbWidget(
         string title,
-        Color titleColor,
-        Color fillColor,
-        out ProgressBar bar,
+        Color liquidColor,
+        out NordicVitalOrbControl orb,
         out Label titleLabel,
         out Label valueLabel)
     {
-        var panel = new PanelContainer
+        var holder = new Control
         {
-            CustomMinimumSize = new Vector2(170f, 82f)
+            CustomMinimumSize = new Vector2(112f, 96f),
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        panel.AddThemeStyleboxOverride(
-            "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 10, 8));
 
-        var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 4);
-        panel.AddChild(vbox);
+        orb = new NordicVitalOrbControl
+        {
+            LiquidColor = liquidColor,
+            FillRatio = 1.0f,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        orb.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        holder.AddChild(orb);
 
-        titleLabel = UiThemeHelper.CreateStyledLabel(title, titleColor, 13);
+        var textStack = new VBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        textStack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        textStack.AddThemeConstantOverride("separation", 1);
+        holder.AddChild(textStack);
+
+        titleLabel = UiThemeHelper.CreateStyledLabel(title, UiThemeHelper.PaleGoldText, 11);
         titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        vbox.AddChild(titleLabel);
+        titleLabel.MouseFilter = MouseFilterEnum.Ignore;
+        textStack.AddChild(titleLabel);
 
-        bar = new ProgressBar
-        {
-            CustomMinimumSize = new Vector2(0f, 24f),
-            ShowPercentage = false,
-            MinValue = 0.0,
-            MaxValue = 100.0,
-            Value = 100.0
-        };
-        UiThemeHelper.ApplyProgressBarTheme(bar, fillColor, borderColor: fillColor, cornerRadius: 4);
-        vbox.AddChild(bar);
-
-        valueLabel = UiThemeHelper.CreateStyledLabel("100 / 100", UiThemeHelper.ParchmentText, 13);
+        valueLabel = UiThemeHelper.CreateStyledLabel("100 / 100", Colors.White, 12);
         valueLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        vbox.AddChild(valueLabel);
+        valueLabel.MouseFilter = MouseFilterEnum.Ignore;
+        textStack.AddChild(valueLabel);
 
-        return panel;
+        return holder;
     }
 
     private static SkillSlotWidget CreateSkillSlotWidget(string actionName)

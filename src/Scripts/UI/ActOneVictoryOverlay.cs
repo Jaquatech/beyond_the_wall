@@ -35,6 +35,7 @@ public partial class ActOneVictoryOverlay : Control
         int exploredPct = WorldMapService.GetExploredPercentage();
         int questsDone = character.CompletedQuestIds?.Count ?? 0;
         int cachesOpened = character.OpenedCacheIds?.Count ?? 0;
+        int cairnsPurified = character.CompletedCairnIds?.Count ?? 0;
         int avgItemPwr = character.EquippedItems is { Count: > 0 }
             ? (int)MathF.Round((float)character.EquippedItems.Values.Average(i => i.ItemPower + i.UpgradeRank * 2))
             : 0;
@@ -44,7 +45,8 @@ public partial class ActOneVictoryOverlay : Control
             $"[center][font_size=17][b][color=#f0dcad]{UiThemeHelper.EscapeBbcode(character.CharacterName)}  —  Level {character.Level} {UiThemeHelper.EscapeBbcode(classTitle)}[/color][/b][/font_size]\n" +
             "[color=#96948c]Proven Champion of Rovakylä & Breaker of the Iron-Antlered Warden[/color][/center]\n\n" +
             $"[color=#d8b455]• Quests Completed:[/color] [color=#e2ddd2]{questsDone} / {QuestCatalog.Quests.Count}[/color]    " +
-            $"[color=#d8b455]• Runic Caches Looted:[/color] [color=#e2ddd2]{cachesOpened} / 7[/color]\n" +
+            $"[color=#d8b455]• Runic Caches Looted:[/color] [color=#e2ddd2]{cachesOpened} / 8[/color]    " +
+            $"[color=#d8b455]• Cursed Cairns:[/color] [color=#e2ddd2]{cairnsPurified} / 4[/color]\n" +
             $"[color=#d8b455]• Frontier Explored:[/color] [color=#e2ddd2]{exploredPct}%[/color]    " +
             $"[color=#d8b455]• Equipped Avg Item Power:[/color] [color=#5ee27a]{avgItemPwr}[/color]\n\n" +
             "[i][color=#c5d4ec]\"With a thunderous groan of ancient meteor-iron, the Great Doors of the Routamuuri part before you. " +
@@ -82,6 +84,16 @@ public partial class ActOneVictoryOverlay : Control
         Label title = UiThemeHelper.CreateSectionHeader("★  ACT I COMPLETE  —  BEYOND THE ROUTAMUURI  ★", 22);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         vbox.AddChild(title);
+
+        var gateArtBanner = new FramedArtBannerControl
+        {
+            ArtResPath = "res://Assets/Storyboards/story_routamuuri_wall.jpg",
+            FrameColor = UiThemeHelper.GoldAccent,
+            BottomScrimFraction = 0.25f,
+            CustomMinimumSize = new Vector2(0f, 136f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        vbox.AddChild(gateArtBanner);
 
         vbox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
 

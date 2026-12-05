@@ -122,6 +122,16 @@ public partial class SystemPausePanel : Control
         titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
         rootVBox.AddChild(titleLabel);
 
+        var pauseArtBanner = new FramedArtBannerControl
+        {
+            ArtResPath = UiThemeHelper.TitleKeyArtPath,
+            FrameColor = UiThemeHelper.GoldAccent,
+            BottomScrimFraction = 0.25f,
+            CustomMinimumSize = new Vector2(0f, 86f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        rootVBox.AddChild(pauseArtBanner);
+
         rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
 
         // 1. Resume Adventure ([Esc])

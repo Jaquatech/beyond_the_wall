@@ -104,6 +104,16 @@ public partial class DeathRecapOverlay : Control
         _subZoneLabel.HorizontalAlignment = HorizontalAlignment.Center;
         vbox.AddChild(_subZoneLabel);
 
+        var fallenArtBanner = new FramedArtBannerControl
+        {
+            ArtResPath = "res://Assets/Storyboards/story_seven_seita.jpg",
+            FrameColor = UiThemeHelper.CrimsonHealthBright,
+            BottomScrimFraction = 0.35f,
+            CustomMinimumSize = new Vector2(0f, 108f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        vbox.AddChild(fallenArtBanner);
+
         vbox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.CrimsonHealthBright, 2f));
 
         var infoFrame = new PanelContainer
