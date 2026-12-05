@@ -571,9 +571,15 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("CursedCairnEvent3D failed to spawn or trigger Wave 1 ambush.");
 				}
 				vikingCairn.ForceCompleteForSelfTest(player);
-				if (!vikingCairn.IsPurifiedForActiveHero)
+				if (!vikingCairn.IsPurifiedForActiveHero ||
+					world.FindNearestClosedCache(new Vector3(-112f, 0f, -179.55f), 4.0f) is null)
 				{
-					throw new InvalidOperationException("CursedCairnEvent3D failed to mark purification on completion.");
+					throw new InvalidOperationException("Corrupted Tower 6-wave mastery failed to purify or spawn its Mastery Chest.");
+				}
+				int rareCount = GetTree().GetNodesInGroup("damageable_enemies").OfType<EnemyAgent3D>().Count(e => e.IsRareMonster);
+				if (enemies.Count < 180 || rareCount < 10)
+				{
+					throw new InvalidOperationException($"Expected high frontier mob density (>=180, got {enemies.Count}) and >=10 Named Rares (got {rareCount}).");
 				}
 				ItemData gambledItem = LootGenerator.GambleMysteryCurio(12, CharacterClassType.Warrior, weaponsAndRelicsFocus: true, new Random(42));
 				if (gambledItem.Rarity < ItemRarity.Magic || gambledItem.RequiredLevel != 12)

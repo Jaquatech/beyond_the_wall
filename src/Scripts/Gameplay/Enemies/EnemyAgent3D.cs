@@ -35,7 +35,9 @@ public enum ChampionAffixKind
     None = 0,
     Frostbound = 1,
     BogIronPlated = 2,
-    Swiftstalker = 3
+    Swiftstalker = 3,
+    Bloodthirsty = 4,
+    Stormcharged = 5
 }
 
 /// <summary>
@@ -111,6 +113,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     /// <summary>Optional Diablo-style Champion modifier granting bonus combat traits and superior loot.</summary>
     public ChampionAffixKind ChampionAffix { get; set; } = ChampionAffixKind.None;
 
+    /// <summary>True when this enemy is a dangerous Named Rare Overlord (<c>[★ RARE]</c>) with dual affixes and MiniBoss loot.</summary>
+    public bool IsRareMonster { get; set; }
+
+    /// <summary>Secondary affix carried by Named Rare Overlords.</summary>
+    public ChampionAffixKind SecondaryAffix { get; set; } = ChampionAffixKind.None;
+
+    /// <summary>Optional bespoke Nordic name for Named Rare Overlords.</summary>
+    public string? RareCustomTitle { get; set; }
+
     /// <summary>Combat level of this enemy.</summary>
     public int EnemyLevel { get; set; } = 1;
 
@@ -146,12 +157,34 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         int level,
         Vector3 spawnPosition,
         bool canRespawn = true,
-        ChampionAffixKind championAffix = ChampionAffixKind.None)
+        ChampionAffixKind championAffix = ChampionAffixKind.None,
+        bool isRare = false,
+        ChampionAffixKind secondaryAffix = ChampionAffixKind.None,
+        string? rareTitle = null)
     {
-        EnemyAgent3D enemy = new EnemyAgent3D { ChampionAffix = championAffix };
+        EnemyAgent3D enemy = new EnemyAgent3D
+        {
+            ChampionAffix = championAffix,
+            IsRareMonster = isRare,
+            SecondaryAffix = secondaryAffix,
+            RareCustomTitle = rareTitle
+        };
         enemy.Configure(archetype, level, spawnPosition, canRespawn);
         return enemy;
     }
+
+    /// <summary>
+    /// Immediately aggros this enemy onto the player with an extended leash (used by Corrupted Spire survival waves).
+    /// </summary>
+    public void ForceEngagePlayer(float minLeashRadius = 56f)
+    {
+        _isAggroed = true;
+        _aggroRadius = MathF.Max(_aggroRadius, minLeashRadius);
+        _leashRadius = MathF.Max(_leashRadius, minLeashRadius);
+    }
+
+    public bool HasAffix(ChampionAffixKind affix) =>
+        affix != ChampionAffixKind.None && (ChampionAffix == affix || SecondaryAffix == affix);
 
     /// <summary>
     /// Configures archetype stats, drop tier, level, and home spawn position.
@@ -658,28 +691,62 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 break;
         }
 
-        if (ChampionAffix != ChampionAffixKind.None &&
-            Archetype is not EnemyArchetype.VornaGateWarden and not EnemyArchetype.TrainingDummy)
+        if (Archetype is not EnemyArchetype.VornaGateWarden and not EnemyArchetype.TrainingDummy)
         {
-            switch (ChampionAffix)
+            ApplySingleAffixStats(ChampionAffix);
+            if (SecondaryAffix != ChampionAffix)
             {
-                case ChampionAffixKind.Frostbound:
-                    MaxHealth = MathF.Round(MaxHealth * 1.25f);
-                    _coldMitigation = MathF.Min(0.65f, _coldMitigation + 0.25f);
-                    break;
-                case ChampionAffixKind.BogIronPlated:
-                    MaxHealth = MathF.Round(MaxHealth * 1.32f);
-                    _physicalMitigation = MathF.Min(0.55f, _physicalMitigation + 0.16f);
-                    break;
-                case ChampionAffixKind.Swiftstalker:
-                    MaxHealth = MathF.Round(MaxHealth * 1.18f);
-                    _moveSpeed *= 1.22f;
-                    _attackCooldown *= 0.85f;
-                    break;
+                ApplySingleAffixStats(SecondaryAffix);
+            }
+
+            if (IsRareMonster)
+            {
+                if (!string.IsNullOrWhiteSpace(RareCustomTitle))
+                {
+                    DisplayName = RareCustomTitle!;
+                }
+                DropTier = EnemyDropTier.MiniBoss;
+                MaxHealth = MathF.Round(MaxHealth * 2.45f);
+                _attackDamage = MathF.Round(_attackDamage * 1.22f);
+                _physicalMitigation = MathF.Min(0.58f, _physicalMitigation + 0.10f);
+                _coldMitigation = MathF.Min(0.58f, _coldMitigation + 0.10f);
+                _aggroRadius = MathF.Max(_aggroRadius, 19.5f);
+                _leashRadius = MathF.Max(_leashRadius, 38.0f);
+                _targetCenterHeight *= 1.24f;
+                _hpBarWidth = MathF.Max(1.95f, _hpBarWidth * 1.32f);
+                RespawnSeconds = 95.0f;
             }
         }
 
         CurrentHealth = MaxHealth;
+    }
+
+    private void ApplySingleAffixStats(ChampionAffixKind affix)
+    {
+        switch (affix)
+        {
+            case ChampionAffixKind.Frostbound:
+                MaxHealth = MathF.Round(MaxHealth * 1.22f);
+                _coldMitigation = MathF.Min(0.65f, _coldMitigation + 0.22f);
+                break;
+            case ChampionAffixKind.BogIronPlated:
+                MaxHealth = MathF.Round(MaxHealth * 1.28f);
+                _physicalMitigation = MathF.Min(0.56f, _physicalMitigation + 0.15f);
+                break;
+            case ChampionAffixKind.Swiftstalker:
+                MaxHealth = MathF.Round(MaxHealth * 1.16f);
+                _moveSpeed *= 1.20f;
+                _attackCooldown *= 0.86f;
+                break;
+            case ChampionAffixKind.Bloodthirsty:
+                MaxHealth = MathF.Round(MaxHealth * 1.24f);
+                _attackDamage = MathF.Round(_attackDamage * 1.14f);
+                break;
+            case ChampionAffixKind.Stormcharged:
+                MaxHealth = MathF.Round(MaxHealth * 1.20f);
+                _moveSpeed *= 1.12f;
+                break;
+        }
     }
 
     private Vector3 ComputeAiMovement(float dt)
@@ -878,10 +945,20 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             _ => 2.0f
         };
 
-        if (ChampionAffix == ChampionAffixKind.Frostbound)
+        if (HasAffix(ChampionAffixKind.Frostbound))
         {
             slowSeconds = MathF.Max(slowSeconds, 1.35f);
             element = DamageElement.Cold;
+        }
+        else if (HasAffix(ChampionAffixKind.Stormcharged))
+        {
+            element = DamageElement.Lightning;
+        }
+
+        if (HasAffix(ChampionAffixKind.Bloodthirsty) && CurrentHealth > 0f && CurrentHealth < MaxHealth)
+        {
+            CurrentHealth = MathF.Min(MaxHealth, CurrentHealth + MaxHealth * 0.055f);
+            UpdateHealthBarVisual();
         }
 
         player.ApplyDamage(new DamageInfo(
@@ -1219,7 +1296,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             EnemyArchetype.RimeSwornGeneral => (long)MathF.Round((50 + 16 * EnemyLevel) * 2.6f),
             _ => 50L + 16L * EnemyLevel
         };
-        if (ChampionAffix != ChampionAffixKind.None)
+        if (IsRareMonster)
+        {
+            xpGain = (long)MathF.Round(xpGain * 3.2f);
+        }
+        else if (ChampionAffix != ChampionAffixKind.None)
         {
             xpGain = (long)MathF.Round(xpGain * 1.45f);
         }
@@ -1287,6 +1368,39 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                     EnemyDropTier.ZoneFinalBoss,
                     Random.Shared);
                 LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(i + 2), item);
+            }
+            return;
+        }
+
+        if (IsRareMonster)
+        {
+            long rareGold = (long)MathF.Round((Random.Shared.Next(65, 115) + EnemyLevel * 12) * (hoardSightActive ? 1.65f : 1.0f));
+            LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), rareGold);
+            LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
+
+            if (session?.ActiveCharacter is { } rareHero)
+            {
+                rareHero.CraftingMaterials[CraftingService.MaterialSilverGold] =
+                    rareHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSilverGold, 0) + 2;
+                string gemId = Random.Shared.Next(2) == 0 ? CraftingService.MaterialFrostQuartz : CraftingService.MaterialStormAmber;
+                rareHero.CraftingMaterials[gemId] = rareHero.CraftingMaterials.GetValueOrDefault(gemId, 0) + 1;
+                if (EnemyLevel >= 6)
+                {
+                    rareHero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
+                        rareHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 1;
+                }
+                if (EnemyLevel >= 11 && Random.Shared.NextSingle() < 0.45f)
+                {
+                    rareHero.CraftingMaterials[CraftingService.MaterialSampoShard] =
+                        rareHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSampoShard, 0) + 1;
+                }
+            }
+
+            int rareDropCount = Random.Shared.NextSingle() < 0.40f ? 2 : 1;
+            for (int r = 0; r < rareDropCount; r++)
+            {
+                ItemData rareItem = LootGenerator.GenerateItem(EnemyLevel + 1, preferredClass, EnemyDropTier.MiniBoss, Random.Shared);
+                LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(r + 2), rareItem);
             }
             return;
         }
@@ -1440,8 +1554,38 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         AddChild(_collisionShape);
 
-        _visualRoot = new Node3D { Name = "EnemyVisuals" };
+        _visualRoot = new Node3D
+        {
+            Name = "EnemyVisuals",
+            Scale = IsRareMonster ? new Vector3(1.26f, 1.26f, 1.26f) : Vector3.One
+        };
         AddChild(_visualRoot);
+
+        if (IsRareMonster && RenderingServer.GetRenderingDevice() is not null)
+        {
+            var rareRingMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(1.0f, 0.72f, 0.18f, 0.62f)
+            };
+            _visualRoot.AddChild(new MeshInstance3D
+            {
+                Name = "RareGoldenAura",
+                Mesh = new TorusMesh { InnerRadius = colRadius * 1.15f, OuterRadius = colRadius * 1.55f, Rings = 18, RingSegments = 8 },
+                MaterialOverride = rareRingMat,
+                Position = new Vector3(0f, 0.06f, 0f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            _visualRoot.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(1.0f, 0.68f, 0.16f),
+                LightEnergy = 1.65f,
+                OmniRange = 5.2f,
+                Position = new Vector3(0f, 1.1f, 0f)
+            });
+        }
 
         switch (Archetype)
         {
@@ -1477,7 +1621,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 break;
         }
 
-        BuildOverheadHud(colHeight + 0.55f);
+        float hudHeight = (IsRareMonster ? colHeight * 1.26f : colHeight) + 0.55f;
+        BuildOverheadHud(hudHeight);
     }
 
     private StandardMaterial3D CreateFlashableMaterial(
@@ -1902,13 +2047,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         _hudAnchor.AddChild(bgBar);
 
-        Color fillColor = Archetype switch
-        {
-            EnemyArchetype.VornaGateWarden => new Color(0.88f, 0.16f, 0.16f),
-            EnemyArchetype.RimeSwornGeneral => new Color(0.24f, 0.72f, 0.98f),
-            EnemyArchetype.TrainingDummy => new Color(0.85f, 0.68f, 0.22f),
-            _ => new Color(0.84f, 0.20f, 0.20f)
-        };
+        Color fillColor = IsRareMonster
+            ? new Color(1.0f, 0.76f, 0.16f)
+            : Archetype switch
+            {
+                EnemyArchetype.VornaGateWarden => new Color(0.88f, 0.16f, 0.16f),
+                EnemyArchetype.RimeSwornGeneral => new Color(0.24f, 0.72f, 0.98f),
+                EnemyArchetype.TrainingDummy => new Color(0.85f, 0.68f, 0.22f),
+                _ => new Color(0.84f, 0.20f, 0.20f)
+            };
 
         _hpBarFill = new MeshInstance3D
         {
@@ -1951,33 +2098,54 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                     ? "[DANGER] "
                     : string.Empty;
 
-        string roleSuffix = Archetype switch
-        {
-            EnemyArchetype.VornaGateWarden => " [BOSS]",
-            EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker => " [ELITE]",
-            _ => string.Empty
-        };
+        string roleSuffix = IsRareMonster
+            ? " [★ RARE]"
+            : Archetype switch
+            {
+                EnemyArchetype.VornaGateWarden => " [BOSS]",
+                EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker => " [ELITE]",
+                _ => string.Empty
+            };
 
-        Color threatColor = diff switch
-        {
-            >= 5 => new Color(1.0f, 0.16f, 0.36f),
-            >= 3 => new Color(1.0f, 0.25f, 0.22f),
-            >= 2 => new Color(1.0f, 0.56f, 0.18f),
-            >= -1 => new Color(0.95f, 0.92f, 0.84f),
-            >= -3 => new Color(0.45f, 0.86f, 0.52f),
-            _ => new Color(0.60f, 0.64f, 0.70f)
-        };
+        Color threatColor = IsRareMonster && diff < 3
+            ? new Color(1.0f, 0.84f, 0.28f)
+            : diff switch
+            {
+                >= 5 => new Color(1.0f, 0.16f, 0.36f),
+                >= 3 => new Color(1.0f, 0.25f, 0.22f),
+                >= 2 => new Color(1.0f, 0.56f, 0.18f),
+                >= -1 => new Color(0.95f, 0.92f, 0.84f),
+                >= -3 => new Color(0.45f, 0.86f, 0.52f),
+                _ => new Color(0.60f, 0.64f, 0.70f)
+            };
 
-        string affixLine = ChampionAffix switch
+        var affixTags = new List<string>(2);
+        AddAffixTag(affixTags, ChampionAffix);
+        if (SecondaryAffix != ChampionAffix)
         {
-            ChampionAffixKind.Frostbound => "\n<❄ Frostbound>",
-            ChampionAffixKind.BogIronPlated => "\n<🛡 Bog-Iron Plated>",
-            ChampionAffixKind.Swiftstalker => "\n<⚡ Swiftstalker>",
-            _ => string.Empty
-        };
+            AddAffixTag(affixTags, SecondaryAffix);
+        }
+        string affixLine = affixTags.Count > 0 ? $"\n<{string.Join(" • ", affixTags)}>" : string.Empty;
 
         _nameLabel.Text = $"{prefix}{DisplayName} [Lv {EnemyLevel}]{roleSuffix}{affixLine}";
         _nameLabel.Modulate = threatColor;
+    }
+
+    private static void AddAffixTag(List<string> list, ChampionAffixKind kind)
+    {
+        string? t = kind switch
+        {
+            ChampionAffixKind.Frostbound => "❄ Frostbound",
+            ChampionAffixKind.BogIronPlated => "🛡 Bog-Iron Plated",
+            ChampionAffixKind.Swiftstalker => "⚡ Swiftstalker",
+            ChampionAffixKind.Bloodthirsty => "🩸 Bloodthirsty",
+            ChampionAffixKind.Stormcharged => "🌩 Stormcharged",
+            _ => null
+        };
+        if (t is not null)
+        {
+            list.Add(t);
+        }
     }
 
     private void UpdateHealthBarVisual()

@@ -3203,6 +3203,81 @@ void sky() {
             (EnemyArchetype.DraugrBerserker, 18),
             (EnemyArchetype.LouhiCultist, 18),
             (EnemyArchetype.RimeSwornGeneral, 19));
+
+        // --- High-Density Frontier Reinforcement Packs (4–5 per pack across trails, woods & lakeshores) ---
+        SpawnEnemyPack(enemiesRoot, new Vector2(36f, -76f), 9.5f, seed: 701,
+            (EnemyArchetype.RabidTimberWolf, 2), (EnemyArchetype.RabidTimberWolf, 2), (EnemyArchetype.RabidTimberWolf, 2), (EnemyArchetype.OutlawHighwayman, 3));
+        SpawnEnemyPack(enemiesRoot, new Vector2(92f, -118f), 10.5f, seed: 702,
+            (EnemyArchetype.RabidTimberWolf, 3), (EnemyArchetype.RabidTimberWolf, 3), (EnemyArchetype.OutlawHighwayman, 3), (EnemyArchetype.OutlawHighwayman, 4));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-84f, -78f), 10.0f, seed: 703,
+            (EnemyArchetype.RabidTimberWolf, 2), (EnemyArchetype.RabidTimberWolf, 3), (EnemyArchetype.OutlawHighwayman, 3), (EnemyArchetype.VikingRaider, 3));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-108f, -168f), 11.0f, seed: 704,
+            (EnemyArchetype.VikingRaider, 4), (EnemyArchetype.VikingRaider, 4), (EnemyArchetype.VikingRaider, 5), (EnemyArchetype.OutlawHighwayman, 4));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-162f, -178f), 10.5f, seed: 705,
+            (EnemyArchetype.VikingRaider, 5), (EnemyArchetype.VikingRaider, 5), (EnemyArchetype.DraugrBerserker, 6), (EnemyArchetype.RabidTimberWolf, 4));
+        SpawnEnemyPack(enemiesRoot, new Vector2(12f, -168f), 10.5f, seed: 706,
+            (EnemyArchetype.OutlawHighwayman, 4), (EnemyArchetype.OutlawHighwayman, 5), (EnemyArchetype.VikingRaider, 5), (EnemyArchetype.RabidTimberWolf, 4));
+        SpawnEnemyPack(enemiesRoot, new Vector2(104f, -192f), 11.0f, seed: 707,
+            (EnemyArchetype.OutlawHighwayman, 5), (EnemyArchetype.OutlawHighwayman, 6), (EnemyArchetype.VikingRaider, 6), (EnemyArchetype.VikingRaider, 6));
+        SpawnEnemyPack(enemiesRoot, new Vector2(148f, -315f), 11.0f, seed: 708,
+            (EnemyArchetype.OutlawHighwayman, 7), (EnemyArchetype.VikingRaider, 7), (EnemyArchetype.VikingRaider, 8), (EnemyArchetype.DraugrBerserker, 8));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-88f, -264f), 11.5f, seed: 709,
+            (EnemyArchetype.KontioBear, 7), (EnemyArchetype.AhmaWolverine, 7), (EnemyArchetype.AhmaWolverine, 8), (EnemyArchetype.RabidTimberWolf, 7));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-142f, -338f), 11.5f, seed: 710,
+            (EnemyArchetype.KontioBear, 8), (EnemyArchetype.KontioBear, 9), (EnemyArchetype.AhmaWolverine, 9), (EnemyArchetype.AhmaWolverine, 9));
+        SpawnEnemyPack(enemiesRoot, new Vector2(22f, -296f), 11.0f, seed: 711,
+            (EnemyArchetype.VikingRaider, 7), (EnemyArchetype.OutlawHighwayman, 8), (EnemyArchetype.AhmaWolverine, 8), (EnemyArchetype.DraugrBerserker, 8));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-82f, -352f), 11.5f, seed: 712,
+            (EnemyArchetype.AhmaWolverine, 9), (EnemyArchetype.AhmaWolverine, 10), (EnemyArchetype.LouhiCultist, 10), (EnemyArchetype.KontioBear, 10));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-128f, -478f), 12.0f, seed: 713,
+            (EnemyArchetype.AhmaWolverine, 12), (EnemyArchetype.AhmaWolverine, 13), (EnemyArchetype.LouhiCultist, 13), (EnemyArchetype.LouhiCultist, 13));
+        SpawnEnemyPack(enemiesRoot, new Vector2(88f, -508f), 12.0f, seed: 714,
+            (EnemyArchetype.LouhiCultist, 13), (EnemyArchetype.LouhiCultist, 14), (EnemyArchetype.AhmaWolverine, 14), (EnemyArchetype.DraugrBerserker, 14));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-12f, -568f), 12.0f, seed: 715,
+            (EnemyArchetype.LouhiCultist, 16), (EnemyArchetype.LouhiCultist, 17), (EnemyArchetype.DraugrBerserker, 17), (EnemyArchetype.AhmaWolverine, 16));
+        SpawnEnemyPack(enemiesRoot, new Vector2(78f, -572f), 12.0f, seed: 716,
+            (EnemyArchetype.LouhiCultist, 17), (EnemyArchetype.DraugrBerserker, 17), (EnemyArchetype.KontioBear, 17), (EnemyArchetype.RimeSwornGeneral, 18));
+
+        // --- Named [★ RARE] Overlords Roaming Key Lapland Landmarks (Tough Dual-Affix Mini-Boss Fights!) ---
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.RabidTimberWolf, 3, 126f, -104f, "Halla-Fang, Alpha of Ruska", ChampionAffixKind.Swiftstalker, ChampionAffixKind.Bloodthirsty);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.OutlawHighwayman, 3, -52f, -98f, "Korppi-Mikko the Sleigh-Robber", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Swiftstalker);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.VikingRaider, 5, -142f, -158f, "Skarde Blood-Oar, Fjord Huscarl", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Bloodthirsty);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.DraugrBerserker, 6, -118f, -134f, "Hrafn's Frost-Bitten Champion", ChampionAffixKind.Frostbound, ChampionAffixKind.Bloodthirsty);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.OutlawHighwayman, 7, 132f, -278f, "Kainuu Iron-Reaver Captain", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Stormcharged);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.KontioBear, 8, -144f, -288f, "Otavan-Kuningas, Star-Scarred Bear", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Bloodthirsty);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.AhmaWolverine, 10, -18f, -338f, "Routa-Kynsi the Fell-Stalker", ChampionAffixKind.Swiftstalker, ChampionAffixKind.Frostbound);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.LouhiCultist, 12, -88f, -448f, "Tuonen-Noita of Mustaneva", ChampionAffixKind.Frostbound, ChampionAffixKind.Stormcharged);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.RimeSwornGeneral, 14, 116f, -468f, "Kalma-Vartija, Seita Defiler", ChampionAffixKind.Frostbound, ChampionAffixKind.BogIronPlated);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.DraugrBerserker, 17, -54f, -604f, "Pohjola War-Bringer", ChampionAffixKind.Bloodthirsty, ChampionAffixKind.Stormcharged);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.RimeSwornGeneral, 19, 44f, -624f, "Vorna's Oath-Sworn Executioner", ChampionAffixKind.Frostbound, ChampionAffixKind.Bloodthirsty);
+    }
+
+    private void SpawnRareOverlord(
+        Node3D parent,
+        EnemyArchetype archetype,
+        int level,
+        float x,
+        float z,
+        string rareTitle,
+        ChampionAffixKind primaryAffix,
+        ChampionAffixKind secondaryAffix)
+    {
+        float y = SampleLaplandHeight(x, z);
+        if (new Vector2(x, z).DistanceTo(FrozenTarnCenter) < 23.5f)
+        {
+            y = MathF.Max(y, -0.22f);
+        }
+
+        EnemyAgent3D rare = EnemyAgent3D.Create(
+            archetype,
+            level,
+            new Vector3(x, y, z),
+            canRespawn: true,
+            championAffix: primaryAffix,
+            isRare: true,
+            secondaryAffix: secondaryAffix,
+            rareTitle: rareTitle);
+        parent.AddChild(rare);
     }
 
     private void SpawnEnemyPack(

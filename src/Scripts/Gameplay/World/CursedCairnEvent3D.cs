@@ -11,35 +11,51 @@ using Godot;
 namespace BeyondTheWall.Gameplay.World;
 
 /// <summary>
-/// Interactive 3D Cursed Kalma Cairn ambush event (<c>[E]</c> to unseal).
-/// Triggers a furious 2-wave Nordic ambush (Wave 1 vanguard + Wave 2 Elite Warlord),
-/// cleansing the blood-runes upon victory and showering Gold, Potions, Rare Crafting Materials,
-/// and a guaranteed Legendary/Unique drop once per character.
+/// Interactive 3D Corrupted Blood-Tower / Kalma Spire survival event (<c>[E]</c> to unseal).
+/// Starts a frantic <b>60-second (1:00) Endless Wave Survival Trial</b>: clearing each wave immediately summons
+/// the next escalating wave (with a Named <c>[★ RARE]</c> Warlord on Wave 6). Surviving the full minute with
+/// <b>at least 6 waves cleared</b> purifies the tower and spawns an interactive 3D <b>Corrupted Mastery Chest</b>!
 /// </summary>
 public partial class CursedCairnEvent3D : Node3D
 {
-    public const float InteractRadius = 4.4f;
-    private const float AbandonRadiusMeters = 52.0f;
+    public const float InteractRadius = 4.6f;
+    public const float SurvivalDurationSeconds = 60.0f;
+    public const int RequiredWavesForChest = 6;
+    private const float AbandonRadiusMeters = 56.0f;
 
     private enum CairnState
     {
         SealedReady = 0,
-        WaveOneActive = 1,
-        WaveTwoActive = 2,
-        Purified = 3
+        SurvivalActive = 1,
+        Purified = 2
     }
+
+    /// <summary>
+    /// Live HUD status line published while any Corrupted Tower 60s survival trial is active.
+    /// </summary>
+    public static string? ActiveSurvivalHudBanner { get; private set; }
+
+    /// <summary>
+    /// True when the active survival trial has already reached the 6-wave Mastery Chest threshold.
+    /// </summary>
+    public static bool ActiveSurvivalMasteryReached { get; private set; }
 
     private readonly List<EnemyAgent3D> _activeWaveEnemies = new();
     private StandardMaterial3D? _runeCoreMat;
     private MeshInstance3D? _floatingSkullShard;
     private OmniLight3D? _glowLight;
     private Label3D? _label3D;
+    private RunicCache3D? _spawnedMasteryChest;
+
     private CairnState _state = CairnState.SealedReady;
+    private float _remainingSeconds;
+    private int _currentWaveNumber;
+    private int _wavesCleared;
     private float _animTime;
     private bool _subscribed;
 
     public string CairnId { get; private set; } = "cairn_default";
-    public string DisplayTitle { get; private set; } = "Cursed Kalma Cairn";
+    public string DisplayTitle { get; private set; } = "Corrupted Kalma Spire";
     public int AreaLevel { get; private set; } = 5;
 
     public bool IsPurifiedForActiveHero
@@ -55,11 +71,12 @@ public partial class CursedCairnEvent3D : Node3D
 
     public static CursedCairnEvent3D Create(string cairnId, string title, int areaLevel, Vector3 worldPos, float yaw = 0f)
     {
+        string upgradedTitle = title.Replace("Cursed Cairn", "Corrupted Tower", StringComparison.Ordinal);
         return new CursedCairnEvent3D
         {
             Name = $"CursedCairn_{cairnId}",
             CairnId = cairnId,
-            DisplayTitle = title,
+            DisplayTitle = upgradedTitle,
             AreaLevel = Math.Max(2, areaLevel),
             Position = worldPos,
             Rotation = new Vector3(0f, yaw, 0f)
@@ -82,6 +99,10 @@ public partial class CursedCairnEvent3D : Node3D
     /// <inheritdoc />
     public override void _ExitTree()
     {
+        if (_state == CairnState.SurvivalActive)
+        {
+            ActiveSurvivalHudBanner = null;
+        }
         if (_subscribed && GameSession.Instance is { } session)
         {
             session.SessionStarted -= OnSessionStarted;
@@ -97,43 +118,78 @@ public partial class CursedCairnEvent3D : Node3D
 
         if (_floatingSkullShard is not null && _floatingSkullShard.Visible)
         {
-            float speed = (_state is CairnState.WaveOneActive or CairnState.WaveTwoActive) ? 4.2f : 1.8f;
-            _floatingSkullShard.Position = new Vector3(0f, 2.95f + MathF.Sin(_animTime * speed) * 0.14f, 0f);
+            float speed = _state == CairnState.SurvivalActive ? 4.8f : 1.8f;
+            _floatingSkullShard.Position = new Vector3(0f, 4.35f + MathF.Sin(_animTime * speed) * 0.16f, 0f);
             _floatingSkullShard.Rotation = new Vector3(0.42f, _animTime * speed * 0.85f, 0.30f);
         }
 
-        if (_state is CairnState.WaveOneActive or CairnState.WaveTwoActive)
+        if (_state != CairnState.SurvivalActive)
         {
-            PlayerController3D? player = PlayerController3D.Instance;
-            if (player is null || !IsInstanceValid(player) || !player.IsAlive ||
-                new Vector2(player.GlobalPosition.X - GlobalPosition.X, player.GlobalPosition.Z - GlobalPosition.Z).Length() > AbandonRadiusMeters)
+            return;
+        }
+
+        PlayerController3D? player = PlayerController3D.Instance;
+        if (player is null || !IsInstanceValid(player) || !player.IsAlive ||
+            new Vector2(player.GlobalPosition.X - GlobalPosition.X, player.GlobalPosition.Z - GlobalPosition.Z).Length() > AbandonRadiusMeters)
+        {
+            ResetEncounterOnAbandon();
+            return;
+        }
+
+        _remainingSeconds = MathF.Max(0f, _remainingSeconds - dt);
+        int aliveCount = CountRemainingWaveEnemies();
+
+        // As soon as a wave is wiped out and time remains, immediately unleash the next wave!
+        if (aliveCount == 0 && _remainingSeconds > 0.15f)
+        {
+            _wavesCleared++;
+            if (_wavesCleared == RequiredWavesForChest)
             {
-                ResetEncounterOnAbandon();
-                return;
+                NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.95f);
+                GameSession.Instance?.PostNotification(
+                    $"★ {DisplayTitle}: 6/6 WAVES CLEARED! Mastery Chest Unlocked — Keep slaying for bonus spoils!");
             }
 
-            int aliveCount = CountRemainingWaveEnemies();
-            if (aliveCount > 0)
-            {
-                int waveNum = _state == CairnState.WaveOneActive ? 1 : 2;
-                if (_label3D is not null)
-                {
-                    _label3D.Text = $"☠ {DisplayTitle}\n<Wave {waveNum}/2 — {aliveCount} Hostiles Remaining!>";
-                }
-            }
-            else if (_state == CairnState.WaveOneActive)
-            {
-                StartWaveTwo(player);
-            }
-            else
-            {
-                CompletePurification(player);
-            }
+            _currentWaveNumber = _wavesCleared + 1;
+            SpawnWave(_currentWaveNumber);
+            CombatVfxFactory.SpawnAuraPulse(
+                GetParent() ?? this,
+                player,
+                GlobalPosition + new Vector3(0f, 0.35f, 0f),
+                5.4f,
+                _wavesCleared >= RequiredWavesForChest ? new Color(1.0f, 0.78f, 0.22f) : new Color(1.0f, 0.32f, 0.16f),
+                0.70f,
+                1);
+            NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 0.85f);
+            aliveCount = CountRemainingWaveEnemies();
+        }
+
+        int secsLeft = Mathf.CeilToInt(_remainingSeconds);
+        string timeStr = $"{secsLeft / 60}:{secsLeft % 60:00}";
+        bool masteryMet = _wavesCleared >= RequiredWavesForChest;
+        ActiveSurvivalMasteryReached = masteryMet;
+
+        string masteryTag = masteryMet
+            ? $"★ MASTERY UNLOCKED ({_wavesCleared}/{RequiredWavesForChest} Waves!)"
+            : $"Waves Cleared: {_wavesCleared} / {RequiredWavesForChest} (Need 6 for Chest)";
+
+        ActiveSurvivalHudBanner =
+            $"☠ {DisplayTitle.ToUpperInvariant()}   •   ⏱ {timeStr}   •   {masteryTag}   •   Wave {_currentWaveNumber} ({aliveCount} Left)";
+
+        if (_label3D is not null)
+        {
+            _label3D.Text = $"☠ {DisplayTitle}  [⏱ {timeStr}]\n<{masteryTag} • Wave {_currentWaveNumber}>";
+            _label3D.Modulate = masteryMet ? new Color(1.0f, 0.86f, 0.30f) : new Color(1.0f, 0.38f, 0.22f);
+        }
+
+        if (_remainingSeconds <= 0f)
+        {
+            FinishOneMinuteSurvival(player);
         }
     }
 
     /// <summary>
-    /// Breaks the blood-seal on this Cursed Cairn, starting Wave 1 of the ambush encounter.
+    /// Breaks the blood-seal on this Corrupted Tower, starting the 60-second endless wave trial!
     /// </summary>
     public bool TryTriggerAmbush(PlayerController3D player)
     {
@@ -142,68 +198,82 @@ public partial class CursedCairnEvent3D : Node3D
             return false;
         }
 
-        _state = CairnState.WaveOneActive;
+        _state = CairnState.SurvivalActive;
+        _remainingSeconds = SurvivalDurationSeconds;
+        _wavesCleared = 0;
+        _currentWaveNumber = 1;
+        ActiveSurvivalMasteryReached = false;
         SpawnWave(waveNumber: 1);
 
         CombatVfxFactory.SpawnAuraPulse(
             GetParent() ?? this,
             player,
             GlobalPosition + new Vector3(0f, 0.35f, 0f),
-            4.8f,
+            5.2f,
             new Color(1.0f, 0.22f, 0.20f),
             0.75f,
             1);
         NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 1.0f);
-        GameSession.Instance?.PostNotification($"☠ Blood-Seal Broken at {DisplayTitle}! Survive Wave 1/2!");
+        GameSession.Instance?.PostNotification(
+            $"☠ {DisplayTitle} Unsealed! Survive 1:00 and clear at least {RequiredWavesForChest} Waves to unlock the Mastery Chest!");
         SyncVisuals();
         return true;
     }
 
     /// <summary>
-    /// Deterministically completes an active Cursed Cairn for automated <c>--self-test</c> verification.
+    /// Deterministically completes an active Corrupted Tower with 6 waves cleared for <c>--self-test</c> verification.
     /// </summary>
     public void ForceCompleteForSelfTest(PlayerController3D player)
     {
-        DespawnRemainingWaveEnemies();
-        CompletePurification(player);
+        _wavesCleared = RequiredWavesForChest;
+        _remainingSeconds = 0f;
+        FinishOneMinuteSurvival(player);
     }
 
     private void OnSessionStarted()
     {
         DespawnRemainingWaveEnemies();
+        ActiveSurvivalHudBanner = null;
         SyncStateFromSave();
     }
 
     private void SyncStateFromSave()
     {
         _state = IsPurifiedForActiveHero ? CairnState.Purified : CairnState.SealedReady;
+        EnsureMasteryChestIfPurified();
         SyncVisuals();
     }
 
-    private void StartWaveTwo(PlayerController3D player)
+    private void FinishOneMinuteSurvival(PlayerController3D player)
     {
-        _state = CairnState.WaveTwoActive;
-        SpawnWave(waveNumber: 2);
-        CombatVfxFactory.SpawnAuraPulse(
-            GetParent() ?? this,
-            player,
-            GlobalPosition + new Vector3(0f, 0.35f, 0f),
-            5.6f,
-            new Color(1.0f, 0.38f, 0.14f),
-            0.80f,
-            1);
-        NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 1.08f);
-        GameSession.Instance?.PostNotification($"⚔ {DisplayTitle}: Wave 2/2 — Defeat the Ambush Warlord!");
-        SyncVisuals();
-    }
-
-    private void CompletePurification(PlayerController3D player)
-    {
-        _state = CairnState.Purified;
-        _activeWaveEnemies.Clear();
+        ActiveSurvivalHudBanner = null;
+        DespawnRemainingWaveEnemies();
 
         GameSession? session = GameSession.Instance;
         CharacterSaveData? character = session?.ActiveCharacter;
+
+        if (_wavesCleared < RequiredWavesForChest)
+        {
+            // Survived the full 1:00, but fell short of 6 waves — award small survival XP/Gold and re-seal so player can retry!
+            _state = CairnState.SealedReady;
+            if (session is not null)
+            {
+                long consolationGold = 25L + (_wavesCleared * 18L);
+                long consolationXp = 45L + (_wavesCleared * 35L);
+                session.AddGold(consolationGold);
+                session.GrantExperience(consolationXp);
+                NordicAudioService.Play(NordicSfxKind.FrostWind, 0.95f);
+                session.PostNotification(
+                    $"⏱ Survived 1:00 at {DisplayTitle}, but cleared {_wavesCleared}/{RequiredWavesForChest} waves! Clear 6+ waves in 1:00 to claim the Mastery Chest — Press [E] to retry!");
+            }
+            SyncVisuals();
+            return;
+        }
+
+        // MASTERY ACHIEVED (6+ Waves Cleared in 60s)!
+        _state = CairnState.Purified;
+        int bonusWaves = Math.Max(0, _wavesCleared - RequiredWavesForChest);
+
         if (session is not null && character is not null)
         {
             character.CompletedCairnIds ??= new List<string>();
@@ -212,131 +282,149 @@ public partial class CursedCairnEvent3D : Node3D
                 character.CompletedCairnIds.Add(CairnId);
             }
 
-            long goldReward = 110L + (AreaLevel * 38L);
-            long xpReward = 220L + (AreaLevel * 65L);
-            int scraps = 4 + (AreaLevel / 2);
-            int dust = 3 + (AreaLevel / 3);
-            int flint = AreaLevel >= 7 ? (1 + (AreaLevel >= 13 ? 1 : 0)) : 0;
-            int heart = AreaLevel >= 17 ? 1 : 0;
+            long goldReward = 160L + (AreaLevel * 45L) + (bonusWaves * 55L);
+            long xpReward = 320L + (AreaLevel * 80L) + (bonusWaves * 110L);
+            int scraps = 5 + (AreaLevel / 2) + bonusWaves;
+            int sampo = 1 + (bonusWaves >= 2 ? 1 : 0);
+            int flint = 1 + (AreaLevel >= 9 ? 1 : 0) + (bonusWaves >= 1 ? 1 : 0);
 
             session.AddGold(goldReward);
             session.GrantExperience(xpReward);
             character.CraftingMaterials[CraftingService.MaterialIronScraps] =
                 character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialIronScraps, 0) + scraps;
-            character.CraftingMaterials[CraftingService.MaterialRuneDust] =
-                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialRuneDust, 0) + dust;
             character.CraftingMaterials[CraftingService.MaterialSilverGold] =
-                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSilverGold, 0) + 2;
+                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSilverGold, 0) + 3 + bonusWaves;
             character.CraftingMaterials[CraftingService.MaterialSampoShard] =
-                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSampoShard, 0) + 1;
-            if (flint > 0)
-            {
-                character.CraftingMaterials[CraftingService.MaterialThunderFlint] =
-                    character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + flint;
-            }
-            if (heart > 0)
-            {
-                character.CraftingMaterials[CraftingService.MaterialHeartOfPohjola] =
-                    character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialHeartOfPohjola, 0) + heart;
-            }
+                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSampoShard, 0) + sampo;
+            character.CraftingMaterials[CraftingService.MaterialThunderFlint] =
+                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + flint;
 
             Node dropParent = GetParent() ?? this;
-            LootPickup3D.SpawnPotionDrop(dropParent, GlobalPosition + new Vector3(-0.9f, 0.3f, 1.2f), 2);
-            ItemData relicDrop = LootGenerator.GenerateItem(AreaLevel + 1, character.ClassType, EnemyDropTier.MiniBoss);
-            LootPickup3D.SpawnItemDrop(dropParent, GlobalPosition + new Vector3(0.8f, 0.3f, 1.2f), relicDrop);
+            LootPickup3D.SpawnPotionDrop(dropParent, GlobalPosition + new Vector3(-1.1f, 0.3f, 1.5f), 2);
+            EnsureMasteryChestIfPurified();
 
             CombatVfxFactory.SpawnAuraPulse(
                 dropParent,
                 player,
                 GlobalPosition + new Vector3(0f, 0.35f, 0f),
-                5.2f,
+                6.2f,
                 new Color(0.38f, 0.96f, 0.88f),
-                0.85f,
+                0.95f,
                 1);
             NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 1.0f);
 
-            string rareSuffix = heart > 0
-                ? $", +{flint} Ukonkivi, +1 Heart of Pohjola"
-                : flint > 0
-                    ? $", +{flint} Ukonkivi"
-                    : "";
             session.PostNotification(
-                $"★ Cairn Purified! +{xpReward} XP, +{goldReward}g, +{scraps} Scraps, +{dust} Dust{rareSuffix} & {relicDrop.DisplayName}!");
+                $"★ MASTERY COMPLETE ({_wavesCleared} Waves)! Spawned {DisplayTitle} Mastery Chest [E] (+{xpReward} XP, +{goldReward}g, +{sampo} Sammon Sirpale)!");
             session.SaveActiveCharacter();
         }
 
         SyncVisuals();
     }
 
+    private void EnsureMasteryChestIfPurified()
+    {
+        if (!IsPurifiedForActiveHero)
+        {
+            return;
+        }
+
+        if (_spawnedMasteryChest is not null && IsInstanceValid(_spawnedMasteryChest))
+        {
+            _spawnedMasteryChest.SyncOpenStateVisual();
+            return;
+        }
+
+        Node host = LaplandWorldBuilder.Instance ?? GetParent() ?? (Node)this;
+        float cx = GlobalPosition.X;
+        float cz = GlobalPosition.Z + 2.45f;
+        float cy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(cx, cz) ?? GlobalPosition.Y;
+
+        _spawnedMasteryChest = RunicCache3D.Create(
+            $"cache_mastery_{CairnId}",
+            $"{DisplayTitle} Mastery Chest",
+            AreaLevel + 2,
+            new Vector3(cx, cy, cz),
+            yaw: 0f);
+        host.AddChild(_spawnedMasteryChest);
+    }
+
     private void SpawnWave(int waveNumber)
     {
         _activeWaveEnemies.Clear();
         Node host = LaplandWorldBuilder.Instance ?? GetParent() ?? (Node)this;
+        var roster = BuildWaveRoster(waveNumber);
 
-        (EnemyArchetype type, int lvl, ChampionAffixKind champ)[] roster = waveNumber == 1
-            ? BuildWaveOneRoster()
-            : BuildWaveTwoRoster();
-
-        for (int i = 0; i < roster.Length; i++)
+        for (int i = 0; i < roster.Count; i++)
         {
-            float angle = (i * (Mathf.Tau / roster.Length)) + (waveNumber * 0.55f);
-            float radius = 5.4f;
+            var spec = roster[i];
+            float angle = (i * (Mathf.Tau / roster.Count)) + (waveNumber * 0.65f);
+            float radius = 4.6f + (i % 2) * 0.8f;
             float sx = GlobalPosition.X + MathF.Cos(angle) * radius;
             float sz = GlobalPosition.Z + MathF.Sin(angle) * radius;
             float sy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(sx, sz) ?? GlobalPosition.Y;
 
-            EnemyAgent3D mob = EnemyAgent3D.Create(roster[i].type, roster[i].lvl, new Vector3(sx, sy, sz), canRespawn: false, roster[i].champ);
+            EnemyAgent3D mob = EnemyAgent3D.Create(
+                spec.Type,
+                spec.Level,
+                new Vector3(sx, sy, sz),
+                canRespawn: false,
+                championAffix: spec.PrimaryAffix,
+                isRare: spec.IsRare,
+                secondaryAffix: spec.SecondaryAffix,
+                rareTitle: spec.RareTitle);
             host.AddChild(mob);
+            mob.ForceEngagePlayer(AbandonRadiusMeters);
             _activeWaveEnemies.Add(mob);
         }
     }
 
-    private (EnemyArchetype type, int lvl, ChampionAffixKind champ)[] BuildWaveOneRoster()
+    private sealed record WaveMobSpec(
+        EnemyArchetype Type,
+        int Level,
+        ChampionAffixKind PrimaryAffix = ChampionAffixKind.None,
+        bool IsRare = false,
+        ChampionAffixKind SecondaryAffix = ChampionAffixKind.None,
+        string? RareTitle = null);
+
+    private List<WaveMobSpec> BuildWaveRoster(int waveNumber)
     {
-        if (AreaLevel <= 6)
+        EnemyArchetype fastMob = AreaLevel <= 7
+            ? EnemyArchetype.RabidTimberWolf
+            : AreaLevel <= 13
+                ? EnemyArchetype.AhmaWolverine
+                : EnemyArchetype.LouhiCultist;
+
+        EnemyArchetype fighterMob = AreaLevel <= 9
+            ? EnemyArchetype.VikingRaider
+            : EnemyArchetype.LouhiCultist;
+
+        int count = Math.Clamp(3 + (waveNumber / 3), 3, 5);
+        var list = new List<WaveMobSpec>(count);
+
+        // Wave 6 (Mastery Wave!) and every 3rd wave thereafter spawns a Named [★ RARE] Spire Warlord!
+        if (waveNumber >= RequiredWavesForChest && (waveNumber == RequiredWavesForChest || waveNumber % 3 == 0))
         {
-            return new[]
-            {
-                (EnemyArchetype.VikingRaider, AreaLevel, ChampionAffixKind.None),
-                (EnemyArchetype.VikingRaider, AreaLevel, ChampionAffixKind.None),
-                (EnemyArchetype.OutlawHighwayman, AreaLevel, ChampionAffixKind.None)
-            };
+            EnemyArchetype bossType = AreaLevel <= 10 ? EnemyArchetype.DraugrBerserker : EnemyArchetype.RimeSwornGeneral;
+            list.Add(new WaveMobSpec(
+                bossType,
+                AreaLevel + 1,
+                ChampionAffixKind.Frostbound,
+                IsRare: true,
+                SecondaryAffix: ChampionAffixKind.Bloodthirsty,
+                RareTitle: $"Spire Warlord (Wave {waveNumber})"));
         }
 
-        if (AreaLevel <= 10)
+        while (list.Count < count)
         {
-            return new[]
-            {
-                (EnemyArchetype.VikingRaider, AreaLevel, ChampionAffixKind.None),
-                (EnemyArchetype.OutlawHighwayman, AreaLevel, ChampionAffixKind.None),
-                (EnemyArchetype.AhmaWolverine, AreaLevel, ChampionAffixKind.Swiftstalker)
-            };
+            bool useFighter = (list.Count + waveNumber) % 2 == 0;
+            ChampionAffixKind champ = (list.Count == count - 1 && waveNumber >= 3 && waveNumber < RequiredWavesForChest)
+                ? ChampionAffixKind.Swiftstalker
+                : ChampionAffixKind.None;
+
+            list.Add(new WaveMobSpec(useFighter ? fighterMob : fastMob, AreaLevel, champ));
         }
 
-        return new[]
-        {
-            (EnemyArchetype.LouhiCultist, AreaLevel, ChampionAffixKind.None),
-            (EnemyArchetype.LouhiCultist, AreaLevel, ChampionAffixKind.None),
-            (EnemyArchetype.AhmaWolverine, AreaLevel, ChampionAffixKind.Frostbound)
-        };
-    }
-
-    private (EnemyArchetype type, int lvl, ChampionAffixKind champ)[] BuildWaveTwoRoster()
-    {
-        if (AreaLevel <= 10)
-        {
-            return new[]
-            {
-                (EnemyArchetype.VikingRaider, AreaLevel, ChampionAffixKind.BogIronPlated),
-                (EnemyArchetype.DraugrBerserker, AreaLevel + 1, ChampionAffixKind.Frostbound)
-            };
-        }
-
-        return new[]
-        {
-            (EnemyArchetype.DraugrBerserker, AreaLevel, ChampionAffixKind.Swiftstalker),
-            (EnemyArchetype.RimeSwornGeneral, AreaLevel + 1, ChampionAffixKind.None)
-        };
+        return list;
     }
 
     private int CountRemainingWaveEnemies()
@@ -359,6 +447,7 @@ public partial class CursedCairnEvent3D : Node3D
 
     private void ResetEncounterOnAbandon()
     {
+        ActiveSurvivalHudBanner = null;
         DespawnRemainingWaveEnemies();
         _state = IsPurifiedForActiveHero ? CairnState.Purified : CairnState.SealedReady;
         SyncVisuals();
@@ -379,19 +468,19 @@ public partial class CursedCairnEvent3D : Node3D
     private void SyncVisuals()
     {
         bool purified = _state == CairnState.Purified;
-        bool active = _state is CairnState.WaveOneActive or CairnState.WaveTwoActive;
+        bool active = _state == CairnState.SurvivalActive;
 
         Color col = purified
             ? new Color(0.36f, 0.94f, 0.86f)
             : active
                 ? new Color(1.0f, 0.36f, 0.14f)
-                : new Color(0.96f, 0.20f, 0.26f);
+                : new Color(0.96f, 0.18f, 0.24f);
 
         if (_runeCoreMat is not null)
         {
             _runeCoreMat.AlbedoColor = col;
             _runeCoreMat.Emission = col;
-            _runeCoreMat.EmissionEnergyMultiplier = active ? 4.4f : (purified ? 1.8f : 3.2f);
+            _runeCoreMat.EmissionEnergyMultiplier = active ? 4.6f : (purified ? 1.8f : 3.4f);
         }
 
         if (_floatingSkullShard is not null)
@@ -402,19 +491,19 @@ public partial class CursedCairnEvent3D : Node3D
         if (_glowLight is not null)
         {
             _glowLight.LightColor = col;
-            _glowLight.LightEnergy = active ? 3.4f : (purified ? 1.2f : 2.3f);
+            _glowLight.LightEnergy = active ? 3.8f : (purified ? 1.3f : 2.5f);
         }
 
         if (_label3D is not null)
         {
-            _label3D.Modulate = purified ? new Color(0.56f, 0.86f, 0.82f, 0.82f) : col;
+            _label3D.Modulate = purified ? new Color(0.56f, 0.86f, 0.82f, 0.85f) : col;
             if (purified)
             {
-                _label3D.Text = $"✦ {DisplayTitle}\n<Purified>";
+                _label3D.Text = $"✦ {DisplayTitle}\n<Mastery Purified>";
             }
             else if (!active)
             {
-                _label3D.Text = $"☠ {DisplayTitle} (Lv {AreaLevel})\n<Press [E] — 2-Wave Ambush>";
+                _label3D.Text = $"☠ {DisplayTitle} (Lv {AreaLevel})\n<Press [E] — Survive 1:00 (6+ Waves for Chest!)>";
             }
         }
     }
@@ -431,35 +520,40 @@ public partial class CursedCairnEvent3D : Node3D
         StandardMaterial3D ironMat = NordicPbrLibrary.DarkSteelPlate;
         _runeCoreMat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.96f, 0.20f, 0.26f),
+            AlbedoColor = new Color(0.96f, 0.18f, 0.24f),
             EmissionEnabled = true,
-            Emission = new Color(0.96f, 0.20f, 0.26f),
-            EmissionEnergyMultiplier = 3.2f
+            Emission = new Color(0.96f, 0.18f, 0.24f),
+            EmissionEnergyMultiplier = 3.4f
         };
 
-        // Grounded obsidian/granite cairn base + jagged stacked monolith + iron binding chains
-        AddPart(new CylinderMesh { TopRadius = 1.25f, BottomRadius = 1.55f, Height = 1.6f, RadialSegments = 8 }, darkStoneMat, new Vector3(0f, -0.45f, 0f));
-        AddPart(new BoxMesh { Size = new Vector3(1.18f, 1.35f, 1.12f) }, darkStoneMat, new Vector3(0f, 0.88f, 0f), new Vector3(0.04f, 0.35f, -0.03f));
-        AddPart(new BoxMesh { Size = new Vector3(0.78f, 1.15f, 0.74f) }, darkStoneMat, new Vector3(0f, 1.98f, 0f), new Vector3(-0.05f, -0.25f, 0.04f));
-        AddPart(new BoxMesh { Size = new Vector3(1.26f, 0.14f, 1.20f) }, ironMat, new Vector3(0f, 1.12f, 0f), new Vector3(0.04f, 0.35f, -0.03f));
+        // Towering 4.5m Corrupted Blood-Spire / Obelisk Tower with iron chains & glowing blood-rune veins
+        AddPart(new CylinderMesh { TopRadius = 1.45f, BottomRadius = 1.80f, Height = 1.6f, RadialSegments = 8 }, darkStoneMat, new Vector3(0f, -0.42f, 0f));
+        AddPart(new BoxMesh { Size = new Vector3(1.36f, 1.55f, 1.32f) }, darkStoneMat, new Vector3(0f, 1.05f, 0f), new Vector3(0.03f, 0.30f, -0.02f));
+        AddPart(new BoxMesh { Size = new Vector3(1.04f, 1.45f, 1.00f) }, darkStoneMat, new Vector3(0f, 2.38f, 0f), new Vector3(-0.04f, -0.22f, 0.03f));
+        AddPart(new BoxMesh { Size = new Vector3(0.72f, 1.15f, 0.70f) }, darkStoneMat, new Vector3(0f, 3.52f, 0f), new Vector3(0.02f, 0.45f, 0f));
 
-        // Glowing blood-rune fissure
-        AddPart(new BoxMesh { Size = new Vector3(0.24f, 1.48f, 0.84f) }, _runeCoreMat, new Vector3(0f, 1.62f, 0f), new Vector3(-0.05f, -0.25f, 0.04f));
+        // Forged iron binding collars
+        AddPart(new BoxMesh { Size = new Vector3(1.46f, 0.14f, 1.42f) }, ironMat, new Vector3(0f, 1.38f, 0f), new Vector3(0.03f, 0.30f, -0.02f));
+        AddPart(new BoxMesh { Size = new Vector3(1.12f, 0.13f, 1.08f) }, ironMat, new Vector3(0f, 2.75f, 0f), new Vector3(-0.04f, -0.22f, 0.03f));
+
+        // Vertical glowing blood-rune veins piercing the corrupted tower
+        AddPart(new BoxMesh { Size = new Vector3(0.24f, 2.85f, 1.12f) }, _runeCoreMat, new Vector3(0f, 2.25f, 0f));
+        AddPart(new BoxMesh { Size = new Vector3(1.12f, 2.85f, 0.24f) }, _runeCoreMat, new Vector3(0f, 2.25f, 0f));
 
         _floatingSkullShard = new MeshInstance3D
         {
-            Mesh = new PrismMesh { Size = new Vector3(0.38f, 0.48f, 0.38f) },
+            Mesh = new PrismMesh { Size = new Vector3(0.46f, 0.62f, 0.46f) },
             MaterialOverride = _runeCoreMat,
-            Position = new Vector3(0f, 2.95f, 0f)
+            Position = new Vector3(0f, 4.35f, 0f)
         };
         AddChild(_floatingSkullShard);
 
         _glowLight = new OmniLight3D
         {
-            LightColor = new Color(0.96f, 0.20f, 0.26f),
-            LightEnergy = 2.3f,
-            OmniRange = 11.5f,
-            Position = new Vector3(0f, 2.35f, 0f)
+            LightColor = new Color(0.96f, 0.18f, 0.24f),
+            LightEnergy = 2.6f,
+            OmniRange = 13.5f,
+            Position = new Vector3(0f, 3.10f, 0f)
         };
         AddChild(_glowLight);
 
@@ -472,13 +566,13 @@ public partial class CursedCairnEvent3D : Node3D
             PixelSize = 0.007f,
             Modulate = new Color(0.98f, 0.32f, 0.32f),
             OutlineModulate = new Color(0.04f, 0.02f, 0.03f),
-            Position = new Vector3(0f, 3.55f, 0f)
+            Position = new Vector3(0f, 5.05f, 0f)
         };
         AddChild(_label3D);
 
-        var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.25f, 0f) };
+        var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.85f, 0f) };
         AddChild(body);
-        body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.88f, Height = 2.5f } });
+        body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.95f, Height = 3.7f } });
     }
 
     private void AddPart(Mesh mesh, Material mat, Vector3 pos, Vector3? rot = null)

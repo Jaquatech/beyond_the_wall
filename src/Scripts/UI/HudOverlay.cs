@@ -330,8 +330,10 @@ public partial class HudOverlay : Control
     private float _fpsSampleAccum;
     private int _framesInBucket;
 
-    // Pause banner
+    // Pause & Corrupted Spire Survival banners
     private PanelContainer _pauseBannerPanel = null!;
+    private PanelContainer _survivalBannerPanel = null!;
+    private Label _survivalBannerLabel = null!;
 
     // Bottom Action Bar
     private ProgressBar _xpBar = null!;
@@ -828,6 +830,27 @@ public partial class HudOverlay : Control
         label.HorizontalAlignment = HorizontalAlignment.Center;
         label.MouseFilter = MouseFilterEnum.Ignore;
         _pauseBannerPanel.AddChild(label);
+
+        var survCenter = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        survCenter.SetAnchorsPreset(LayoutPreset.TopWide);
+        survCenter.OffsetTop = 20f;
+        survCenter.OffsetBottom = 68f;
+        AddChild(survCenter);
+
+        _survivalBannerPanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _survivalBannerPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.CrimsonHealthBright, 2, 5, 18, 8));
+        survCenter.AddChild(_survivalBannerPanel);
+
+        _survivalBannerLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.PaleGoldText, 15);
+        _survivalBannerLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _survivalBannerLabel.MouseFilter = MouseFilterEnum.Ignore;
+        _survivalBannerPanel.AddChild(_survivalBannerLabel);
     }
 
     private void BuildBossBar()
@@ -1757,6 +1780,20 @@ public partial class HudOverlay : Control
         {
             _pauseBannerPanel.Visible = paused;
         }
+
+        if (_survivalBannerPanel is not null)
+        {
+            string? survText = CursedCairnEvent3D.ActiveSurvivalHudBanner;
+            bool showSurv = !string.IsNullOrWhiteSpace(survText);
+            _survivalBannerPanel.Visible = showSurv;
+            if (showSurv)
+            {
+                _survivalBannerLabel.Text = survText!;
+                _survivalBannerLabel.AddThemeColorOverride(
+                    "font_color",
+                    CursedCairnEvent3D.ActiveSurvivalMasteryReached ? UiThemeHelper.GoldAccent : new Color(1.0f, 0.56f, 0.46f));
+            }
+        }
     }
 
     private void UpdateBossBar()
@@ -1934,7 +1971,7 @@ public partial class HudOverlay : Control
             _nearbyShrine = null;
             _nearbyCairn = cursedCairn;
             _nearbySignpost = null;
-            _npcPromptButton.Text = $"☠ Press [E] — Unseal {cursedCairn.DisplayTitle} (Lv {cursedCairn.AreaLevel} Ambush)";
+            _npcPromptButton.Text = $"☠ Press [E] — Unseal {cursedCairn.DisplayTitle} (1:00 Survival • 6 Waves for Chest)";
             _npcPromptPanel.Visible = true;
         }
         else if (player is not null &&
