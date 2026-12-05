@@ -121,6 +121,7 @@ namespace BeyondTheWall.Gameplay.Player
                 GameSession.Instance.SessionStarted -= OnSessionStarted;
                 GameSession.Instance.PlayerDied -= OnPlayerDied;
                 GameSession.Instance.PlayerRespawned -= OnPlayerRespawned;
+                GameSession.Instance.InventoryOrEquipmentChanged -= SyncHeroWeaponVisuals;
             }
 
             if (Instance == this)
@@ -147,6 +148,7 @@ namespace BeyondTheWall.Gameplay.Player
                 GameSession.Instance.SessionStarted += OnSessionStarted;
                 GameSession.Instance.PlayerDied += OnPlayerDied;
                 GameSession.Instance.PlayerRespawned += OnPlayerRespawned;
+                GameSession.Instance.InventoryOrEquipmentChanged += SyncHeroWeaponVisuals;
             }
 
             CharacterClassType initialClass = GameSession.Instance?.ActiveCharacter?.ClassType
@@ -163,6 +165,28 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 _visualBuilder.Rebuild(classType);
                 _visualBuilder.SetMounted(IsMounted);
+                SyncHeroWeaponVisuals();
+            }
+        }
+
+        private void SyncHeroWeaponVisuals()
+        {
+            if (!IsInstanceValid(_visualBuilder))
+            {
+                return;
+            }
+
+            CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+            if (character?.EquippedItems != null &&
+                character.EquippedItems.TryGetValue(EquipmentSlot.MainHand, out ItemData? mainHand) &&
+                mainHand is not null)
+            {
+                bool hasTemper = mainHand.Affixes.Exists(a => a.IsCrafted);
+                _visualBuilder.SyncEquippedWeaponVisuals(mainHand.Rarity, mainHand.UpgradeRank, hasTemper);
+            }
+            else
+            {
+                _visualBuilder.SyncEquippedWeaponVisuals(ItemRarity.Common, 0, false);
             }
         }
 

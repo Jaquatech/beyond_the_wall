@@ -550,6 +550,14 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException("SeitaShrine3D failed to spawn or grant UkkoStormHaste blessing.");
 				}
+				ItemData tapioHeart = LootGenerator.CreateMythicItem("tapion_karhunsydan", 18);
+				ItemData pukkiHorn = LootGenerator.CreateMythicItem("korvatunturin_rautasarvi", 18);
+				if (tapioHeart.Rarity != ItemRarity.Mythic || pukkiHorn.Rarity != ItemRarity.Mythic)
+				{
+					throw new InvalidOperationException("Expanded Nordic Mythic items failed to instantiate.");
+				}
+				sorcerer.EquippedItems[EquipmentSlot.MainHand] = ukonVasara; // Rank 20 Mythic
+				player.RebuildClassVisuals(sorcerer.ClassType);
 
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");

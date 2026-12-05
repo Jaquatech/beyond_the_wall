@@ -31,6 +31,15 @@ namespace BeyondTheWall.Gameplay.Player
         private Node3D? _rightLegPivot;
         private Node3D? _weaponPivot;
         private Node3D? _weaponTipMarker;
+        private StandardMaterial3D? _weaponRuneMaterial;
+        private MeshInstance3D? _weaponEnchantHalo;
+        private Node3D? _weaponOrbitPivot;
+        private MeshInstance3D? _weaponMotePrimary;
+        private MeshInstance3D? _weaponMoteSecondary;
+        private OmniLight3D? _weaponGlowLight;
+        private ItemRarity _cachedWeaponRarity = ItemRarity.Common;
+        private int _cachedWeaponUpgradeRank;
+        private bool _cachedWeaponTempered;
         private MeshInstance3D? _auraShell;
         private StandardMaterial3D? _auraMaterial;
 
@@ -91,6 +100,84 @@ namespace BeyondTheWall.Gameplay.Player
             _rigRoot.Position = Vector3.Zero;
             _rigRoot.Rotation = Vector3.Zero;
             ApplyRiderMountOffsets();
+            SyncEquippedWeaponVisuals(_cachedWeaponRarity, _cachedWeaponUpgradeRank, _cachedWeaponTempered);
+        }
+
+        /// <summary>
+        /// Updates the 3D hero's weapon rune glow, masterwork halo, and orbiting sparks based on equipped MainHand rarity &amp; Forge upgrade rank.
+        /// </summary>
+        public void SyncEquippedWeaponVisuals(ItemRarity rarity, int upgradeRank, bool hasTemper)
+        {
+            _cachedWeaponRarity = rarity;
+            _cachedWeaponUpgradeRank = Math.Clamp(upgradeRank, 0, 20);
+            _cachedWeaponTempered = hasTemper;
+
+            Color glowCol = rarity switch
+            {
+                ItemRarity.Mythic => new Color(1.0f, 0.28f, 0.34f),
+                ItemRarity.Unique => new Color(1.0f, 0.56f, 0.24f),
+                ItemRarity.Legendary => new Color(1.0f, 0.78f, 0.22f),
+                ItemRarity.Magic => new Color(0.36f, 0.82f, 1.0f),
+                _ => hasTemper ? new Color(0.38f, 0.94f, 0.96f) : new Color(0.30f, 0.72f, 0.90f)
+            };
+
+            float energy = rarity switch
+            {
+                ItemRarity.Mythic => 4.4f,
+                ItemRarity.Unique => 3.8f,
+                ItemRarity.Legendary => 3.3f,
+                ItemRarity.Magic => 2.2f,
+                _ => hasTemper ? 2.4f : 1.5f
+            } + (_cachedWeaponUpgradeRank * 0.11f);
+
+            if (_weaponRuneMaterial != null)
+            {
+                _weaponRuneMaterial.AlbedoColor = glowCol;
+                _weaponRuneMaterial.Emission = glowCol;
+                _weaponRuneMaterial.EmissionEnergyMultiplier = energy;
+            }
+
+            bool showHalo = rarity >= ItemRarity.Legendary || hasTemper || _cachedWeaponUpgradeRank >= 5;
+            if (_weaponEnchantHalo != null)
+            {
+                _weaponEnchantHalo.Visible = showHalo;
+                if (_weaponEnchantHalo.MaterialOverride is StandardMaterial3D haloMat)
+                {
+                    haloMat.AlbedoColor = new Color(glowCol.R, glowCol.G, glowCol.B, 0.34f);
+                    haloMat.Emission = glowCol;
+                    haloMat.EmissionEnergyMultiplier = energy * 0.85f;
+                }
+            }
+
+            bool showMote1 = rarity >= ItemRarity.Unique || _cachedWeaponUpgradeRank >= 10;
+            bool showMote2 = rarity >= ItemRarity.Mythic || _cachedWeaponUpgradeRank >= 20;
+            if (_weaponMotePrimary != null)
+            {
+                _weaponMotePrimary.Visible = showMote1;
+                if (_weaponMotePrimary.MaterialOverride is StandardMaterial3D m1)
+                {
+                    m1.AlbedoColor = glowCol;
+                    m1.Emission = glowCol;
+                    m1.EmissionEnergyMultiplier = energy + 0.8f;
+                }
+            }
+            if (_weaponMoteSecondary != null)
+            {
+                _weaponMoteSecondary.Visible = showMote2;
+                if (_weaponMoteSecondary.MaterialOverride is StandardMaterial3D m2)
+                {
+                    m2.AlbedoColor = new Color(1.0f, 0.94f, 0.68f);
+                    m2.Emission = glowCol;
+                    m2.EmissionEnergyMultiplier = energy + 1.2f;
+                }
+            }
+
+            if (_weaponGlowLight != null)
+            {
+                _weaponGlowLight.Visible = showHalo;
+                _weaponGlowLight.LightColor = glowCol;
+                _weaponGlowLight.LightEnergy = 0.65f + (_cachedWeaponUpgradeRank * 0.06f) + (rarity >= ItemRarity.Legendary ? 0.55f : 0f);
+            }
         }
 
         /// <summary>
@@ -238,6 +325,10 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             _idleBreathPhase += delta * 2.4f;
+            if (_weaponOrbitPivot != null && (_weaponMotePrimary?.Visible == true || _weaponMoteSecondary?.Visible == true))
+            {
+                _weaponOrbitPivot.Rotation = new Vector3(0f, _idleBreathPhase * 1.65f, Mathf.Sin(_idleBreathPhase) * 0.22f);
+            }
             float speed = new Vector2(horizontalVelocity.X, horizontalVelocity.Z).Length();
             float moveBlend = Mathf.Clamp(speed / 6.8f, 0f, 1.35f);
 
@@ -463,9 +554,11 @@ namespace BeyondTheWall.Gameplay.Player
             _rightArmPivot.AddChild(_weaponPivot);
 
             StandardMaterial3D woodMat = NordicPbrLibrary.TimberPlanks;
+            _weaponRuneMaterial = CreateEmissiveMaterial(new Color(0.32f, 0.86f, 1.0f), 2.2f);
             AddCylinder(_weaponPivot, "MaulShaft", new Vector3(0f, 0.45f, 0f), 0.042f, 1.65f, woodMat);
             AddBox(_weaponPivot, "MaulHead", new Vector3(0f, 1.18f, 0f), new Vector3(0.32f, 0.28f, 0.56f), darkSteelMat);
-            AddBox(_weaponPivot, "MaulRuneBand", new Vector3(0f, 1.18f, 0f), new Vector3(0.34f, 0.08f, 0.42f), runeGlowMat);
+            AddBox(_weaponPivot, "MaulRuneBand", new Vector3(0f, 1.18f, 0f), new Vector3(0.34f, 0.08f, 0.42f), _weaponRuneMaterial);
+            BuildWeaponEnchantmentNodes(_weaponPivot, new Vector3(0f, 1.18f, 0f));
 
             _weaponTipMarker = new Node3D { Name = "WeaponTip", Position = new Vector3(0f, 1.25f, -0.28f) };
             _weaponPivot.AddChild(_weaponTipMarker);
@@ -526,17 +619,86 @@ namespace BeyondTheWall.Gameplay.Player
             AddCylinder(_weaponPivot, "StaffShaft", new Vector3(0f, 0.52f, 0f), 0.034f, 1.85f, birchStaffMat);
             AddCylinder(_weaponPivot, "StaffFerrule", new Vector3(0f, 1.38f, 0f), 0.055f, 0.16f, trimMat);
 
+            _weaponRuneMaterial = CreateEmissiveMaterial(new Color(0.32f, 0.92f, 1.0f), 3.4f);
             MeshInstance3D crystal = new()
             {
                 Name = "StaffCrystal",
                 Mesh = new PrismMesh { Size = new Vector3(0.20f, 0.34f, 0.20f) },
                 Position = new Vector3(0f, 1.62f, 0f),
-                MaterialOverride = crystalMat
+                MaterialOverride = _weaponRuneMaterial
             };
             _weaponPivot.AddChild(crystal);
+            BuildWeaponEnchantmentNodes(_weaponPivot, new Vector3(0f, 1.62f, 0f));
 
             _weaponTipMarker = new Node3D { Name = "WeaponTip", Position = new Vector3(0f, 1.66f, 0f) };
             _weaponPivot.AddChild(_weaponTipMarker);
+        }
+
+        private void BuildWeaponEnchantmentNodes(Node3D weaponPivot, Vector3 headLocalPos)
+        {
+            var haloMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(1.0f, 0.78f, 0.25f, 0.32f),
+                EmissionEnabled = true,
+                Emission = new Color(1.0f, 0.78f, 0.25f),
+                EmissionEnergyMultiplier = 2.6f,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+
+            _weaponEnchantHalo = new MeshInstance3D
+            {
+                Name = "WeaponEnchantHalo",
+                Mesh = new TorusMesh { InnerRadius = 0.22f, OuterRadius = 0.27f, Rings = 16, RingSegments = 12 },
+                Position = headLocalPos,
+                MaterialOverride = haloMat,
+                Visible = false
+            };
+            weaponPivot.AddChild(_weaponEnchantHalo);
+
+            _weaponOrbitPivot = new Node3D
+            {
+                Name = "WeaponOrbitPivot",
+                Position = headLocalPos
+            };
+            weaponPivot.AddChild(_weaponOrbitPivot);
+
+            _weaponMotePrimary = new MeshInstance3D
+            {
+                Name = "WeaponMotePrimary",
+                Mesh = new SphereMesh { Radius = 0.045f, Height = 0.09f, RadialSegments = 8, Rings = 4 },
+                Position = new Vector3(0.32f, 0.04f, 0f),
+                MaterialOverride = CreateEmissiveMaterial(new Color(1.0f, 0.80f, 0.28f), 3.6f),
+                Visible = false
+            };
+            _weaponOrbitPivot.AddChild(_weaponMotePrimary);
+
+            _weaponMoteSecondary = new MeshInstance3D
+            {
+                Name = "WeaponMoteSecondary",
+                Mesh = new SphereMesh { Radius = 0.040f, Height = 0.08f, RadialSegments = 8, Rings = 4 },
+                Position = new Vector3(-0.32f, -0.04f, 0f),
+                MaterialOverride = CreateEmissiveMaterial(new Color(1.0f, 0.92f, 0.65f), 4.0f),
+                Visible = false
+            };
+            _weaponOrbitPivot.AddChild(_weaponMoteSecondary);
+
+            if (RenderingServer.GetRenderingDevice() != null)
+            {
+                _weaponGlowLight = new OmniLight3D
+                {
+                    Name = "WeaponGlowLight",
+                    Position = headLocalPos,
+                    OmniRange = 3.2f,
+                    LightEnergy = 1.1f,
+                    Visible = false
+                };
+                weaponPivot.AddChild(_weaponGlowLight);
+            }
+            else
+            {
+                _weaponGlowLight = null;
+            }
         }
 
         private void BuildAuraShell(Node3D root)

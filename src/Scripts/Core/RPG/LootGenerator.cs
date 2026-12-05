@@ -61,7 +61,11 @@ public static class LootGenerator
         "Runic",
         "Storm-Touched",
         "Karelia",
-        "Tundra"
+        "Tundra",
+        "Fjord-Raider's",
+        "Korvatunturi",
+        "Seita-Blessed",
+        "Inari-Silver"
     };
 
     private static readonly string[] LegendaryTitles =
@@ -71,14 +75,21 @@ public static class LootGenerator
         "Ukko's Spire",
         "Pohjola Sentinel",
         "Aino's Vigil",
-        "Sampo-Forged"
+        "Sampo-Forged",
+        "the Frozen Drakkar",
+        "Korvatunturi's Watch",
+        "Tapio's Greatwood",
+        "the Draugr-Breaker",
+        "the Seven Seita"
     };
 
     private static readonly string[] MythicTemplateIds =
     {
         "ukon_vasara",
         "sammon_sirpale",
-        "louhen_kruunu"
+        "louhen_kruunu",
+        "tapion_karhunsydan",
+        "korvatunturin_rautasarvi"
     };
 
     /// <summary>
@@ -210,6 +221,46 @@ public static class LootGenerator
                 },
                 MythicLoreText = "Iron-horned diadem of Pohjola's mistress; its frost-forged glare breaks armies at the Routamuuri."
             },
+            "tapion_karhunsydan" => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "tapion_karhunsydan",
+                DisplayName = "Tapion Karhunsydän",
+                Rarity = ItemRarity.Mythic,
+                RequiredLevel = clampedLevel,
+                Slot = EquipmentSlot.Amulet,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Amulet, clampedLevel, ItemRarity.Mythic),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "max_health", Value = MathF.Round(110f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "attack_power", Value = MathF.Round(20f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.42f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.24f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "move_speed", Value = 0.14f, Tier = 5, IsCrafted = false }
+                },
+                MythicLoreText = "Amber talisman of the Forest-King; its heartbeat thaws black permafrost and lends the fury of Otava's Great Bear."
+            },
+            "korvatunturin_rautasarvi" => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "korvatunturin_rautasarvi",
+                DisplayName = "Korvatunturin Rautasarvi",
+                Rarity = ItemRarity.Mythic,
+                RequiredLevel = clampedLevel,
+                Slot = EquipmentSlot.OffHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.OffHand, clampedLevel, ItemRarity.Mythic),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "armor", Value = MathF.Round(42f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.12f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.34f, Tier = 5, IsCrafted = false },
+                    new() { StatId = "willpower", Value = MathF.Round(18f * scale), Tier = 5, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.25f, Tier = 5, IsCrafted = false }
+                },
+                MythicLoreText = "Sawed from the elder Pukki caged beneath Korvatunturi Fell—even Vorna's wolves refuse to look directly at it."
+            },
             _ => throw new ArgumentException($"Unknown mythic item template '{templateId}'.", nameof(templateId))
         };
     }
@@ -284,7 +335,7 @@ public static class LootGenerator
     {
         int itemPower = ComputeItemPower(areaLevel, ItemRarity.Unique);
         float scale = 1f + (areaLevel - 1) * 0.08f;
-        int choice = random.Next(4);
+        int choice = random.Next(10);
 
         return choice switch
         {
@@ -345,7 +396,7 @@ public static class LootGenerator
                 },
                 MythicLoreText = "Hammered by the eternal smith on an anvil of mountain basalt."
             },
-            _ => new ItemData
+            3 => new ItemData
             {
                 InstanceId = Guid.NewGuid(),
                 TemplateId = "unique_lemminkaisen_viitta",
@@ -363,6 +414,120 @@ public static class LootGenerator
                     new() { StatId = "max_health", Value = MathF.Round(55f * scale), Tier = 4, IsCrafted = false }
                 },
                 MythicLoreText = "Woven for reckless journeys beyond the wall, swift as winter wind over snow."
+            },
+            4 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_gjermundbu_helm",
+                DisplayName = "Jarl's Gjermundbu War-Helm",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Helm,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Helm, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "strength", Value = MathF.Round(15f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "armor", Value = MathF.Round(30f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.28f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.18f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Dredged from a frozen Norwegian longship; the spectacled iron brow still smells of sea-salt and stubbornness."
+            },
+            5 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_draugr_greaves",
+                DisplayName = "Draugr-Captain's Rime-Treads",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Boots,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Boots, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "move_speed", Value = 0.15f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.22f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "max_health", Value = MathF.Round(62f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "armor", Value = MathF.Round(24f * scale), Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Pried off an undead fjord-raider who marched all the way from Tromsø without noticing winter."
+            },
+            6 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_pukki_gauntlets",
+                DisplayName = "Korvatunturi Cage-Binder Grips",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Gloves,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Gloves, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "crit_chance", Value = 0.09f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.22f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "attack_power", Value = MathF.Round(15f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "dexterity", Value = MathF.Round(12f * scale), Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Thick bull-reindeer hide stitched with iron trap-wire strong enough to hold an angry Pukki."
+            },
+            7 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_vainamon_kantele",
+                DisplayName = "Väinämöinen's Pike-Jaw Kantele",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.OffHand,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.OffHand, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "intelligence", Value = MathF.Round(16f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "willpower", Value = MathF.Round(15f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_chance", Value = 0.09f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "core_skill_damage", Value = 0.24f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Strung with iron-horsehair over Inarinlampi pike-bone; a single chord cracks bog-granite."
+            },
+            8 => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_kaamos_ring",
+                DisplayName = "Signet of the Polar Night",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Ring1,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Ring1, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "crit_chance", Value = 0.08f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "crit_damage", Value = 0.30f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.18f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "lightning_resist", Value = 0.18f, Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Cast during midwinter Kaamos when the sun refuses to bother rising over Lapland."
+            },
+            _ => new ItemData
+            {
+                InstanceId = Guid.NewGuid(),
+                TemplateId = "unique_vorna_greaves",
+                DisplayName = "Vorna's Iron-Tine Legguards",
+                Rarity = ItemRarity.Unique,
+                RequiredLevel = areaLevel,
+                Slot = EquipmentSlot.Pants,
+                ItemPower = itemPower,
+                BaseStatValue = ComputeBaseStatValue(EquipmentSlot.Pants, areaLevel, ItemRarity.Unique),
+                Affixes = new List<ItemAffix>
+                {
+                    new() { StatId = "armor", Value = MathF.Round(34f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "max_health", Value = MathF.Round(78f * scale), Tier = 4, IsCrafted = false },
+                    new() { StatId = "cold_resist", Value = 0.20f, Tier = 4, IsCrafted = false },
+                    new() { StatId = "willpower", Value = MathF.Round(13f * scale), Tier = 4, IsCrafted = false }
+                },
+                MythicLoreText = "Splintered from the Gate-Warden's bog-iron antlers when he rammed the Routamuuri."
             }
         };
     }
