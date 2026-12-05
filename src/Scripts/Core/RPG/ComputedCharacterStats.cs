@@ -77,14 +77,34 @@ public sealed class ComputedCharacterStats
     public float CooldownReduction { get; init; }
 
     /// <summary>
-    /// Cold damage resistance fraction clamped between 0.0 and 0.80.
+    /// Cold damage resistance fraction clamped between 0.0 and 0.80 after diminishing returns.
     /// </summary>
     public float ColdResistance { get; init; }
 
     /// <summary>
-    /// Lightning damage resistance fraction clamped between 0.0 and 0.80.
+    /// Lightning damage resistance fraction clamped between 0.0 and 0.80 after diminishing returns.
     /// </summary>
     public float LightningResistance { get; init; }
+
+    /// <summary>
+    /// Uncapped raw Cold Resistance sum before diminishing returns (provides pierce buffer vs higher-level enemies).
+    /// </summary>
+    public float RawColdResistance { get; init; }
+
+    /// <summary>
+    /// Uncapped raw Lightning Resistance sum before diminishing returns (provides pierce buffer vs higher-level enemies).
+    /// </summary>
+    public float RawLightningResistance { get; init; }
+
+    /// <summary>
+    /// Estimated effective DPS rating combining Attack Power, Critical Strike stats, Core Skill multiplier, and Cooldown Reduction.
+    /// </summary>
+    public float EffectiveDps { get; init; }
+
+    /// <summary>
+    /// Weighted Effective Health Pool (EHP) against even-level mixed frontier threats (60% Physical / 25% Cold / 15% Lightning).
+    /// </summary>
+    public float EffectiveHealth { get; init; }
 
     /// <summary>
     /// Multiplier applied to Core skill damage (base 1.0).

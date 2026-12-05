@@ -945,7 +945,75 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("Returning from cleared Challenge Rift did not restore hero to town and clean up arena.");
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 29. Diminishing-Returns Armor/Resist Mitigation & Exact Tooltip EHP/DPS Swap Delta Math
+				if (MathF.Abs(StatCalculator.ComputePhysicalMitigation(0f, 10, 10)) > 0.0001f ||
+					StatCalculator.ComputePhysicalMitigation(600f, 10, 10) <= StatCalculator.ComputePhysicalMitigation(200f, 10, 10) ||
+					StatCalculator.ComputePhysicalMitigation(400f, 10, 15) >= StatCalculator.ComputePhysicalMitigation(400f, 10, 10) ||
+					StatCalculator.ComputePhysicalMitigation(999999f, 10, 10) > 0.7501f)
+				{
+					throw new InvalidOperationException("Armor physical mitigation curve failed monotonicity or bounds check.");
+				}
+
+				float res40 = StatCalculator.ApplyResistanceDiminishingReturns(0.40f);
+				float res75 = StatCalculator.ApplyResistanceDiminishingReturns(0.75f);
+				float res100 = StatCalculator.ApplyResistanceDiminishingReturns(1.00f);
+				float res150 = StatCalculator.ApplyResistanceDiminishingReturns(1.50f);
+				if (MathF.Abs(res40 - 0.40f) > 0.0001f ||
+					res75 <= 0.50f || res75 >= 0.75f ||
+					!(res150 > res100 && res100 > res75) ||
+					StatCalculator.ApplyResistanceDiminishingReturns(10.0f) > 0.8001f ||
+					StatCalculator.ComputeElementalMitigation(1.00f, 10, 15) <= StatCalculator.ComputeElementalMitigation(0.60f, 10, 15))
+				{
+					throw new InvalidOperationException("Elemental resistance diminishing-returns curve or pierce buffer failed validation.");
+				}
+
+				var strongWeapon = new ItemData
+				{
+					TemplateId = "test_heavy_maul",
+					DisplayName = "Test Sampo Crusher",
+					Slot = EquipmentSlot.MainHand,
+					Rarity = ItemRarity.Legendary,
+					ItemPower = 240,
+					RequiredLevel = 1,
+					BaseStatValue = 210f,
+					Affixes = new List<ItemAffix>
+					{
+						new() { StatId = "strength", Value = 24f, Tier = 3 },
+						new() { StatId = "crit_chance", Value = 0.09f, Tier = 3 }
+					}
+				};
+				int equippedCountBefore = riftHero.EquippedItems.Count;
+				EquipmentComparisonDelta weaponDelta = StatCalculator.SimulateEquipDelta(riftHero, strongWeapon);
+				if (weaponDelta.DpsDelta <= 0f || weaponDelta.AttackPowerDelta <= 0f || riftHero.EquippedItems.Count != equippedCountBefore)
+				{
+					throw new InvalidOperationException("SimulateEquipDelta weapon DPS verification failed or mutated hero gear.");
+				}
+
+				var strongChest = new ItemData
+				{
+					TemplateId = "test_routamuuri_cuirass",
+					DisplayName = "Test Routamuuri Plate",
+					Slot = EquipmentSlot.Chest,
+					Rarity = ItemRarity.Legendary,
+					ItemPower = 230,
+					RequiredLevel = 1,
+					BaseStatValue = 240f,
+					Affixes = new List<ItemAffix>
+					{
+						new() { StatId = "max_health", Value = 160f, Tier = 3 },
+						new() { StatId = "cold_resist", Value = 0.28f, Tier = 3 }
+					}
+				};
+				EquipmentComparisonDelta chestDelta = StatCalculator.SimulateEquipDelta(riftHero, strongChest);
+				string richSwapText = UiThemeHelper.BuildItemRichBbcode(strongChest, riftHero.Level, isEquipped: false, compareAgainst: null, comparisonDelta: chestDelta);
+				if (chestDelta.EhpDelta <= 0f || chestDelta.ArmorDelta <= 0f || chestDelta.MaxHealthDelta <= 0f ||
+					!richSwapText.Contains("DPS", StringComparison.Ordinal) ||
+					!richSwapText.Contains("EHP", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("SimulateEquipDelta EHP verification or tooltip formatting failed.");
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, Diminishing Mitigation & EHP/DPS Deltas, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

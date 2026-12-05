@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Models;
 
 namespace BeyondTheWall.Core.RPG;
@@ -47,11 +48,187 @@ public sealed record StatBreakdownReport(
     IReadOnlyList<StatSourceLine> SourceLines);
 
 /// <summary>
+/// Net combat performance and survival delta produced by swapping an equipment candidate into a slot.
+/// </summary>
+public sealed record EquipmentComparisonDelta(
+    float CurrentDps,
+    float CandidateDps,
+    float DpsDelta,
+    float DpsDeltaPercent,
+    float CurrentEhp,
+    float CandidateEhp,
+    float EhpDelta,
+    float EhpDeltaPercent,
+    float AttackPowerDelta,
+    float MaxHealthDelta,
+    float ArmorDelta,
+    float CritChanceDeltaPct,
+    float ColdResistDeltaPct,
+    float LightningResistDeltaPct,
+    float MoveSpeedDeltaPct);
+
+/// <summary>
 /// Aggregates base class attributes, level progression, equipped gear, and allocated skill nodes
 /// into an immutable <see cref="ComputedCharacterStats"/> snapshot and generates itemized hover breakdowns.
 /// </summary>
 public static class StatCalculator
 {
+    /// <summary>
+    /// Converts an uncapped elemental resistance rating into effective mitigation in <c>[0, 0.80]</c>
+    /// with 1:1 scaling up to the 50% soft-cap and hyperbolic diminishing returns above it.
+    /// </summary>
+    public static float ApplyResistanceDiminishingReturns(float rawResistance)
+    {
+        float raw = MathF.Max(0f, rawResistance);
+        if (raw <= 0.50f)
+        {
+            return raw;
+        }
+
+        float excess = raw - 0.50f;
+        return Math.Clamp(0.50f + 0.30f * (excess / (excess + 0.45f)), 0f, 0.80f);
+    }
+
+    /// <summary>
+    /// Computes physical damage mitigation against an attacker of <paramref name="attackerLevel"/> (hard-capped at 75%).
+    /// </summary>
+    public static float ComputePhysicalMitigation(float armor, int defenderLevel, int attackerLevel)
+    {
+        int defLv = Math.Max(1, defenderLevel);
+        int atkLv = Math.Max(1, attackerLevel);
+        int levelDisadvantage = Math.Max(0, atkLv - defLv);
+        float effectiveArmor = MathF.Max(0f, armor);
+        return Math.Clamp(
+            effectiveArmor / MathF.Max(1f, effectiveArmor + 95f + (atkLv * 28f) + (levelDisadvantage * 38f)),
+            0f,
+            0.75f);
+    }
+
+    /// <summary>
+    /// Computes elemental damage mitigation from a raw resistance rating after higher-level enemy pierce and diminishing returns.
+    /// </summary>
+    public static float ComputeElementalMitigation(float rawResistance, int defenderLevel, int attackerLevel)
+    {
+        int defLv = Math.Max(1, defenderLevel);
+        int atkLv = Math.Max(1, attackerLevel);
+        int levelDisadvantage = Math.Max(0, atkLv - defLv);
+        float resistPierce = levelDisadvantage >= 3
+            ? MathF.Min(0.45f, (levelDisadvantage - 2) * 0.10f)
+            : 0f;
+
+        return ApplyResistanceDiminishingReturns(MathF.Max(0f, rawResistance - resistPierce));
+    }
+
+    /// <summary>
+    /// Centralized combat damage mitigation for <see cref="DamageElement"/> strikes against a hero of <paramref name="defenderLevel"/>.
+    /// </summary>
+    public static float ComputeDamageMitigation(
+        ComputedCharacterStats stats,
+        int defenderLevel,
+        int attackerLevel,
+        DamageElement element)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+
+        float rawCold = stats.RawColdResistance > 0f ? stats.RawColdResistance : stats.ColdResistance;
+        float rawLight = stats.RawLightningResistance > 0f ? stats.RawLightningResistance : stats.LightningResistance;
+
+        float mitigation = element switch
+        {
+            DamageElement.Physical => ComputePhysicalMitigation(stats.Armor, defenderLevel, attackerLevel),
+            DamageElement.Cold => ComputeElementalMitigation(rawCold, defenderLevel, attackerLevel),
+            DamageElement.Lightning => ComputeElementalMitigation(rawLight, defenderLevel, attackerLevel),
+            _ => ComputeElementalMitigation((rawCold + rawLight) * 0.15f, defenderLevel, attackerLevel)
+        };
+
+        return Math.Clamp(mitigation, 0f, 0.85f);
+    }
+
+    /// <summary>
+    /// Computes an overall expected DPS rating incorporating Attack Power, Critical Strike stats, Cooldown Reduction, and Core Skill damage.
+    /// </summary>
+    public static float ComputeEffectiveDps(ComputedCharacterStats stats)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+
+        float critMult = 1.0f + (stats.CritChance * MathF.Max(0f, stats.CritDamageMultiplier - 1.0f));
+        float cadenceMult = 1.0f + (stats.CooldownReduction * 0.35f) + ((stats.CoreSkillDamageMultiplier - 1.0f) * 0.45f);
+        return MathF.Round(stats.AttackPower * critMult * cadenceMult, 1);
+    }
+
+    /// <summary>
+    /// Computes Weighted Effective Health (EHP) against an even-level 60% Physical / 25% Cold / 15% Lightning threat profile.
+    /// </summary>
+    public static float ComputeEffectiveHealth(ComputedCharacterStats stats, int defenderLevel)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+
+        float rawCold = stats.RawColdResistance > 0f ? stats.RawColdResistance : stats.ColdResistance;
+        float rawLight = stats.RawLightningResistance > 0f ? stats.RawLightningResistance : stats.LightningResistance;
+
+        float physMit = ComputePhysicalMitigation(stats.Armor, defenderLevel, defenderLevel);
+        float coldMit = ComputeElementalMitigation(rawCold, defenderLevel, defenderLevel);
+        float lightMit = ComputeElementalMitigation(rawLight, defenderLevel, defenderLevel);
+
+        float avgTaken = (0.60f * (1f - physMit)) + (0.25f * (1f - coldMit)) + (0.15f * (1f - lightMit));
+        return MathF.Round(stats.MaxHealth / MathF.Max(0.15f, avgTaken));
+    }
+
+    /// <summary>
+    /// Non-mutating equipment swap simulator returning exact DPS, EHP, and core attribute deltas for <paramref name="candidateItem"/>.
+    /// </summary>
+    public static EquipmentComparisonDelta SimulateEquipDelta(
+        CharacterSaveData character,
+        ItemData candidateItem,
+        EquipmentSlot? targetSlotOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        ArgumentNullException.ThrowIfNull(candidateItem);
+
+        ComputedCharacterStats before = Recalculate(character);
+
+        var simulatedEquipped = character.EquippedItems is not null
+            ? new Dictionary<EquipmentSlot, ItemData>(character.EquippedItems)
+            : new Dictionary<EquipmentSlot, ItemData>();
+        EquipmentSlot targetSlot = targetSlotOverride ?? candidateItem.Slot;
+        simulatedEquipped[targetSlot] = candidateItem;
+
+        var simulated = new CharacterSaveData
+        {
+            CharacterId = character.CharacterId,
+            CharacterName = character.CharacterName,
+            ClassType = character.ClassType,
+            Level = character.Level,
+            EquippedItems = simulatedEquipped,
+            AllocatedSkillNodes = character.AllocatedSkillNodes is not null
+                ? new Dictionary<string, int>(character.AllocatedSkillNodes)
+                : new Dictionary<string, int>()
+        };
+
+        ComputedCharacterStats after = Recalculate(simulated);
+
+        float dpsDelta = after.EffectiveDps - before.EffectiveDps;
+        float dpsPct = before.EffectiveDps > 0.1f ? (dpsDelta / before.EffectiveDps) * 100f : 0f;
+        float ehpDelta = after.EffectiveHealth - before.EffectiveHealth;
+        float ehpPct = before.EffectiveHealth > 0.1f ? (ehpDelta / before.EffectiveHealth) * 100f : 0f;
+
+        return new EquipmentComparisonDelta(
+            CurrentDps: before.EffectiveDps,
+            CandidateDps: after.EffectiveDps,
+            DpsDelta: MathF.Round(dpsDelta, 1),
+            DpsDeltaPercent: MathF.Round(dpsPct, 1),
+            CurrentEhp: before.EffectiveHealth,
+            CandidateEhp: after.EffectiveHealth,
+            EhpDelta: MathF.Round(ehpDelta),
+            EhpDeltaPercent: MathF.Round(ehpPct, 1),
+            AttackPowerDelta: MathF.Round(after.AttackPower - before.AttackPower, 1),
+            MaxHealthDelta: MathF.Round(after.MaxHealth - before.MaxHealth),
+            ArmorDelta: MathF.Round(after.Armor - before.Armor),
+            CritChanceDeltaPct: MathF.Round((after.CritChance - before.CritChance) * 100f, 1),
+            ColdResistDeltaPct: MathF.Round((after.ColdResistance - before.ColdResistance) * 100f, 1),
+            LightningResistDeltaPct: MathF.Round((after.LightningResistance - before.LightningResistance) * 100f, 1),
+            MoveSpeedDeltaPct: MathF.Round((after.MoveSpeedMultiplier - before.MoveSpeedMultiplier) * 100f, 1));
+    }
     /// <summary>
     /// Computes the complete runtime stat profile for <paramref name="character"/>.
     /// </summary>
@@ -200,7 +377,10 @@ public static class StatCalculator
             maxResource = 100f + bonusMaxResource;
         }
 
-        return new ComputedCharacterStats
+        float rawCold = MathF.Max(0f, coldResist);
+        float rawLight = MathF.Max(0f, lightningResist);
+
+        ComputedCharacterStats prelim = new()
         {
             MaxHealth = MathF.Round(maxHealth),
             MaxResource = MathF.Round(maxResource),
@@ -216,10 +396,38 @@ public static class StatCalculator
             CritDamageMultiplier = MathF.Max(1.50f, critDamage),
             MoveSpeedMultiplier = MathF.Max(0.50f, moveSpeed),
             CooldownReduction = Math.Clamp(cooldownReduction, 0f, 0.50f),
-            ColdResistance = Math.Clamp(coldResist, 0.0f, 0.80f),
-            LightningResistance = Math.Clamp(lightningResist, 0.0f, 0.80f),
+            ColdResistance = ApplyResistanceDiminishingReturns(rawCold),
+            LightningResistance = ApplyResistanceDiminishingReturns(rawLight),
+            RawColdResistance = rawCold,
+            RawLightningResistance = rawLight,
             CoreSkillDamageMultiplier = MathF.Max(1.0f, coreSkillDamage),
             HasUkonVasaraMythic = hasUkonVasara
+        };
+
+        return new ComputedCharacterStats
+        {
+            MaxHealth = prelim.MaxHealth,
+            MaxResource = prelim.MaxResource,
+            HealthRegenPerSec = prelim.HealthRegenPerSec,
+            ResourceRegenPerSec = prelim.ResourceRegenPerSec,
+            AttackPower = prelim.AttackPower,
+            Armor = prelim.Armor,
+            Strength = prelim.Strength,
+            Intelligence = prelim.Intelligence,
+            Willpower = prelim.Willpower,
+            Dexterity = prelim.Dexterity,
+            CritChance = prelim.CritChance,
+            CritDamageMultiplier = prelim.CritDamageMultiplier,
+            MoveSpeedMultiplier = prelim.MoveSpeedMultiplier,
+            CooldownReduction = prelim.CooldownReduction,
+            ColdResistance = prelim.ColdResistance,
+            LightningResistance = prelim.LightningResistance,
+            RawColdResistance = prelim.RawColdResistance,
+            RawLightningResistance = prelim.RawLightningResistance,
+            CoreSkillDamageMultiplier = prelim.CoreSkillDamageMultiplier,
+            HasUkonVasaraMythic = prelim.HasUkonVasaraMythic,
+            EffectiveDps = ComputeEffectiveDps(prelim),
+            EffectiveHealth = ComputeEffectiveHealth(prelim, level)
         };
     }
 
@@ -359,6 +567,7 @@ public static class StatCalculator
                 AppendSkillSource(character, "sorc_tempest_of_ukko", r => $"+{r * 5}% mult", sources);
 
                 effects.Add($"Scales all weapon swings, slams, and spell damage directly.");
+                effects.Add($"Effective DPS Rating: {stats.EffectiveDps:0.1} (factors Crit, Core Skill ×{stats.CoreSkillDamageMultiplier:0.00}, and CDR).");
                 effects.Add($"Core Skill Multiplier: ×{stats.CoreSkillDamageMultiplier:0.00} ({(stats.CoreSkillDamageMultiplier - 1f) * 100f:+0;-0;0}% bonus)");
 
                 return new StatBreakdownReport(
@@ -383,8 +592,10 @@ public static class StatCalculator
                 AppendSkillSource(character, "war_sisu_endurance", r => $"+{r * 45}", sources);
                 AppendSkillSource(character, "sorc_permafrost_barrier", r => $"+{r * 25}", sources);
 
-                float evenMit = Math.Min(0.75f, stats.Armor / Math.Max(1f, stats.Armor + 95f + (level * 28f)));
-                effects.Add($"Mitigates {evenMit * 100f:0.1}% of Physical damage against even-level (Lv {level}) foes (Cap: 75%).");
+                float evenMit = ComputePhysicalMitigation(stats.Armor, level, level);
+                float bossMit = ComputePhysicalMitigation(stats.Armor, level, level + 4);
+                effects.Add($"Mitigates {evenMit * 100f:0.1}% vs Lv {level} foes  •  {bossMit * 100f:0.1}% vs +4 Lv Bosses (Cap: 75%).");
+                effects.Add($"Weighted Effective HP (EHP): {stats.EffectiveHealth:N0} across mixed Frontier hits.");
                 effects.Add("Higher-level monsters pierce low-level Armor — upgrade gear as you enter tougher zones.");
 
                 return new StatBreakdownReport(
@@ -412,6 +623,7 @@ public static class StatCalculator
                 AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 55}", sources);
 
                 effects.Add($"Healing Potion [R] restores +{MathF.Round(stats.MaxHealth * 0.45f):0} Life (45% Max Health).");
+                effects.Add($"Weighted Effective HP (EHP): {stats.EffectiveHealth:N0} (60% Phys / 25% Cold / 15% Light).");
 
                 return new StatBreakdownReport(
                     "Maximum Health",
@@ -542,7 +754,11 @@ public static class StatCalculator
                 AppendSkillSource(character, "sorc_blizzard", r => $"+{r * 4}%", sources);
                 AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 6}%", sources);
 
-                effects.Add($"Reduces incoming Cold damage from Frost-Cultists, Rime-Generals, and Vorna by {stats.ColdResistance * 100f:0.1}% (Cap: 80%).");
+                effects.Add($"Reduces incoming Cold damage from Frost-Cultists, Rime-Generals, and Vorna by {stats.ColdResistance * 100f:0.1}% (Soft-cap: 50%, Hard-cap: 80%).");
+                if (stats.RawColdResistance > 0.50f)
+                {
+                    effects.Add($"Uncapped Raw Rating: {stats.RawColdResistance * 100f:0.1}% (overcap buffers against higher-level Cold pierce).");
+                }
 
                 return new StatBreakdownReport(
                     "Cold Resistance (Pakkanen)",
@@ -564,7 +780,11 @@ public static class StatCalculator
                 sources.Add(new($"{stats.Intelligence:0} Intelligence (×0.05%)", $"+{stats.Intelligence * 0.05f:0.1}%"));
                 AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 6}%", sources);
 
-                effects.Add($"Reduces incoming Lightning & storm damage by {stats.LightningResistance * 100f:0.1}% (Cap: 80%).");
+                effects.Add($"Reduces incoming Lightning & storm damage by {stats.LightningResistance * 100f:0.1}% (Soft-cap: 50%, Hard-cap: 80%).");
+                if (stats.RawLightningResistance > 0.50f)
+                {
+                    effects.Add($"Uncapped Raw Rating: {stats.RawLightningResistance * 100f:0.1}% (overcap buffers against higher-level Storm pierce).");
+                }
 
                 return new StatBreakdownReport(
                     "Lightning Resistance",

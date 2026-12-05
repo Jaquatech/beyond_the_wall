@@ -447,22 +447,7 @@ public partial class GameSession : Node
         }
 
         int attackerLevel = Math.Max(1, damage.AttackerLevel);
-        int levelDisadvantage = Math.Max(0, attackerLevel - ActiveCharacter.Level);
-        float resistPierce = levelDisadvantage >= 3
-            ? Math.Min(0.45f, (levelDisadvantage - 2) * 0.10f)
-            : 0f;
-
-        float mitigation = damage.Element switch
-        {
-            DamageElement.Physical => Math.Min(
-                0.75f,
-                Stats.Armor / Math.Max(1f, Stats.Armor + 95f + (attackerLevel * 28f) + (levelDisadvantage * 38f))),
-            DamageElement.Cold => Math.Max(0f, Stats.ColdResistance - resistPierce),
-            DamageElement.Lightning => Math.Max(0f, Stats.LightningResistance - resistPierce),
-            _ => Math.Max(0f, ((Stats.ColdResistance + Stats.LightningResistance) * 0.15f) - resistPierce)
-        };
-
-        float clampedMitigation = Math.Clamp(mitigation, 0f, 0.85f);
+        float clampedMitigation = StatCalculator.ComputeDamageMitigation(Stats, ActiveCharacter.Level, attackerLevel, damage.Element);
         float finalDamage = Math.Max(1f, damage.RawDamage * (1f - clampedMitigation));
 
         // Sisu Last Stand anti-one-shot protection when healthy (>= 60% MaxHealth)

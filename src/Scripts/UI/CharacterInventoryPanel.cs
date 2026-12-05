@@ -1274,7 +1274,15 @@ public partial class CharacterInventoryPanel : Control
         _inspectionPanel.AddThemeStyleboxOverride(
             "panel",
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(item.Rarity), 2, 4, 12, 10));
-        _inspectionText.Text = UiThemeHelper.BuildItemRichBbcode(item, character.Level, isEquipped, compareTarget);
+        EquipmentComparisonDelta? swapDelta = null;
+        if (!isEquipped)
+        {
+            EquipmentSlot targetSlot = item.Slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2
+                ? _ringCompareSlot
+                : item.Slot;
+            swapDelta = StatCalculator.SimulateEquipDelta(character, item, targetSlot);
+        }
+        _inspectionText.Text = UiThemeHelper.BuildItemRichBbcode(item, character.Level, isEquipped, compareTarget, comparisonDelta: swapDelta);
 
         _sendToForgeButton.Disabled = !inTownForForge;
 

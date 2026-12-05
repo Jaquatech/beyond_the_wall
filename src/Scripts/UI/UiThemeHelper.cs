@@ -664,7 +664,8 @@ public static class UiThemeHelper
         int playerLevel,
         bool isEquipped,
         ItemData? compareAgainst = null,
-        string? customLocationTag = null)
+        string? customLocationTag = null,
+        EquipmentComparisonDelta? comparisonDelta = null)
     {
         var sb = new StringBuilder();
         string rarityHex = GetRarityHex(item.Rarity);
@@ -706,6 +707,26 @@ public static class UiThemeHelper
 
         string levelColor = playerLevel >= item.RequiredLevel ? "e2ddd2" : "df4646";
         sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]   |   [color=#b9b4a6]Wt {item.WeightKg:0.1} kg[/color]");
+
+        if (!isEquipped && comparisonDelta is { } d)
+        {
+            string dpsTxt = FormatSignedDelta(d.DpsDelta, d.DpsDeltaPercent, "0.0");
+            string ehpTxt = FormatSignedDelta(d.EhpDelta, d.EhpDeltaPercent, "0");
+            sb.AppendLine($"[color=#d8b455]If Equipped:[/color]  ⚔ DPS {dpsTxt}   |   ◆ EHP {ehpTxt}");
+
+            var subDeltas = new List<string>(7);
+            AppendCompactSubDelta(subDeltas, "AP", d.AttackPowerDelta, "0.0");
+            AppendCompactSubDelta(subDeltas, "HP", d.MaxHealthDelta, "0");
+            AppendCompactSubDelta(subDeltas, "Arm", d.ArmorDelta, "0");
+            AppendCompactSubDelta(subDeltas, "Crit", d.CritChanceDeltaPct, "0.0", "%");
+            AppendCompactSubDelta(subDeltas, "Cold", d.ColdResistDeltaPct, "0.0", "%");
+            AppendCompactSubDelta(subDeltas, "Light", d.LightningResistDeltaPct, "0.0", "%");
+            AppendCompactSubDelta(subDeltas, "Spd", d.MoveSpeedDeltaPct, "0.0", "%");
+            if (subDeltas.Count > 0)
+            {
+                sb.AppendLine($"[color=#8f8d85]Swap Δ:[/color] {string.Join("  •  ", subDeltas)}");
+            }
+        }
 
         float effBase = item.EffectiveBaseStatValue;
         string baseStatLabel = item.Slot switch
@@ -782,6 +803,36 @@ public static class UiThemeHelper
             return $"[b][color=#{valueHex}]{numPart}[/color][/b] [color=#{labelHex}]{namePart}[/color]";
         }
         return $"[b][color=#{valueHex}]{EscapeBbcode(raw)}[/color][/b]";
+    }
+
+    private static string FormatSignedDelta(float delta, float pct, string format)
+    {
+        if (MathF.Abs(delta) < 0.05f)
+        {
+            return $"[color=#96948c]= {0f.ToString(format)}[/color]";
+        }
+
+        string col = delta > 0f ? "5ee27a" : "ff6464";
+        string arrow = delta > 0f ? "▲ +" : "▼ ";
+        string pctTxt = MathF.Abs(pct) >= 0.05f ? $" ({pct:+0.0;-0.0;0}%)" : "";
+        return $"[b][color=#{col}]{arrow}{delta.ToString(format)}{pctTxt}[/color][/b]";
+    }
+
+    private static void AppendCompactSubDelta(
+        List<string> dest,
+        string label,
+        float delta,
+        string format,
+        string unit = "")
+    {
+        if (MathF.Abs(delta) < 0.05f)
+        {
+            return;
+        }
+
+        string col = delta > 0f ? "5ee27a" : "ff6464";
+        string sign = delta > 0f ? "+" : "";
+        dest.Add($"[color=#{col}]{sign}{delta.ToString(format)}{unit} {label}[/color]");
     }
 
     public static string EscapeBbcode(string text)
