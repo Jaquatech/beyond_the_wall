@@ -52,6 +52,7 @@ public partial class CharacterInventoryPanel : Control
 
     private Label _headerTitleLabel = null!;
     private Label _headerGoldLabel = null!;
+    private FramedArtBannerControl _heroPortraitBackdrop = null!;
     private Label _heroBadgeLabel = null!;
 
     private readonly Dictionary<EquipmentSlot, Button> _slotButtons = new();
@@ -149,15 +150,21 @@ public partial class CharacterInventoryPanel : Control
         _headerGoldLabel.Text = $"{character.Gold:N0} Gold";
 
         ComputedCharacterStats stats = StatCalculator.Recalculate(character);
-        string resLabel = character.ClassType == CharacterClassType.Warrior ? "Fury" : "Mana";
+        bool isWarrior = character.ClassType == CharacterClassType.Warrior;
+        if (_heroPortraitBackdrop is not null)
+        {
+            _heroPortraitBackdrop.ArtResPath = isWarrior ? UiThemeHelper.WarriorPortraitPath : UiThemeHelper.SorcererPortraitPath;
+            _heroPortraitBackdrop.FrameColor = isWarrior ? UiThemeHelper.WarriorFuryAmber : UiThemeHelper.SorcererManaCyan;
+            _heroPortraitBackdrop.IsHighlighted = true;
+            _heroPortraitBackdrop.QueueRedraw();
+        }
+
+        string resLabel = isWarrior ? "Fury" : "Mana";
         _heroBadgeLabel.Text =
-            $"{character.CharacterName}\n" +
-            $"Lv {character.Level}\n" +
-            $"{(character.ClassType == CharacterClassType.Warrior ? "Soturi" : "Tietäjä")}\n\n" +
-            $"Atk {stats.AttackPower:0}\n" +
-            $"Arm {stats.Armor:0}\n" +
-            $"HP {stats.MaxHealth:0}\n" +
-            $"{resLabel} {stats.MaxResource:0}";
+            $"{character.CharacterName}  •  Lv {character.Level}\n" +
+            $"{(isWarrior ? "Soturi Warrior" : "Tietäjä Sorcerer")}\n" +
+            $"Atk {stats.AttackPower:0}  •  Arm {stats.Armor:0}\n" +
+            $"HP {stats.MaxHealth:0}  •  {resLabel} {stats.MaxResource:0}";
 
         RefreshFilterAndSortStyles();
         RefreshEquipmentSlots(character);
@@ -300,13 +307,36 @@ public partial class CharacterInventoryPanel : Control
         var emblemCard = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         emblemCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.BronzeBorder, 1, 4, 8, 8));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GoldAccent, 2, 4, 4, 4));
         centerCol.AddChild(emblemCard);
 
-        _heroBadgeLabel = UiThemeHelper.CreateStyledLabel("HERO", UiThemeHelper.PaleGoldText, 13, wrap: true);
+        _heroPortraitBackdrop = new FramedArtBannerControl
+        {
+            ArtResPath = UiThemeHelper.WarriorPortraitPath,
+            FrameColor = UiThemeHelper.GoldAccent,
+            BottomScrimFraction = 0.56f,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        emblemCard.AddChild(_heroPortraitBackdrop);
+
+        var badgeAlign = new MarginContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        badgeAlign.AddThemeConstantOverride("margin_left", 6);
+        badgeAlign.AddThemeConstantOverride("margin_right", 6);
+        badgeAlign.AddThemeConstantOverride("margin_bottom", 8);
+        emblemCard.AddChild(badgeAlign);
+
+        _heroBadgeLabel = UiThemeHelper.CreateStyledLabel("HERO", UiThemeHelper.PaleGoldText, 12, wrap: true);
         _heroBadgeLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        _heroBadgeLabel.VerticalAlignment = VerticalAlignment.Center;
-        emblemCard.AddChild(_heroBadgeLabel);
+        _heroBadgeLabel.VerticalAlignment = VerticalAlignment.Bottom;
+        _heroBadgeLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
+        badgeAlign.AddChild(_heroBadgeLabel);
 
         Button mainHandBtn = CreateEquipmentSlotButton(EquipmentSlot.MainHand);
         mainHandBtn.CustomMinimumSize = new Vector2(0f, 82f);
@@ -784,11 +814,11 @@ public partial class CharacterInventoryPanel : Control
         string valueText,
         Color valueColor)
     {
-        StyleBoxFlat idleStyle = UiThemeHelper.CreatePanelStyle(
+        StyleBox idleStyle = UiThemeHelper.CreatePanelStyle(
             new Color(0f, 0f, 0f, 0f),
             new Color(0f, 0f, 0f, 0f),
             1, 3, 6, 3);
-        StyleBoxFlat hoverStyle = UiThemeHelper.CreatePanelStyle(
+        StyleBox hoverStyle = UiThemeHelper.CreatePanelStyle(
             new Color(0.14f, 0.12f, 0.08f, 0.85f),
             UiThemeHelper.GoldAccent,
             1, 3, 6, 3);

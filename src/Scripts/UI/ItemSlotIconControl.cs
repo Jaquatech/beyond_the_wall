@@ -48,7 +48,18 @@ public partial class ItemSlotIconControl : Control
             : new Color(0.05f, 0.055f, 0.07f, 0.85f);
 
         DrawRect(rect, bg, filled: true);
-        DrawRect(rect, _frameColor, filled: false, width: _hasItem ? 1.8f : 1.0f);
+        if (_hasItem)
+        {
+            DrawCircle(rect.Size * 0.5f, Mathf.Min(rect.Size.X, rect.Size.Y) * 0.42f, new Color(_tintColor.R, _tintColor.G, _tintColor.B, 0.16f));
+        }
+        DrawRect(rect, _frameColor, filled: false, width: _hasItem ? 2.0f : 1.2f);
+        DrawRect(rect.Grow(-3f), new Color(_frameColor.R, _frameColor.G, _frameColor.B, 0.32f), filled: false, width: 1.0f);
+        // Forged socket corner rivets
+        Color studCol = _hasItem ? UiThemeHelper.PaleGoldText : new Color(0.52f, 0.46f, 0.34f, 0.65f);
+        DrawCircle(new Vector2(3.5f, 3.5f), 1.4f, studCol);
+        DrawCircle(new Vector2(rect.Size.X - 3.5f, 3.5f), 1.4f, studCol);
+        DrawCircle(new Vector2(3.5f, rect.Size.Y - 3.5f), 1.4f, studCol);
+        DrawCircle(new Vector2(rect.Size.X - 3.5f, rect.Size.Y - 3.5f), 1.4f, studCol);
 
         Vector2 c = rect.Size * 0.5f;
         float s = Mathf.Min(rect.Size.X, rect.Size.Y) * 0.34f;

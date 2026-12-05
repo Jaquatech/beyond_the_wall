@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
@@ -7,27 +8,88 @@ using Godot;
 namespace BeyondTheWall.UI;
 
 /// <summary>
-/// Shared Nordic iron-and-gold color palette, <see cref="StyleBoxFlat"/> builders, and formatting helpers
-/// for the Diablo IV / Path of Exile 2 inspired UI of Beyond the Wall.
+/// Ornate forged-bronze horizontal divider with tapered ends, flanking rivets, and a central Nordic rune diamond.
+/// Subclasses <see cref="ColorRect"/> for drop-in compatibility with existing layouts.
+/// </summary>
+internal sealed partial class NordicRunicDivider : ColorRect
+{
+    public Color AccentColor { get; set; } = UiThemeHelper.BronzeBorder;
+    public float LineThickness { get; set; } = 1.5f;
+
+    public override void _Draw()
+    {
+        Vector2 sz = Size;
+        if (sz.X <= 12f || sz.Y <= 2f)
+        {
+            return;
+        }
+
+        float cy = sz.Y * 0.5f;
+        float cx = sz.X * 0.5f;
+        Color bright = new(
+            MathF.Min(1f, AccentColor.R * 1.22f),
+            MathF.Min(1f, AccentColor.G * 1.18f),
+            MathF.Min(1f, AccentColor.B * 1.12f),
+            MathF.Max(0.75f, AccentColor.A));
+        Color mid = new(AccentColor.R, AccentColor.G, AccentColor.B, 0.58f);
+        Color edge = new(AccentColor.R * 0.65f, AccentColor.G * 0.62f, AccentColor.B * 0.58f, 0.14f);
+
+        // Tapered outer wings + bright inner forged bar
+        DrawLine(new Vector2(2f, cy), new Vector2(sz.X - 2f, cy), edge, LineThickness);
+        if (sz.X > 48f)
+        {
+            float span = sz.X * 0.38f;
+            DrawLine(new Vector2(cx - span, cy), new Vector2(cx + span, cy), mid, LineThickness + 0.5f);
+
+            // Central Nordic rune diamond ornament + flanking rivets
+            float d = MathF.Min(4.2f, sz.Y * 0.44f);
+            Vector2[] diamond =
+            {
+                new(cx, cy - d),
+                new(cx + d * 1.45f, cy),
+                new(cx, cy + d),
+                new(cx - d * 1.45f, cy)
+            };
+            DrawColoredPolygon(diamond, new Color(0.05f, 0.055f, 0.075f, 0.96f));
+            DrawPolyline(new[] { diamond[0], diamond[1], diamond[2], diamond[3], diamond[0] }, bright, 1.3f, true);
+            DrawCircle(new Vector2(cx - d * 3.2f, cy), 1.6f, bright);
+            DrawCircle(new Vector2(cx + d * 3.2f, cy), 1.6f, bright);
+        }
+    }
+}
+
+/// <summary>
+/// Shared Nordic carved-slate &amp; forged-bronze graphical UI theme, 9-slice <see cref="StyleBoxTexture"/> builders,
+/// painted UI art loaders, and tooltip formatting helpers for Beyond the Wall.
 /// </summary>
 public static class UiThemeHelper
 {
+    public const string TitleKeyArtPath = "res://Assets/UI/title_keyart_beyond_the_wall.jpg";
+    public const string WarriorPortraitPath = "res://Assets/UI/portrait_warrior_soturi.jpg";
+    public const string SorcererPortraitPath = "res://Assets/UI/portrait_sorcerer_tietaja.jpg";
+    public const string CarvedSlatePath = "res://Assets/UI/ui_carved_nordic_slate.jpg";
+
+    private static readonly Dictionary<string, Texture2D?> CachedArtTextures = new(StringComparer.Ordinal);
+    private static readonly Dictionary<ulong, ImageTexture> CachedNineSliceTextures = new();
+    private static Image? _slateGrainSample;
+    private static bool _slateChecked;
+
     // Core dark obsidian & forged slate surfaces
-    public static readonly Color ObsidianBg = new(0.055f, 0.059f, 0.075f, 0.95f);
-    public static readonly Color PanelDarkBg = new(0.082f, 0.086f, 0.108f, 0.96f);
-    public static readonly Color CardBg = new(0.114f, 0.118f, 0.145f, 0.96f);
-    public static readonly Color CardHoverBg = new(0.153f, 0.149f, 0.176f, 0.98f);
-    public static readonly Color CardPressedBg = new(0.094f, 0.094f, 0.114f, 0.98f);
-    public static readonly Color SlotEmptyBg = new(0.043f, 0.047f, 0.063f, 0.94f);
-    public static readonly Color DimScrim = new(0.016f, 0.018f, 0.024f, 0.74f);
+    public static readonly Color ObsidianBg = new(0.055f, 0.059f, 0.075f, 0.96f);
+    public static readonly Color PanelDarkBg = new(0.082f, 0.086f, 0.108f, 0.97f);
+    public static readonly Color CardBg = new(0.114f, 0.118f, 0.145f, 0.97f);
+    public static readonly Color CardHoverBg = new(0.165f, 0.156f, 0.186f, 0.99f);
+    public static readonly Color CardPressedBg = new(0.090f, 0.090f, 0.112f, 0.99f);
+    public static readonly Color SlotEmptyBg = new(0.043f, 0.047f, 0.063f, 0.95f);
+    public static readonly Color DimScrim = new(0.014f, 0.016f, 0.024f, 0.78f);
 
     // Metallic iron, bronze & gold accents
-    public static readonly Color IronBorder = new(0.310f, 0.286f, 0.251f, 0.95f);
-    public static readonly Color BronzeBorder = new(0.561f, 0.435f, 0.243f, 0.95f);
-    public static readonly Color GoldAccent = new(0.875f, 0.706f, 0.333f, 1.0f);
-    public static readonly Color PaleGoldText = new(0.941f, 0.863f, 0.678f, 1.0f);
-    public static readonly Color ParchmentText = new(0.886f, 0.867f, 0.824f, 1.0f);
-    public static readonly Color MutedText = new(0.588f, 0.580f, 0.549f, 1.0f);
+    public static readonly Color IronBorder = new(0.325f, 0.302f, 0.268f, 0.96f);
+    public static readonly Color BronzeBorder = new(0.585f, 0.455f, 0.258f, 0.97f);
+    public static readonly Color GoldAccent = new(0.895f, 0.725f, 0.345f, 1.0f);
+    public static readonly Color PaleGoldText = new(0.945f, 0.870f, 0.690f, 1.0f);
+    public static readonly Color ParchmentText = new(0.890f, 0.872f, 0.830f, 1.0f);
+    public static readonly Color MutedText = new(0.600f, 0.592f, 0.560f, 1.0f);
 
     // Gameplay & status colors
     public static readonly Color CraftedCyan = new(0.380f, 0.859f, 0.961f, 1.0f);
@@ -47,73 +109,89 @@ public static class UiThemeHelper
     public static readonly Color RarityMythic = new(0.886f, 0.239f, 0.678f, 1.0f);
 
     /// <summary>
-    /// Returns the primary display color associated with an <see cref="ItemRarity"/> tier.
+    /// Loads and caches a painted UI artwork texture from <c>res://Assets/UI/...</c>, returning <see langword="null"/> in headless CLI runs.
     /// </summary>
-    public static Color GetRarityColor(ItemRarity rarity)
+    public static Texture2D? LoadUiArtTexture(string resPath)
     {
-        return rarity switch
+        if (RenderingServer.GetRenderingDevice() is null)
         {
-            ItemRarity.Common => RarityCommon,
-            ItemRarity.Magic => RarityMagic,
-            ItemRarity.Legendary => RarityLegendary,
-            ItemRarity.Unique => RarityUnique,
-            ItemRarity.Mythic => RarityMythic,
-            _ => RarityCommon
-        };
+            return null;
+        }
+
+        if (CachedArtTextures.TryGetValue(resPath, out Texture2D? cached) && cached is not null && GodotObject.IsInstanceValid(cached))
+        {
+            return cached;
+        }
+
+        string absPath = ProjectSettings.GlobalizePath(resPath);
+        if (System.IO.File.Exists(absPath))
+        {
+            var img = new Image();
+            if (img.Load(absPath) == Error.Ok)
+            {
+                ImageTexture tex = ImageTexture.CreateFromImage(img);
+                CachedArtTextures[resPath] = tex;
+                return tex;
+            }
+        }
+
+        if (ResourceLoader.Exists(resPath) && GD.Load<Texture2D>(resPath) is { } imported)
+        {
+            CachedArtTextures[resPath] = imported;
+            return imported;
+        }
+
+        return null;
     }
 
-    /// <summary>
-    /// Returns the border highlight color associated with an <see cref="ItemRarity"/> tier.
-    /// </summary>
-    public static Color GetRarityBorderColor(ItemRarity rarity)
+    public static Texture2D? GetClassPortraitTexture(CharacterClassType classType) =>
+        LoadUiArtTexture(classType == CharacterClassType.Warrior ? WarriorPortraitPath : SorcererPortraitPath);
+
+    public static Color GetRarityColor(ItemRarity rarity) => rarity switch
     {
-        return rarity switch
-        {
-            ItemRarity.Common => new Color(0.42f, 0.43f, 0.46f, 0.95f),
-            ItemRarity.Magic => new Color(0.28f, 0.51f, 0.85f, 0.95f),
-            ItemRarity.Legendary => new Color(0.88f, 0.46f, 0.12f, 0.98f),
-            ItemRarity.Unique => new Color(0.88f, 0.72f, 0.27f, 0.98f),
-            ItemRarity.Mythic => new Color(0.85f, 0.20f, 0.62f, 1.0f),
-            _ => IronBorder
-        };
-    }
+        ItemRarity.Common => RarityCommon,
+        ItemRarity.Magic => RarityMagic,
+        ItemRarity.Legendary => RarityLegendary,
+        ItemRarity.Unique => RarityUnique,
+        ItemRarity.Mythic => RarityMythic,
+        _ => RarityCommon
+    };
+
+    public static Color GetRarityBorderColor(ItemRarity rarity) => rarity switch
+    {
+        ItemRarity.Common => new Color(0.42f, 0.43f, 0.46f, 0.95f),
+        ItemRarity.Magic => new Color(0.28f, 0.51f, 0.85f, 0.95f),
+        ItemRarity.Legendary => new Color(0.88f, 0.46f, 0.12f, 0.98f),
+        ItemRarity.Unique => new Color(0.88f, 0.72f, 0.27f, 0.98f),
+        ItemRarity.Mythic => new Color(0.85f, 0.20f, 0.62f, 1.0f),
+        _ => IronBorder
+    };
+
+    public static string GetRarityHex(ItemRarity rarity) => rarity switch
+    {
+        ItemRarity.Common => "e0e0e0",
+        ItemRarity.Magic => "5ea4ff",
+        ItemRarity.Legendary => "ff8c25",
+        ItemRarity.Unique => "f2cb57",
+        ItemRarity.Mythic => "e23dad",
+        _ => "e0e0e0"
+    };
+
+    public static string GetRarityDisplayName(ItemRarity rarity) => rarity switch
+    {
+        ItemRarity.Common => "Common",
+        ItemRarity.Magic => "Magic",
+        ItemRarity.Legendary => "Legendary",
+        ItemRarity.Unique => "Unique",
+        ItemRarity.Mythic => "Mythic",
+        _ => "Common"
+    };
 
     /// <summary>
-    /// Returns the BBCode hex string (without leading hash) for an <see cref="ItemRarity"/> tier.
+    /// Creates an ornate carved-slate &amp; forged-metal 9-slice <see cref="StyleBox"/> panel style
+    /// (falling back cleanly to <see cref="StyleBoxFlat"/> for invisible spacer cells or headless CLI tests).
     /// </summary>
-    public static string GetRarityHex(ItemRarity rarity)
-    {
-        return rarity switch
-        {
-            ItemRarity.Common => "e0e0e0",
-            ItemRarity.Magic => "5ea4ff",
-            ItemRarity.Legendary => "ff8c25",
-            ItemRarity.Unique => "f2cb57",
-            ItemRarity.Mythic => "e23dad",
-            _ => "e0e0e0"
-        };
-    }
-
-    /// <summary>
-    /// Returns a human-readable label for an <see cref="ItemRarity"/> tier.
-    /// </summary>
-    public static string GetRarityDisplayName(ItemRarity rarity)
-    {
-        return rarity switch
-        {
-            ItemRarity.Common => "Common",
-            ItemRarity.Magic => "Magic",
-            ItemRarity.Legendary => "Legendary",
-            ItemRarity.Unique => "Unique",
-            ItemRarity.Mythic => "Mythic",
-            _ => "Common"
-        };
-    }
-
-    /// <summary>
-    /// Creates a dark metallic <see cref="StyleBoxFlat"/> panel style with optional border and content margins.
-    /// </summary>
-    public static StyleBoxFlat CreatePanelStyle(
+    public static StyleBox CreatePanelStyle(
         Color? bgColor = null,
         Color? borderColor = null,
         int borderWidth = 2,
@@ -121,13 +199,32 @@ public static class UiThemeHelper
         int paddingH = 14,
         int paddingV = 12)
     {
-        var style = new StyleBoxFlat
+        Color bg = bgColor ?? PanelDarkBg;
+        Color border = borderColor ?? BronzeBorder;
+
+        if ((bg.A <= 0.05f && border.A <= 0.05f) || RenderingServer.GetRenderingDevice() is null)
         {
-            BgColor = bgColor ?? PanelDarkBg,
-            BorderColor = borderColor ?? BronzeBorder
+            var flat = new StyleBoxFlat { BgColor = bg, BorderColor = border };
+            flat.SetBorderWidthAll(borderWidth);
+            flat.SetCornerRadiusAll(cornerRadius);
+            flat.SetContentMargin(Side.Left, paddingH);
+            flat.SetContentMargin(Side.Right, paddingH);
+            flat.SetContentMargin(Side.Top, paddingV);
+            flat.SetContentMargin(Side.Bottom, paddingV);
+            return flat;
+        }
+
+        ImageTexture nineSlice = GetOrCreateNineSliceTexture(bg, border, Math.Clamp(borderWidth, 1, 3), isButton: false);
+        var style = new StyleBoxTexture
+        {
+            Texture = nineSlice,
+            TextureMarginLeft = 18f,
+            TextureMarginRight = 18f,
+            TextureMarginTop = 18f,
+            TextureMarginBottom = 18f,
+            AxisStretchHorizontal = StyleBoxTexture.AxisStretchMode.Stretch,
+            AxisStretchVertical = StyleBoxTexture.AxisStretchMode.Stretch
         };
-        style.SetBorderWidthAll(borderWidth);
-        style.SetCornerRadiusAll(cornerRadius);
         style.SetContentMargin(Side.Left, paddingH);
         style.SetContentMargin(Side.Right, paddingH);
         style.SetContentMargin(Side.Top, paddingV);
@@ -136,9 +233,9 @@ public static class UiThemeHelper
     }
 
     /// <summary>
-    /// Creates a flat metallic button <see cref="StyleBoxFlat"/> with uniform borders and inner padding.
+    /// Creates an ornate forged-iron &amp; beveled bronze 9-slice <see cref="StyleBox"/> button style.
     /// </summary>
-    public static StyleBoxFlat CreateButtonStyle(
+    public static StyleBox CreateButtonStyle(
         Color bgColor,
         Color borderColor,
         int borderWidth = 1,
@@ -146,13 +243,29 @@ public static class UiThemeHelper
         int paddingH = 12,
         int paddingV = 8)
     {
-        var style = new StyleBoxFlat
+        if (RenderingServer.GetRenderingDevice() is null)
         {
-            BgColor = bgColor,
-            BorderColor = borderColor
+            var flat = new StyleBoxFlat { BgColor = bgColor, BorderColor = borderColor };
+            flat.SetBorderWidthAll(borderWidth);
+            flat.SetCornerRadiusAll(cornerRadius);
+            flat.SetContentMargin(Side.Left, paddingH);
+            flat.SetContentMargin(Side.Right, paddingH);
+            flat.SetContentMargin(Side.Top, paddingV);
+            flat.SetContentMargin(Side.Bottom, paddingV);
+            return flat;
+        }
+
+        ImageTexture nineSlice = GetOrCreateNineSliceTexture(bgColor, borderColor, Math.Clamp(borderWidth, 1, 3), isButton: true);
+        var style = new StyleBoxTexture
+        {
+            Texture = nineSlice,
+            TextureMarginLeft = 14f,
+            TextureMarginRight = 14f,
+            TextureMarginTop = 14f,
+            TextureMarginBottom = 14f,
+            AxisStretchHorizontal = StyleBoxTexture.AxisStretchMode.Stretch,
+            AxisStretchVertical = StyleBoxTexture.AxisStretchMode.Stretch
         };
-        style.SetBorderWidthAll(borderWidth);
-        style.SetCornerRadiusAll(cornerRadius);
         style.SetContentMargin(Side.Left, paddingH);
         style.SetContentMargin(Side.Right, paddingH);
         style.SetContentMargin(Side.Top, paddingV);
@@ -160,8 +273,165 @@ public static class UiThemeHelper
         return style;
     }
 
+    private static ImageTexture GetOrCreateNineSliceTexture(Color bg, Color border, int borderWidth, bool isButton)
+    {
+        ulong key = PackStyleKey(bg, border, borderWidth, isButton);
+        if (CachedNineSliceTextures.TryGetValue(key, out ImageTexture? cached) && GodotObject.IsInstanceValid(cached))
+        {
+            return cached;
+        }
+
+        if (CachedNineSliceTextures.Count > 96)
+        {
+            CachedNineSliceTextures.Clear();
+        }
+
+        EnsureSlateGrainLoaded();
+        int size = isButton ? 96 : 128;
+        Image img = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+
+        int rivetPos = isButton ? 7 : 9;
+        int bracketLen = isButton ? 13 : 18;
+        int innerGroove = borderWidth + 3;
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)(size - 1);
+            // Top-lit sheen (+16% at top, -12% at bottom) for chiseled 3D relief
+            float vertShade = isButton
+                ? Mathf.Lerp(1.22f, 0.84f, v)
+                : Mathf.Lerp(1.14f, 0.88f, v);
+
+            for (int x = 0; x < size; x++)
+            {
+                int dx = Math.Min(x, size - 1 - x);
+                int dy = Math.Min(y, size - 1 - y);
+                int edgeDist = Math.Min(dx, dy);
+
+                // Octagonal Nordic chamfered corners
+                if (dx + dy < 3)
+                {
+                    img.SetPixel(x, y, new Color(0f, 0f, 0f, 0f));
+                    continue;
+                }
+
+                // Sample authentic carved Lapland slate grain
+                float grain = SampleSlateGrain(x, y, size);
+                float edgeVignette = Mathf.Clamp((edgeDist / 24f), 0.78f, 1.04f);
+
+                float shade = vertShade * grain * edgeVignette;
+                Color px = new(
+                    Mathf.Clamp(bg.R * shade, 0f, 1f),
+                    Mathf.Clamp(bg.G * shade, 0f, 1f),
+                    Mathf.Clamp(bg.B * shade, 0f, 1f),
+                    bg.A);
+
+                // Outer forged metal frame + corner L-brackets
+                bool inOuterBorder = edgeDist < borderWidth || (dx + dy == 3) || (dx + dy == 4);
+                bool inCornerBracket = (dx < bracketLen && dy < bracketLen) && (dx < borderWidth + 1 || dy < borderWidth + 1);
+                if (inOuterBorder || inCornerBracket)
+                {
+                    bool topOrLeft = y < size / 2 || x < borderWidth + 1;
+                    float bevel = topOrLeft ? 1.24f : 0.76f;
+                    px = new Color(
+                        Mathf.Clamp(border.R * bevel, 0f, 1f),
+                        Mathf.Clamp(border.G * bevel, 0f, 1f),
+                        Mathf.Clamp(border.B * bevel, 0f, 1f),
+                        Mathf.Max(0.92f, border.A));
+                }
+                else if (edgeDist == borderWidth)
+                {
+                    // Dark recessed groove inside metal lip
+                    px = new Color(px.R * 0.48f, px.G * 0.48f, px.B * 0.52f, bg.A);
+                }
+                else if (!isButton && edgeDist == innerGroove)
+                {
+                    // Subtle inner filigree bronze-iron hairline on panels
+                    px = px.Lerp(new Color(border.R * 0.85f, border.G * 0.82f, border.B * 0.75f, bg.A), 0.36f);
+                }
+
+                // Hammered circular corner rivets
+                int rx = Math.Min(Math.Abs(x - rivetPos), Math.Abs(x - (size - 1 - rivetPos)));
+                int ry = Math.Min(Math.Abs(y - rivetPos), Math.Abs(y - (size - 1 - rivetPos)));
+                int rDistSq = (rx * rx) + (ry * ry);
+                if (rDistSq <= 4)
+                {
+                    float rivetHighlight = rDistSq <= 1 ? 1.38f : 0.92f;
+                    px = new Color(
+                        Mathf.Clamp(border.R * rivetHighlight + 0.08f, 0f, 1f),
+                        Mathf.Clamp(border.G * rivetHighlight + 0.06f, 0f, 1f),
+                        Mathf.Clamp(border.B * rivetHighlight + 0.03f, 0f, 1f),
+                        1.0f);
+                }
+
+                img.SetPixel(x, y, px);
+            }
+        }
+
+        ImageTexture created = ImageTexture.CreateFromImage(img);
+        CachedNineSliceTextures[key] = created;
+        return created;
+    }
+
+    private static void EnsureSlateGrainLoaded()
+    {
+        if (_slateChecked)
+        {
+            return;
+        }
+        _slateChecked = true;
+
+        string absPath = ProjectSettings.GlobalizePath(CarvedSlatePath);
+        if (System.IO.File.Exists(absPath))
+        {
+            var raw = new Image();
+            if (raw.Load(absPath) == Error.Ok)
+            {
+                // Crop center region (avoiding painted outer filigree so grain tiles smoothly) and resize to 128x128
+                int w = raw.GetWidth();
+                int h = raw.GetHeight();
+                Rect2I centerCrop = new(w / 5, h / 5, (w * 3) / 5, (h * 3) / 5);
+                Image cropped = raw.GetRegion(centerCrop);
+                cropped.Resize(128, 128, Image.Interpolation.Bilinear);
+                _slateGrainSample = cropped;
+            }
+        }
+    }
+
+    private static float SampleSlateGrain(int x, int y, int size)
+    {
+        if (_slateGrainSample is not null)
+        {
+            int sx = (x * 127) / Math.Max(1, size - 1);
+            int sy = (y * 127) / Math.Max(1, size - 1);
+            Color c = _slateGrainSample.GetPixel(sx, sy);
+            float lum = (c.R * 0.3f) + (c.G * 0.59f) + (c.B * 0.11f);
+            // Remap subtle slate stone fracture luminance around 1.0 (0.82 .. 1.24)
+            return Mathf.Clamp(0.80f + (lum * 3.2f), 0.80f, 1.26f);
+        }
+
+        // Procedural fallback hash grain
+        int h = (x * 374761393) ^ (y * 668265263);
+        h = (h ^ (h >> 13)) * 1274126177;
+        float n = ((h & 0xFF) / 255f) - 0.5f;
+        return 1.0f + (n * 0.14f);
+    }
+
+    private static ulong PackStyleKey(Color bg, Color border, int bw, bool isButton)
+    {
+        ulong r1 = (ulong)Math.Clamp((int)(bg.R * 63f), 0, 63);
+        ulong g1 = (ulong)Math.Clamp((int)(bg.G * 63f), 0, 63);
+        ulong b1 = (ulong)Math.Clamp((int)(bg.B * 63f), 0, 63);
+        ulong a1 = (ulong)Math.Clamp((int)(bg.A * 31f), 0, 31);
+        ulong r2 = (ulong)Math.Clamp((int)(border.R * 63f), 0, 63);
+        ulong g2 = (ulong)Math.Clamp((int)(border.G * 63f), 0, 63);
+        ulong b2 = (ulong)Math.Clamp((int)(border.B * 63f), 0, 63);
+        ulong flags = ((ulong)(bw & 7) << 1) | (isButton ? 1UL : 0UL);
+        return r1 | (g1 << 6) | (b1 << 12) | (a1 << 18) | (r2 << 23) | (g2 << 29) | (b2 << 35) | (flags << 41);
+    }
+
     /// <summary>
-    /// Applies consistent Nordic iron-and-gold styling to a <see cref="Button"/>.
+    /// Applies consistent Nordic forged-bronze &amp; carved-iron styling to a <see cref="Button"/>.
     /// </summary>
     public static void ApplyButtonTheme(
         Button button,
@@ -170,19 +440,19 @@ public static class UiThemeHelper
         int fontSize = 15)
     {
         Color normalBg = isPrimary
-            ? new Color(0.22f, 0.16f, 0.08f, 0.96f)
+            ? new Color(0.25f, 0.17f, 0.08f, 0.98f)
             : isDanger
-                ? new Color(0.22f, 0.08f, 0.09f, 0.95f)
+                ? new Color(0.24f, 0.08f, 0.09f, 0.97f)
                 : CardBg;
         Color hoverBg = isPrimary
-            ? new Color(0.31f, 0.22f, 0.10f, 0.98f)
+            ? new Color(0.35f, 0.24f, 0.11f, 0.99f)
             : isDanger
-                ? new Color(0.33f, 0.11f, 0.12f, 0.98f)
+                ? new Color(0.35f, 0.11f, 0.12f, 0.99f)
                 : CardHoverBg;
         Color pressedBg = isPrimary
-            ? new Color(0.16f, 0.11f, 0.05f, 0.98f)
+            ? new Color(0.16f, 0.11f, 0.05f, 0.99f)
             : CardPressedBg;
-        Color disabledBg = new(0.07f, 0.07f, 0.085f, 0.78f);
+        Color disabledBg = new(0.065f, 0.068f, 0.082f, 0.80f);
 
         Color normalBorder = isPrimary
             ? GoldAccent
@@ -198,9 +468,9 @@ public static class UiThemeHelper
         int borderWidth = isPrimary ? 2 : 1;
 
         button.AddThemeStyleboxOverride("normal", CreateButtonStyle(normalBg, normalBorder, borderWidth));
-        button.AddThemeStyleboxOverride("hover", CreateButtonStyle(hoverBg, hoverBorder, borderWidth));
-        button.AddThemeStyleboxOverride("pressed", CreateButtonStyle(pressedBg, GoldAccent, borderWidth));
-        button.AddThemeStyleboxOverride("focus", CreateButtonStyle(hoverBg, GoldAccent, borderWidth));
+        button.AddThemeStyleboxOverride("hover", CreateButtonStyle(hoverBg, hoverBorder, 2));
+        button.AddThemeStyleboxOverride("pressed", CreateButtonStyle(pressedBg, GoldAccent, 2));
+        button.AddThemeStyleboxOverride("focus", CreateButtonStyle(hoverBg, GoldAccent, 2));
         button.AddThemeStyleboxOverride("disabled", CreateButtonStyle(disabledBg, IronBorder, 1));
 
         button.AddThemeColorOverride("font_color", isPrimary ? PaleGoldText : ParchmentText);
@@ -213,7 +483,7 @@ public static class UiThemeHelper
     }
 
     /// <summary>
-    /// Applies dark card styling with a custom border color (such as an item rarity or selection highlight) to a <see cref="Button"/>.
+    /// Applies carved-slate card styling with a custom border color (such as item rarity or selection highlight) to a <see cref="Button"/>.
     /// </summary>
     public static void ApplyCardButtonTheme(
         Button button,
@@ -222,8 +492,8 @@ public static class UiThemeHelper
         int paddingH = 10,
         int paddingV = 8)
     {
-        Color bg = isSelected ? new Color(0.165f, 0.153f, 0.141f, 0.98f) : CardBg;
-        Color hoverBg = new(0.195f, 0.180f, 0.165f, 0.99f);
+        Color bg = isSelected ? new Color(0.185f, 0.162f, 0.125f, 0.99f) : CardBg;
+        Color hoverBg = new(0.205f, 0.184f, 0.155f, 0.99f);
         Color effectiveBorder = isSelected ? GoldAccent : borderColor;
         int width = isSelected ? 2 : 1;
 
@@ -251,7 +521,7 @@ public static class UiThemeHelper
     }
 
     /// <summary>
-    /// Applies metallic background and colored fill <see cref="StyleBoxFlat"/> overrides to a <see cref="ProgressBar"/>.
+    /// Applies metallic background and beveled fill overrides to a <see cref="ProgressBar"/>.
     /// </summary>
     public static void ApplyProgressBarTheme(
         ProgressBar bar,
@@ -262,8 +532,8 @@ public static class UiThemeHelper
     {
         var bg = new StyleBoxFlat
         {
-            BgColor = bgColor ?? new Color(0.035f, 0.038f, 0.050f, 0.96f),
-            BorderColor = borderColor ?? IronBorder
+            BgColor = bgColor ?? new Color(0.032f, 0.036f, 0.048f, 0.96f),
+            BorderColor = borderColor ?? BronzeBorder
         };
         bg.SetBorderWidthAll(1);
         bg.SetCornerRadiusAll(cornerRadius);
@@ -271,9 +541,12 @@ public static class UiThemeHelper
         var fill = new StyleBoxFlat
         {
             BgColor = fillColor,
-            BorderColor = new Color(fillColor.R, fillColor.G, fillColor.B, 0.35f)
+            BorderColor = new Color(MathF.Min(1f, fillColor.R * 1.35f), MathF.Min(1f, fillColor.G * 1.35f), MathF.Min(1f, fillColor.B * 1.35f), 0.65f)
         };
-        fill.SetBorderWidthAll(1);
+        fill.BorderWidthTop = 2;
+        fill.BorderWidthBottom = 0;
+        fill.BorderWidthLeft = 0;
+        fill.BorderWidthRight = 1;
         fill.SetCornerRadiusAll(cornerRadius);
 
         bar.AddThemeStyleboxOverride("background", bg);
@@ -281,7 +554,7 @@ public static class UiThemeHelper
     }
 
     /// <summary>
-    /// Creates a styled gold section header <see cref="Label"/>.
+    /// Creates a styled gold section header <see cref="Label"/> with crisp dark shadow outline.
     /// </summary>
     public static Label CreateSectionHeader(string text, int fontSize = 18)
     {
@@ -291,6 +564,8 @@ public static class UiThemeHelper
             VerticalAlignment = VerticalAlignment.Center
         };
         label.AddThemeColorOverride("font_color", GoldAccent);
+        label.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.02f, 0.03f, 0.92f));
+        label.AddThemeConstantOverride("outline_size", 4);
         label.AddThemeFontSizeOverride("font_size", fontSize);
         return label;
     }
@@ -314,76 +589,59 @@ public static class UiThemeHelper
             label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         }
         label.AddThemeColorOverride("font_color", color ?? ParchmentText);
+        label.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.02f, 0.03f, 0.72f));
+        label.AddThemeConstantOverride("outline_size", 2);
         label.AddThemeFontSizeOverride("font_size", fontSize);
         return label;
     }
 
     /// <summary>
-    /// Creates a thin horizontal bronze divider line.
+    /// Creates an ornate horizontal Nordic runic filigree divider with central diamond knotwork.
     /// </summary>
     public static ColorRect CreateDivider(Color? color = null, float height = 1.0f)
     {
-        return new ColorRect
+        return new NordicRunicDivider
         {
-            Color = color ?? new Color(BronzeBorder.R, BronzeBorder.G, BronzeBorder.B, 0.55f),
-            CustomMinimumSize = new Vector2(0f, height),
+            Color = Colors.Transparent,
+            AccentColor = color ?? BronzeBorder,
+            LineThickness = MathF.Max(1.2f, height),
+            CustomMinimumSize = new Vector2(0f, MathF.Max(10f, height + 8f)),
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
     }
 
-    /// <summary>
-    /// Formats an <see cref="EquipmentSlot"/> value into a clean UI display name.
-    /// </summary>
-    public static string FormatSlotName(EquipmentSlot slot)
+    public static string FormatSlotName(EquipmentSlot slot) => slot switch
     {
-        return slot switch
-        {
-            EquipmentSlot.Helm => "Helm",
-            EquipmentSlot.Chest => "Chest",
-            EquipmentSlot.Gloves => "Gloves",
-            EquipmentSlot.Pants => "Pants",
-            EquipmentSlot.Boots => "Boots",
-            EquipmentSlot.Amulet => "Amulet",
-            EquipmentSlot.Ring1 => "Ring 1",
-            EquipmentSlot.Ring2 => "Ring 2",
-            EquipmentSlot.MainHand => "Main Hand",
-            EquipmentSlot.OffHand => "Off-Hand",
-            EquipmentSlot.Relic => "Relic",
-            _ => slot.ToString()
-        };
-    }
+        EquipmentSlot.Helm => "Helm",
+        EquipmentSlot.Chest => "Chest",
+        EquipmentSlot.Gloves => "Gloves",
+        EquipmentSlot.Pants => "Pants",
+        EquipmentSlot.Boots => "Boots",
+        EquipmentSlot.Amulet => "Amulet",
+        EquipmentSlot.Ring1 => "Ring 1",
+        EquipmentSlot.Ring2 => "Ring 2",
+        EquipmentSlot.MainHand => "Main Hand",
+        EquipmentSlot.OffHand => "Off-Hand",
+        EquipmentSlot.Relic => "Relic",
+        _ => slot.ToString()
+    };
 
-    /// <summary>
-    /// Formats a <see cref="CharacterClassType"/> into its English and mythic Finnish title.
-    /// </summary>
-    public static string FormatClassName(CharacterClassType classType)
+    public static string FormatClassName(CharacterClassType classType) => classType switch
     {
-        return classType switch
-        {
-            CharacterClassType.Warrior => "Warrior (Soturi)",
-            CharacterClassType.Sorcerer => "Sorcerer (Tietäjä)",
-            _ => classType.ToString()
-        };
-    }
+        CharacterClassType.Warrior => "Warrior (Soturi)",
+        CharacterClassType.Sorcerer => "Sorcerer (Tietäjä)",
+        _ => classType.ToString()
+    };
 
-    /// <summary>
-    /// Formats an item's general category type (treating both Ring1 and Ring2 items simply as "Ring" when in a bag).
-    /// </summary>
     public static string FormatItemSlotCategory(EquipmentSlot slot, bool isEquippedSlotLabel = false)
     {
         if (!isEquippedSlotLabel && slot is EquipmentSlot.Ring1 or EquipmentSlot.Ring2)
         {
             return "Ring";
         }
-
         return FormatSlotName(slot);
     }
 
-    /// <summary>
-    /// Builds rich BBCode text describing an <see cref="ItemData"/> instance for tooltips and inspection cards,
-    /// highlighting <see cref="ItemData.UpgradeRank"/> (<c>+1%..+20%</c> all stats), <see cref="ItemAffix.IsCrafted"/> tempered status,
-    /// and displaying Mythic/Unique lore flavor text.
-    /// </summary>
     public static string BuildItemRichBbcode(ItemData item, int playerLevel, bool isEquipped, ItemData? compareAgainst = null)
     {
         var sb = new StringBuilder();
@@ -448,7 +706,6 @@ public static class UiThemeHelper
         }
         sb.AppendLine($"[b][color=#f0dcad]{baseStatLabel}[/color][/b]{baseDeltaTag}");
 
-        // Place Tempered Mod (1/1) right beneath the Base Stat so you NEVER have to scroll to see it!
         if (temperedAffix is not null)
         {
             float effTemperVal = item.GetEffectiveAffixValue(temperedAffix);
@@ -488,9 +745,6 @@ public static class UiThemeHelper
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Escapes square brackets in dynamic text before embedding into Godot BBCode strings.
-    /// </summary>
     public static string EscapeBbcode(string text)
     {
         return text
