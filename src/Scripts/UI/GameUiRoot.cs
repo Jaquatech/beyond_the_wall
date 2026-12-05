@@ -30,6 +30,7 @@ public partial class GameUiRoot : CanvasLayer
     private QuestJournalPanel _questJournalPanel = null!;
     private NpcDialoguePanel _npcDialoguePanel = null!;
     private SystemPausePanel _systemPausePanel = null!;
+    private ActOneVictoryOverlay _victoryOverlay = null!;
     private DeathRecapOverlay _deathRecapOverlay = null!;
 
     private bool _isHeadless;
@@ -102,6 +103,7 @@ public partial class GameUiRoot : CanvasLayer
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _victoryOverlay.Visible = false;
         _deathRecapOverlay.Visible = false;
 
         SyncModalAndMouseState();
@@ -168,7 +170,7 @@ public partial class GameUiRoot : CanvasLayer
 
         if (isEscOrStart)
         {
-            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible)
+            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _victoryOverlay.Visible)
             {
                 CloseAllModals();
             }
@@ -435,6 +437,22 @@ public partial class GameUiRoot : CanvasLayer
         }
     }
 
+    /// <summary>
+    /// Opens the celebratory Act I Completion Herald card when crossing Beyond the Wall.
+    /// </summary>
+    public void ShowActOneVictoryHerald()
+    {
+        if (GameSession.Instance?.ActiveCharacter is not { } hero)
+        {
+            return;
+        }
+
+        CloseAllModalsInternal();
+        _victoryOverlay.RefreshForHero(hero);
+        _victoryOverlay.Visible = true;
+        SyncModalAndMouseState();
+    }
+
     private void BuildOverlays()
     {
         _hudOverlay = new HudOverlay { Name = "HudOverlay" };
@@ -460,6 +478,9 @@ public partial class GameUiRoot : CanvasLayer
 
         _systemPausePanel = new SystemPausePanel { Name = "SystemPausePanel" };
         AddChild(_systemPausePanel);
+
+        _victoryOverlay = new ActOneVictoryOverlay { Name = "ActOneVictoryOverlay" };
+        AddChild(_victoryOverlay);
 
         _deathRecapOverlay = new DeathRecapOverlay { Name = "DeathRecapOverlay" };
         AddChild(_deathRecapOverlay);
@@ -487,6 +508,7 @@ public partial class GameUiRoot : CanvasLayer
         _worldMapPanel.CloseRequested += CloseAllModals;
         _questJournalPanel.CloseRequested += CloseAllModals;
         _npcDialoguePanel.CloseRequested += CloseAllModals;
+        _victoryOverlay.ContinueAdventureRequested += CloseAllModals;
 
         _systemPausePanel.ResumeRequested += CloseAllModals;
         _systemPausePanel.ReturnToCharacterSelectRequested += OnReturnToCharacterSelect;
@@ -562,6 +584,7 @@ public partial class GameUiRoot : CanvasLayer
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _victoryOverlay.Visible = false;
         _deathRecapOverlay.Visible = false;
     }
 
@@ -573,7 +596,8 @@ public partial class GameUiRoot : CanvasLayer
             || _worldMapPanel.Visible
             || _questJournalPanel.Visible
             || _npcDialoguePanel.Visible
-            || _systemPausePanel.Visible;
+            || _systemPausePanel.Visible
+            || _victoryOverlay.Visible;
     }
 
     private void SyncModalAndMouseState()

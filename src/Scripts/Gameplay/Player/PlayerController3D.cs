@@ -405,6 +405,15 @@ namespace BeyondTheWall.Gameplay.Player
             QuestService.CheckPlayerLocationObjectives(GlobalPosition);
             BeyondTheWall.UI.WorldMapService.RevealAround(GlobalPosition, 58f);
 
+            if (GlobalPosition.Z < -728.5f &&
+                GameSession.Instance?.ActiveCharacter is { GateTrialCompleted: true, BeyondTheWallHeraldShown: false } victorHero)
+            {
+                victorHero.BeyondTheWallHeraldShown = true;
+                NordicAudioService.Play(NordicSfxKind.LevelUpHorn);
+                GameSession.Instance.SaveActiveCharacter();
+                BeyondTheWall.UI.GameUiRoot.Instance?.ShowActOneVictoryHerald();
+            }
+
             if (IsActionJustPressedSafe("use_potion"))
             {
                 if (GameSession.Instance?.TryUsePotion() == true)

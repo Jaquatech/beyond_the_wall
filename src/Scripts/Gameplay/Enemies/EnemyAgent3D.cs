@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
@@ -977,6 +978,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             }
         }
 
+        NordicAudioService.Play(executed == BossPhaseKind.FrostNova
+            ? NordicSfxKind.FrostWind
+            : NordicSfxKind.HeavySlam);
+
         SpawnBurstRingVfx(
             impactCenter,
             radius,
@@ -1192,14 +1197,20 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (Archetype == EnemyArchetype.VornaGateWarden)
         {
-            if (session?.ActiveCharacter is not null)
+            if (session?.ActiveCharacter is { } hero)
             {
-                session.ActiveCharacter.GateTrialCompleted = true;
+                hero.GateTrialCompleted = true;
+                hero.CraftingMaterials[CraftingService.MaterialHeartOfPohjola] =
+                    hero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialHeartOfPohjola, 0) + 2;
+                hero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
+                    hero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 5;
                 session.SaveActiveCharacter();
             }
 
+            NordicAudioService.Play(NordicSfxKind.LevelUpHorn);
             LaplandWorldBuilder.Instance?.OpenRoutamuuriGate();
-            session?.PostNotification("Vorna has fallen! The Routamuuri Gate stands open!");
+            session?.PostNotification(
+                "★ Vorna has fallen! The Routamuuri Gate stands open! (+2 Heart of Pohjola, +5 Ukonkivi)");
 
             long bossGold = Random.Shared.Next(380, 521);
             LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), bossGold);
@@ -1220,6 +1231,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (Archetype == EnemyArchetype.RimeSwornGeneral)
         {
+            if (session?.ActiveCharacter is { } genHero)
+            {
+                genHero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
+                    genHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 1;
+            }
+
             long eliteGold = Random.Shared.Next(85, 145);
             LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), eliteGold);
 
