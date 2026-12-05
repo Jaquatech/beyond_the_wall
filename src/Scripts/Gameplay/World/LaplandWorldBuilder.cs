@@ -25,15 +25,15 @@ public enum LaplandLightingMode
 /// </summary>
 public partial class LaplandWorldBuilder : Node3D
 {
-    private const float TerrainMinX = -248f;
-    private const float TerrainMaxX = 248f;
+    private const float TerrainMinX = -480f;
+    private const float TerrainMaxX = 480f;
     private const float TerrainMinZ = -760f;
     private const float TerrainMaxZ = 80f;
     private const float GridStep = 2.0f;
     private const float CrucibleCenterZ = -685f;
     private const float RoutamuuriWallZ = -725f;
 
-    // 6 Scenic POI centers spread across East, Center & West.
+    // Scenic POI centers & 3 far-flung Witcher-style Occupied Outpost Camps spread across the widened 960m Frontier!
     private static readonly Vector2 VillageCenter = new(0f, 0f);
     private static readonly Vector2 JoulupukkiSleighSiteCenter = new(-44f, -92f);
     private static readonly Vector2 BirchGroveCenter = new(115f, -95f);
@@ -42,9 +42,12 @@ public partial class LaplandWorldBuilder : Node3D
     private static readonly Vector2 BearWoodsCenter = new(-135f, -295f);
     private static readonly Vector2 MireBoardwalkCenter = new(-95f, -455f);
     private static readonly Vector2 SeitaCircleCenter = new(110f, -475f);
+    private static readonly Vector2 KemijokiCampCenter = new(355f, -195f);
+    private static readonly Vector2 TornioCampCenter = new(-360f, -345f);
+    private static readonly Vector2 PohjanmaaCampCenter = new(350f, -515f);
     private static readonly Vector2 CrucibleCenter = new(0f, CrucibleCenterZ);
 
-    // Branching footpath segments linking Rovakylä to East, West, Central, and Northern landmarks.
+    // Branching footpath segments linking Rovakylä to East, West, Central, Northern landmarks, and the 3 Outer Outpost Camps.
     private static readonly (Vector2 A, Vector2 B)[] FootpathSegments =
     {
         (new Vector2(0f, 0f), new Vector2(0f, -240f)),
@@ -57,7 +60,14 @@ public partial class LaplandWorldBuilder : Node3D
         (new Vector2(0f, -18f), new Vector2(-95f, -135f)),
         (new Vector2(-95f, -135f), BearWoodsCenter),
         (BearWoodsCenter, MireBoardwalkCenter),
-        (MireBoardwalkCenter, new Vector2(0f, -640f))
+        (MireBoardwalkCenter, new Vector2(0f, -640f)),
+        // Outer frontier roads leading out to the 3 Occupied Outpost Camps
+        (BirchGroveCenter, new Vector2(235f, -152f)),
+        (new Vector2(235f, -152f), new Vector2(328f, -195f)),
+        (BearWoodsCenter, new Vector2(-248f, -324f)),
+        (new Vector2(-248f, -324f), new Vector2(-333f, -345f)),
+        (SeitaCircleCenter, new Vector2(232f, -496f)),
+        (new Vector2(232f, -496f), new Vector2(323f, -515f))
     };
 
     private Node3D? _gateLeftPivot;
@@ -66,6 +76,7 @@ public partial class LaplandWorldBuilder : Node3D
     private StandardMaterial3D? _gateRuneMaterial;
     private Node3D? _waypointBeaconRoot;
     private readonly System.Collections.Generic.List<RoadsideSignpostInfo> _roadsideSignposts = new();
+    private readonly System.Collections.Generic.List<OccupiedStronghold3D> _occupiedStrongholds = new();
     private bool _subscribedToSession;
 
     // Dynamic Nordic Sun / Ruska Sunset / Moonlit Polar Night state
@@ -100,6 +111,11 @@ public partial class LaplandWorldBuilder : Node3D
     /// Read-only list of all Roadside Signposts placed across Act I.
     /// </summary>
     public System.Collections.Generic.IReadOnlyList<RoadsideSignpostInfo> RoadsideSignposts => _roadsideSignposts;
+
+    /// <summary>
+    /// Read-only list of the 3 <i>Witcher</i>-style Occupied Outpost Camps across the outer Lapland Frontier.
+    /// </summary>
+    public System.Collections.Generic.IReadOnlyList<OccupiedStronghold3D> OccupiedStrongholds => _occupiedStrongholds;
 
     /// <summary>Singleton instance for world queries and gate triggers.</summary>
     public static LaplandWorldBuilder? Instance { get; private set; }
@@ -166,6 +182,7 @@ public partial class LaplandWorldBuilder : Node3D
 
         _waypointBeaconRoot?.QueueFree();
         _roadsideSignposts.Clear();
+        _occupiedStrongholds.Clear();
         // and only render the fallback ArrayMesh when Terrain3D is inactive (e.g., --headless mode).
         BuildExactJoltHeightmapCollision();
         if (!terrain3DActive)
@@ -191,6 +208,7 @@ public partial class LaplandWorldBuilder : Node3D
         SpawnRunicTreasureCaches();
         SpawnSeitaBlessingShrines();
         SpawnCursedCairnEvents();
+        SpawnOccupiedStrongholds();
         SpawnFrontierEnemies();
 
         if (GameSession.Instance is not null)
@@ -271,36 +289,122 @@ public partial class LaplandWorldBuilder : Node3D
     public const float RovakylaTownForgeRadius = 28.0f;
 
     /// <summary>
-    /// Returns true when the player is inside Rovakylä Village safe hub (allowing town-only Forge salvaging &amp; crafting).
+    /// Returns true when the player is inside Rovakylä Village safe hub.
     /// </summary>
     public bool IsPlayerInRovakylaTown(Vector3 playerPos, float radius = RovakylaTownForgeRadius)
     {
         float dx = playerPos.X - VillageCenter.X;
         float dz = playerPos.Z - VillageCenter.Y;
         float distSq = (dx * dx) + (dz * dz);
-        return distSq <= (radius * radius) || IsPlayerNearForge(playerPos, 6.0f);
+        return distSq <= (radius * radius);
     }
 
     /// <summary>
-    /// Returns true when the player position is within interaction distance of the Rovakylä Blacksmith Forge.
+    /// Returns true when the player is inside Rovakylä Village OR inside any <b>Liberated Outpost Camp</b>
+    /// (allowing full Blacksmith Forge [F], Personal Class Strongbox [B], and Waystone Portal [V] access!).
+    /// </summary>
+    public bool IsPlayerInSafeSettlement(Vector3 playerPos)
+    {
+        if (IsPlayerInRovakylaTown(playerPos) || IsPlayerNearForge(playerPos, 6.0f))
+        {
+            return true;
+        }
+
+        foreach (OccupiedStronghold3D camp in _occupiedStrongholds)
+        {
+            if (IsInstanceValid(camp) && camp.IsLiberatedForActiveHero)
+            {
+                float dx = playerPos.X - camp.GlobalPosition.X;
+                float dz = playerPos.Z - camp.GlobalPosition.Z;
+                if ((dx * dx) + (dz * dz) <= (OccupiedStronghold3D.SafeSettlementRadius * OccupiedStronghold3D.SafeSettlementRadius))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// If the player is standing inside an <b>unliberated</b> Occupied Camp, returns that camp so UI hotkeys
+    /// (<c>[F]</c>, <c>[B]</c>, <c>[E]</c>) can explain that clearing the raiders &amp; Camp Boss unlocks its services.
+    /// </summary>
+    public OccupiedStronghold3D? FindContainingOccupiedStronghold(Vector3 playerPos)
+    {
+        foreach (OccupiedStronghold3D camp in _occupiedStrongholds)
+        {
+            if (IsInstanceValid(camp) && !camp.IsLiberatedForActiveHero)
+            {
+                float dx = playerPos.X - camp.GlobalPosition.X;
+                float dz = playerPos.Z - camp.GlobalPosition.Z;
+                if ((dx * dx) + (dz * dz) <= (34.0f * 34.0f))
+                {
+                    return camp;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Returns true when the player position is within interaction distance of Rovakylä's Blacksmith Forge
+    /// OR any <b>Liberated Outpost Camp's</b> Blacksmith Forge.
     /// </summary>
     public bool IsPlayerNearForge(Vector3 playerPos, float radius = 4.5f)
     {
         float dx = playerPos.X - ForgeWorldPosition.X;
         float dz = playerPos.Z - ForgeWorldPosition.Z;
-        float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
-        return horizontalDist <= radius && MathF.Abs(playerPos.Y - ForgeWorldPosition.Y) <= 3.0f;
+        if (MathF.Sqrt(dx * dx + dz * dz) <= radius && MathF.Abs(playerPos.Y - ForgeWorldPosition.Y) <= 3.0f)
+        {
+            return true;
+        }
+
+        foreach (OccupiedStronghold3D camp in _occupiedStrongholds)
+        {
+            if (IsInstanceValid(camp) && camp.IsLiberatedForActiveHero)
+            {
+                Vector3 fp = camp.ForgeWorldPosition;
+                float fdx = playerPos.X - fp.X;
+                float fdz = playerPos.Z - fp.Z;
+                if (MathF.Sqrt(fdx * fdx + fdz * fdz) <= radius && MathF.Abs(playerPos.Y - fp.Y) <= 3.2f)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
-    /// Returns true when the player position is within interaction distance of the Rovakylä Town Storage Strongbox.
+    /// Returns true when the player position is within interaction distance of Rovakylä's Town Storage Strongbox
+    /// OR any <b>Liberated Outpost Camp's</b> Personal Class Strongbox.
     /// </summary>
     public bool IsPlayerNearTownStash(Vector3 playerPos, float radius = 4.2f)
     {
         float dx = playerPos.X - StashWorldPosition.X;
         float dz = playerPos.Z - StashWorldPosition.Z;
-        float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
-        return horizontalDist <= radius && MathF.Abs(playerPos.Y - StashWorldPosition.Y) <= 3.0f;
+        if (MathF.Sqrt(dx * dx + dz * dz) <= radius && MathF.Abs(playerPos.Y - StashWorldPosition.Y) <= 3.0f)
+        {
+            return true;
+        }
+
+        foreach (OccupiedStronghold3D camp in _occupiedStrongholds)
+        {
+            if (IsInstanceValid(camp) && camp.IsLiberatedForActiveHero)
+            {
+                Vector3 sp = camp.StashWorldPosition;
+                float sdx = playerPos.X - sp.X;
+                float sdz = playerPos.Z - sp.Z;
+                if (MathF.Sqrt(sdx * sdx + sdz * sdz) <= radius && MathF.Abs(playerPos.Y - sp.Y) <= 3.2f)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -317,6 +421,22 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>
     /// Retroactively marks any wilderness signpost inside already-explored Fog-of-War cells as discovered.
     /// </summary>
+    private bool IsSignpostLockedByOccupiedCamp(BeyondTheWall.Core.Models.CharacterSaveData? character, string signpostId)
+    {
+        string? reqCamp = signpostId switch
+        {
+            "sign_camp_kemijoki" => "stronghold_kemijoki_mill",
+            "sign_camp_tornio" => "stronghold_tornio_wharf",
+            "sign_camp_pohjanmaa" => "stronghold_pohjanmaa_mine",
+            _ => null
+        };
+        if (reqCamp is null)
+        {
+            return false;
+        }
+        return character?.LiberatedStrongholdIds is null || !character.LiberatedStrongholdIds.Contains(reqCamp);
+    }
+
     public void SyncDiscoveredSignpostsFromFog(BeyondTheWall.Core.Models.CharacterSaveData character)
     {
         character.DiscoveredSignpostIds ??= new System.Collections.Generic.List<string>();
@@ -324,7 +444,9 @@ public partial class LaplandWorldBuilder : Node3D
 
         foreach (RoadsideSignpostInfo sign in _roadsideSignposts)
         {
-            if (sign.IsTownCrossroad || character.DiscoveredSignpostIds.Contains(sign.SignpostId))
+            if (sign.IsTownCrossroad ||
+                IsSignpostLockedByOccupiedCamp(character, sign.SignpostId) ||
+                character.DiscoveredSignpostIds.Contains(sign.SignpostId))
             {
                 continue;
             }
@@ -337,13 +459,18 @@ public partial class LaplandWorldBuilder : Node3D
     }
 
     /// <summary>
-    /// Returns true if <paramref name="sign"/> has been visited or explored by <paramref name="character"/>.
+    /// Returns true if <paramref name="sign"/> has been visited or explored by <paramref name="character"/>
+    /// (and, if attached to an Occupied Camp, that camp has been liberated!).
     /// </summary>
     public bool IsSignpostDiscovered(BeyondTheWall.Core.Models.CharacterSaveData character, RoadsideSignpostInfo sign)
     {
         if (sign.IsTownCrossroad)
         {
             return true;
+        }
+        if (IsSignpostLockedByOccupiedCamp(character, sign.SignpostId))
+        {
+            return false;
         }
 
         character.DiscoveredSignpostIds ??= new System.Collections.Generic.List<string>();
@@ -366,7 +493,9 @@ public partial class LaplandWorldBuilder : Node3D
 
         foreach (RoadsideSignpostInfo sign in _roadsideSignposts)
         {
-            if (sign.IsTownCrossroad || character.DiscoveredSignpostIds.Contains(sign.SignpostId))
+            if (sign.IsTownCrossroad ||
+                IsSignpostLockedByOccupiedCamp(character, sign.SignpostId) ||
+                character.DiscoveredSignpostIds.Contains(sign.SignpostId))
             {
                 continue;
             }
@@ -383,16 +512,17 @@ public partial class LaplandWorldBuilder : Node3D
     }
 
     /// <summary>
-    /// Finds the closest wilderness Roadside Signpost within <paramref name="maxRadius"/> that can teleport the hero back to Rovakylä Village.
+    /// Finds the closest unlocked wilderness Roadside Signpost within <paramref name="maxRadius"/>.
     /// </summary>
     public RoadsideSignpostInfo? FindNearestTeleportSignpost(Vector3 playerPos, float maxRadius = 4.8f)
     {
         RoadsideSignpostInfo? best = null;
         float bestSq = maxRadius * maxRadius;
+        var hero = GameSession.Instance?.ActiveCharacter;
 
         foreach (RoadsideSignpostInfo sign in _roadsideSignposts)
         {
-            if (sign.IsTownCrossroad)
+            if (sign.IsTownCrossroad || IsSignpostLockedByOccupiedCamp(hero, sign.SignpostId))
             {
                 continue;
             }
@@ -689,6 +819,18 @@ public partial class LaplandWorldBuilder : Node3D
         {
             return "Northern Snow Tundra & Routamuuri (Lv 16–20)";
         }
+        if (pos2D.DistanceTo(PohjanmaaCampCenter) < 48f)
+        {
+            return "Pohjanmaa Iron-Mine Stronghold (Lv 15–18)";
+        }
+        if (pos2D.DistanceTo(TornioCampCenter) < 48f)
+        {
+            return "Tornio Fjord-Wharf Camp (Lv 11–13)";
+        }
+        if (pos2D.DistanceTo(KemijokiCampCenter) < 48f)
+        {
+            return "Kemijoki Timber-Mill Camp (Lv 7–9)";
+        }
         if (pos2D.DistanceTo(MireBoardwalkCenter) < 62f)
         {
             return "Mustaneva Mire Boardwalks (Lv 10–15)";
@@ -793,6 +935,25 @@ public partial class LaplandWorldBuilder : Node3D
         float seitaDist = new Vector2(x, z).DistanceTo(SeitaCircleCenter);
         float seitaBlend = 1.0f - SmoothStep(14f, 26f, seitaDist);
         rawHeight = Mathf.Lerp(rawHeight, 8.6f, seitaBlend);
+
+        // 3 Fortified Outpost Camp Plateaus (Kemijoki +355,-195 | Tornio -360,-345 | Pohjanmaa +350,-515)
+        float kemijokiDist = new Vector2(x, z).DistanceTo(KemijokiCampCenter);
+        if (kemijokiDist < 38f)
+        {
+            rawHeight = Mathf.Lerp(rawHeight, 5.4f, 1.0f - SmoothStep(25.5f, 37.5f, kemijokiDist));
+        }
+
+        float tornioDist = new Vector2(x, z).DistanceTo(TornioCampCenter);
+        if (tornioDist < 38f)
+        {
+            rawHeight = Mathf.Lerp(rawHeight, 6.6f, 1.0f - SmoothStep(25.5f, 37.5f, tornioDist));
+        }
+
+        float pohjanmaaDist = new Vector2(x, z).DistanceTo(PohjanmaaCampCenter);
+        if (pohjanmaaDist < 38f)
+        {
+            rawHeight = Mathf.Lerp(rawHeight, 9.2f, 1.0f - SmoothStep(25.5f, 37.5f, pohjanmaaDist));
+        }
 
         // POI 6: Flat Gate Crucible Arena plateau around (0, -685).
         float crucibleDist = new Vector2(x, z).DistanceTo(CrucibleCenter);
@@ -933,14 +1094,10 @@ public partial class LaplandWorldBuilder : Node3D
             Terrain3DData data = terrain.Data;
             Vector2I[] regionCoords =
             {
-                new(-1, -3),
-                new(0, -3),
-                new(-1, -2),
-                new(0, -2),
-                new(-1, -1),
-                new(0, -1),
-                new(-1, 0),
-                new(0, 0)
+                new(-2, -3), new(-1, -3), new(0, -3), new(1, -3),
+                new(-2, -2), new(-1, -2), new(0, -2), new(1, -2),
+                new(-2, -1), new(-1, -1), new(0, -1), new(1, -1),
+                new(-2,  0), new(-1,  0), new(0,  0), new(1,  0)
             };
 
             const int regionSize = 256;
@@ -1213,8 +1370,8 @@ public partial class LaplandWorldBuilder : Node3D
 
     private void BuildExactJoltHeightmapCollision()
     {
-        const int minX = -256;
-        const int maxX = 256;
+        const int minX = -512;
+        const int maxX = 512;
         const int minZ = -768;
         const int maxZ = 96;
         int mapWidth = (maxX - minX) + 1;
@@ -1389,8 +1546,12 @@ public partial class LaplandWorldBuilder : Node3D
             groundColor = groundColor.Lerp(new Color(0.78f, 0.84f, 0.88f), shoreBlend * 0.85f);
         }
 
-        // Rovakylä Village sunlit sandy-gravel square.
-        float campDist = pos2D.DistanceTo(VillageCenter);
+        // Rovakylä Village & Outpost Camp sunlit sandy-gravel courtyards.
+        float campDist = MathF.Min(
+            pos2D.DistanceTo(VillageCenter),
+            MathF.Min(
+                pos2D.DistanceTo(KemijokiCampCenter),
+                MathF.Min(pos2D.DistanceTo(TornioCampCenter), pos2D.DistanceTo(PohjanmaaCampCenter))));
         if (campDist < 24f)
         {
             float plazaBlend = 1.0f - SmoothStep(14f, 24f, campDist);
@@ -1908,6 +2069,9 @@ public partial class LaplandWorldBuilder : Node3D
             ("sign_kontio_woods", -121.8f, -263.0f, 0.28f, "Kontio Bear Woods Signpost", "Lv 7–9  •  Western Grizzly Forest", "res://Assets/Storyboards/story_kontio_bear_woods.jpg", "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves\n[Press E — Waystone Map & Portal]", new Color(0.76f, 0.96f, 0.68f), false),
             ("sign_mustaneva_mire", -98.0f, -423.0f, 0.25f, "Mustaneva Mire Signpost", "Lv 10–15  •  Sunken Boardwalks & Wolverines", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli\n[Press E — Waystone Map & Portal]", new Color(0.62f, 0.90f, 1.0f), false),
             ("sign_ancient_seita", 107.2f, -445.0f, -0.25f, "Ancient Seita Signpost", "Lv 10–15  •  Seven Monoliths & Frost-Cultists", "res://Assets/Storyboards/story_seven_seita.jpg", "Ancient Seita Stone Circle (Lv 10–15)\nSacred Standing Stones & Rime-Sworn\n[Press E — Waystone Map & Portal]", new Color(0.72f, 0.88f, 1.0f), false),
+            ("sign_camp_kemijoki", 324.0f, -187.0f, -1.35f, "Kemijoki Outpost Signpost", "Lv 7–9  •  Liberated Eastern Mill Outpost", "res://Assets/Storyboards/story_kainuu_watchtower.jpg", "Kemijoki Timber-Mill Camp (Lv 7–9)\nBlacksmith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(1.0f, 0.78f, 0.38f), false),
+            ("sign_camp_tornio", -329.0f, -337.0f, 1.35f, "Tornio Wharf Signpost", "Lv 11–13  •  Liberated Western Wharf Outpost", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Tornio Fjord-Wharf Camp (Lv 11–13)\nBlacksmith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.68f, 0.92f, 1.0f), false),
+            ("sign_camp_pohjanmaa", 319.0f, -507.0f, -1.35f, "Pohjanmaa Mine Signpost", "Lv 15–18  •  Liberated Northern Mine Outpost", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Pohjanmaa Iron-Mine Stronghold (Lv 15–18)\nMaster-Smith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.76f, 0.90f, 1.0f), false),
             ("sign_gate_crucible", 5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Lv 16–20  •  Vorna's Northern Arena", "res://Assets/Storyboards/story_routamuuri_wall.jpg", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.42f, 0.36f), false)
         };
 
@@ -2421,13 +2585,12 @@ public partial class LaplandWorldBuilder : Node3D
 
         Random rng = new Random(1939);
 
-        // ~420 trees (autumn Ruska birches, Red Pines, snow-dusted northern spruces, and mire dead pines)
-        // distributed across the entire open X = -215 .. +215 Lapland expanse.
+        // ~740 trees distributed across the widened X = -455 .. +455 Lapland expanse.
         int treesPlaced = 0;
-        for (int attempt = 0; attempt < 2100 && treesPlaced < 420; attempt++)
+        for (int attempt = 0; attempt < 3600 && treesPlaced < 740; attempt++)
         {
             float tz = Mathf.Lerp(-708f, 58f, (float)rng.NextDouble());
-            float tx = Mathf.Lerp(-215f, 215f, (float)rng.NextDouble());
+            float tx = Mathf.Lerp(-455f, 455f, (float)rng.NextDouble());
 
             if (IsInProtectedClearZone(tx, tz))
             {
@@ -2481,12 +2644,12 @@ public partial class LaplandWorldBuilder : Node3D
             treesPlaced++;
         }
 
-        // ~170 Granite Boulders distributed across the open Lapland expanse.
+        // ~280 Granite Boulders distributed across the widened Lapland expanse.
         int bouldersPlaced = 0;
-        for (int attempt = 0; attempt < 900 && bouldersPlaced < 170; attempt++)
+        for (int attempt = 0; attempt < 1500 && bouldersPlaced < 280; attempt++)
         {
             float bz = Mathf.Lerp(-712f, 52f, (float)rng.NextDouble());
-            float bx = Mathf.Lerp(-214f, 214f, (float)rng.NextDouble());
+            float bx = Mathf.Lerp(-452f, 452f, (float)rng.NextDouble());
 
             if (IsInProtectedClearZone(bx, bz))
             {
@@ -2552,7 +2715,7 @@ public partial class LaplandWorldBuilder : Node3D
 
     private void BuildInstancedNordicGrass()
     {
-        const int maxInstances = 11000;
+        const int maxInstances = 16000;
         ArrayMesh tuftMesh = BuildCrossedGrassTuftMesh();
 
         Shader windShader = new Shader
@@ -2592,11 +2755,14 @@ void fragment() {
         int count = 0;
         for (int attempt = 0; attempt < maxInstances * 3 && count < maxInstances; attempt++)
         {
-            float gx = Mathf.Lerp(-215f, 215f, (float)rng.NextDouble());
+            float gx = Mathf.Lerp(-455f, 455f, (float)rng.NextDouble());
             float gz = Mathf.Lerp(-565f, 55f, (float)rng.NextDouble());
 
             Vector2 p2 = new(gx, gz);
             if (p2.DistanceTo(VillageCenter) < 16f ||
+                p2.DistanceTo(KemijokiCampCenter) < 26f ||
+                p2.DistanceTo(TornioCampCenter) < 26f ||
+                p2.DistanceTo(PohjanmaaCampCenter) < 26f ||
                 p2.DistanceTo(FrozenTarnCenter) < 28f ||
                 GetNearestFootpathDistance(gx, gz) < 3.4f)
             {
@@ -3056,9 +3222,9 @@ void sky() {
         Node3D vistaRoot = new Node3D { Name = "DistantLaplandHorizonVista" };
         AddChild(vistaRoot);
 
-        // Stitch directly just inside the Terrain3D outer perimeter (X in [-254..254], Z in [-766..254])
-        const float boxMinX = -253.5f;
-        const float boxMaxX = 253.5f;
+        // Stitch directly just inside the widened Terrain3D outer perimeter (X in [-512..512], Z in [-768..256])
+        const float boxMinX = -509.5f;
+        const float boxMaxX = 509.5f;
         const float boxMinZ = -765.5f;
         const float boxMaxZ = 253.5f;
         Vector2 center = new(0f, -256f);
@@ -3497,11 +3663,11 @@ void sky() {
 
         float gateGroundY = SampleLaplandHeight(0f, RoutamuuriWallZ);
 
-        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(219.8f, 24f, 7.0f) }, blackStoneMat, new Vector3(-115.1f, gateGroundY + 12f, RoutamuuriWallZ), withCollider: true);
-        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(219.8f, 24f, 7.0f) }, blackStoneMat, new Vector3(115.1f, gateGroundY + 12f, RoutamuuriWallZ), withCollider: true);
+        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(496.0f, 24f, 7.0f) }, blackStoneMat, new Vector3(-253.2f, gateGroundY + 12f, RoutamuuriWallZ), withCollider: true);
+        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(496.0f, 24f, 7.0f) }, blackStoneMat, new Vector3(253.2f, gateGroundY + 12f, RoutamuuriWallZ), withCollider: true);
 
-        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(220f, 1.5f, 7.4f) }, frostCapMat, new Vector3(-115.1f, gateGroundY + 24.4f, RoutamuuriWallZ), withCollider: false);
-        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(220f, 1.5f, 7.4f) }, frostCapMat, new Vector3(115.1f, gateGroundY + 24.4f, RoutamuuriWallZ), withCollider: false);
+        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(496.4f, 1.5f, 7.4f) }, frostCapMat, new Vector3(-253.2f, gateGroundY + 24.4f, RoutamuuriWallZ), withCollider: false);
+        AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(496.4f, 1.5f, 7.4f) }, frostCapMat, new Vector3(253.2f, gateGroundY + 24.4f, RoutamuuriWallZ), withCollider: false);
 
         foreach (int side in new[] { -1, 1 })
         {
@@ -3565,6 +3731,75 @@ void sky() {
         AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(4.7f, 0.45f, 0.75f) }, ironMat, new Vector3(centerX, 2.2f, 0f), withCollider: false);
         AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(4.7f, 0.45f, 0.75f) }, ironMat, new Vector3(centerX, 6.8f, 0f), withCollider: false);
         AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(0.45f, 4.2f, 0.82f) }, runeMat, new Vector3(centerX, 4.6f, 0f), withCollider: false);
+    }
+
+    private void SpawnOccupiedStrongholds()
+    {
+        Node3D campsRoot = new Node3D { Name = "OccupiedOutpostCamps" };
+        AddChild(campsRoot);
+
+        // 1. Far-East Kemijoki Timber-Mill Camp (+355, -195, ~405m from Rovakylä) — 34 Deserters + Camp Boss Rauta-Koura!
+        var kemijoki = OccupiedStronghold3D.Create(
+            "stronghold_kemijoki_mill",
+            "Kemijoki Timber-Mill Camp",
+            "sign_camp_kemijoki",
+            areaLevel: 8,
+            new Vector3(KemijokiCampCenter.X, SampleLaplandHeight(KemijokiCampCenter.X, KemijokiCampCenter.Y), KemijokiCampCenter.Y),
+            gateDirX: -1f,
+            raiderCount: 34,
+            EnemyArchetype.OutlawHighwayman,
+            EnemyArchetype.VikingRaider,
+            EnemyArchetype.RabidTimberWolf,
+            EnemyArchetype.DraugrBerserker,
+            "Rauta-Koura, Deserter Warlord",
+            ChampionAffixKind.BogIronPlated,
+            ChampionAffixKind.Bloodthirsty,
+            "npc_kemijoki_smith",
+            "npc_kemijoki_merchant");
+        campsRoot.AddChild(kemijoki);
+        _occupiedStrongholds.Add(kemijoki);
+
+        // 2. Far-West Tornio Fjord-Wharf Camp (-360, -345, ~498m from Rovakylä) — 36 Norse Raiders + Camp Boss Jarl Skarde!
+        var tornio = OccupiedStronghold3D.Create(
+            "stronghold_tornio_wharf",
+            "Tornio Fjord-Wharf Camp",
+            "sign_camp_tornio",
+            areaLevel: 12,
+            new Vector3(TornioCampCenter.X, SampleLaplandHeight(TornioCampCenter.X, TornioCampCenter.Y), TornioCampCenter.Y),
+            gateDirX: 1f,
+            raiderCount: 36,
+            EnemyArchetype.VikingRaider,
+            EnemyArchetype.DraugrBerserker,
+            EnemyArchetype.LouhiCultist,
+            EnemyArchetype.RimeSwornGeneral,
+            "Jarl Skarde Iron-Keel",
+            ChampionAffixKind.Frostbound,
+            ChampionAffixKind.Bloodthirsty,
+            "npc_tornio_smith",
+            "npc_tornio_merchant");
+        campsRoot.AddChild(tornio);
+        _occupiedStrongholds.Add(tornio);
+
+        // 3. Far-Northeast Pohjanmaa Iron-Mine Stronghold (+350, -515, ~622m from Rovakylä) — 38 Cultists/Draugr + Dread Overseer Korpi!
+        var pohjanmaa = OccupiedStronghold3D.Create(
+            "stronghold_pohjanmaa_mine",
+            "Pohjanmaa Iron-Mine Stronghold",
+            "sign_camp_pohjanmaa",
+            areaLevel: 16,
+            new Vector3(PohjanmaaCampCenter.X, SampleLaplandHeight(PohjanmaaCampCenter.X, PohjanmaaCampCenter.Y), PohjanmaaCampCenter.Y),
+            gateDirX: -1f,
+            raiderCount: 38,
+            EnemyArchetype.LouhiCultist,
+            EnemyArchetype.DraugrBerserker,
+            EnemyArchetype.VikingRaider,
+            EnemyArchetype.RimeSwornGeneral,
+            "Kalma-Vouti Korpi, Dread Overseer",
+            ChampionAffixKind.Frostbound,
+            ChampionAffixKind.Stormcharged,
+            "npc_pohjanmaa_smith",
+            "npc_pohjanmaa_merchant");
+        campsRoot.AddChild(pohjanmaa);
+        _occupiedStrongholds.Add(pohjanmaa);
     }
 
     private void SpawnFrontierEnemies()
@@ -3826,6 +4061,20 @@ void sky() {
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.RimeSwornGeneral, 14, 116f, -468f, "Kalma-Vartija, Seita Defiler", ChampionAffixKind.Frostbound, ChampionAffixKind.BogIronPlated);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.DraugrBerserker, 17, -54f, -604f, "Pohjola War-Bringer", ChampionAffixKind.Bloodthirsty, ChampionAffixKind.Stormcharged);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.RimeSwornGeneral, 19, 44f, -624f, "Vorna's Oath-Sworn Executioner", ChampionAffixKind.Frostbound, ChampionAffixKind.Bloodthirsty);
+
+        // Outer East & West Frontier Trail Patrols along the approaches to the 3 Occupied Outpost Camps
+        SpawnEnemyPack(enemiesRoot, new Vector2(235f, -152f), 11.0f, seed: 801,
+            (EnemyArchetype.OutlawHighwayman, 6), (EnemyArchetype.OutlawHighwayman, 7), (EnemyArchetype.VikingRaider, 7), (EnemyArchetype.RabidTimberWolf, 6));
+        SpawnEnemyPack(enemiesRoot, new Vector2(285f, -245f), 11.5f, seed: 802,
+            (EnemyArchetype.VikingRaider, 8), (EnemyArchetype.OutlawHighwayman, 8), (EnemyArchetype.KontioBear, 8));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-248f, -324f), 11.5f, seed: 803,
+            (EnemyArchetype.VikingRaider, 10), (EnemyArchetype.VikingRaider, 11), (EnemyArchetype.KontioBear, 11), (EnemyArchetype.AhmaWolverine, 10));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-285f, -215f), 11.5f, seed: 804,
+            (EnemyArchetype.VikingRaider, 8), (EnemyArchetype.VikingRaider, 9), (EnemyArchetype.DraugrBerserker, 9));
+        SpawnEnemyPack(enemiesRoot, new Vector2(232f, -496f), 12.0f, seed: 805,
+            (EnemyArchetype.LouhiCultist, 14), (EnemyArchetype.LouhiCultist, 15), (EnemyArchetype.DraugrBerserker, 15), (EnemyArchetype.AhmaWolverine, 14));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-265f, -505f), 12.0f, seed: 806,
+            (EnemyArchetype.LouhiCultist, 14), (EnemyArchetype.AhmaWolverine, 15), (EnemyArchetype.RimeSwornGeneral, 15));
     }
 
     private void SpawnRareOverlord(
@@ -3870,7 +4119,7 @@ void sky() {
         {
             float angle = baseAngle + i * (Mathf.Tau / members.Length) + ((float)rng.NextDouble() - 0.5f) * 0.45f;
             float dist = packRadius * Mathf.Lerp(0.45f, 1.0f, (float)rng.NextDouble());
-            float sx = Mathf.Clamp(center.X + MathF.Cos(angle) * dist, -205f, 205f);
+            float sx = Mathf.Clamp(center.X + MathF.Cos(angle) * dist, -455f, 455f);
             float sz = Mathf.Clamp(center.Y + MathF.Sin(angle) * dist, -665f, -35f);
 
             ChampionAffixKind champ = ChampionAffixKind.None;
@@ -3940,6 +4189,12 @@ void sky() {
             return true;
         }
         if (pos.DistanceTo(SeitaCircleCenter) < 18.5f)
+        {
+            return true;
+        }
+        if (pos.DistanceTo(KemijokiCampCenter) < 31.0f ||
+            pos.DistanceTo(TornioCampCenter) < 31.0f ||
+            pos.DistanceTo(PohjanmaaCampCenter) < 31.0f)
         {
             return true;
         }

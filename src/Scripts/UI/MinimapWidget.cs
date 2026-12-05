@@ -229,7 +229,8 @@ public partial class MinimapWidget : PanelContainer
 
             foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
             {
-                if (!WorldMapService.IsWorldXZExplored(poi.WorldXZ) && poi.Kind != MapPoiKind.TownHub)
+                if (!WorldMapService.IsWorldXZExplored(poi.WorldXZ) &&
+                    poi.Kind is not MapPoiKind.TownHub and not MapPoiKind.OccupiedCamp)
                 {
                     continue;
                 }
@@ -237,7 +238,12 @@ public partial class MinimapWidget : PanelContainer
                 Vector2 p = centerPx + (poi.WorldXZ - playerXZ) * pxPerMeter;
                 if (rect.Grow(-4f).HasPoint(p))
                 {
-                    WorldMapService.DrawPoiGlyph(this, p, poi.Kind, poi.MarkerColor, 4.5f);
+                    Color col = poi.Kind == MapPoiKind.OccupiedCamp
+                        ? (GameSession.Instance?.ActiveCharacter?.LiberatedStrongholdIds?.Contains(poi.Id) == true
+                            ? UiThemeHelper.SuccessGreen
+                            : new Color(1.0f, 0.38f, 0.24f))
+                        : poi.MarkerColor;
+                    WorldMapService.DrawPoiGlyph(this, p, poi.Kind, col, 4.8f);
                 }
             }
 

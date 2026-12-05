@@ -114,9 +114,19 @@ public class CharacterSaveData
     public string? TrackedQuestId { get; set; }
 
     /// <summary>
-    /// Flattened cell indices on the <c>25 × 42</c> Act I Cartographer's Map grid revealed by exploring.
+    /// Flattened cell indices on the Act I Cartographer's Map grid revealed by exploring.
     /// </summary>
     public List<int> ExploredMapCells { get; set; } = new();
+
+    /// <summary>
+    /// Version of the Fog-of-War grid layout (<c>2</c> = widened <c>48 × 42</c> frontier map).
+    /// </summary>
+    public int FogGridVersion { get; set; }
+
+    /// <summary>
+    /// Persistent IDs of occupied frontier camps liberated by this hero (unlocking local Blacksmith, Merchant, Strongbox &amp; Waystone).
+    /// </summary>
+    public List<string> LiberatedStrongholdIds { get; set; } = new();
 
     /// <summary>
     /// Persistent IDs of Frontier Runic Treasure Caches already pried open by this hero.

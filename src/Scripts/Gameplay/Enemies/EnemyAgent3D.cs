@@ -142,6 +142,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private float _bossSlamCooldown = 6.5f;
     private float _bossNovaCooldown = 10.5f;
     private bool _triggeredHalfHpNova;
+    private bool _isStrongholdBoss;
 
     /// <summary>Loot table drop tier for this enemy.</summary>
     public EnemyDropTier DropTier { get; set; } = EnemyDropTier.NormalMob;
@@ -222,6 +223,25 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _isAggroed = true;
         _aggroRadius = MathF.Max(_aggroRadius, minLeashRadius);
         _leashRadius = MathF.Max(_leashRadius, minLeashRadius);
+    }
+
+    /// <summary>
+    /// Promotes a Named Rare Overlord into a fortified Occupied Camp Boss with extra health bulk,
+    /// larger silhouette, and top-screen Boss Health Bar tracking when engaged.
+    /// </summary>
+    public void PromoteToStrongholdBoss(float extraHealthMultiplier = 2.15f)
+    {
+        _isStrongholdBoss = true;
+        IsRareMonster = true;
+        MaxHealth = MathF.Round(MaxHealth * MathF.Max(1.2f, extraHealthMultiplier));
+        CurrentHealth = MaxHealth;
+        _leashRadius = MathF.Max(_leashRadius, 48.0f);
+        _aggroRadius = MathF.Max(_aggroRadius, 21.0f);
+        if (_visualRoot is not null)
+        {
+            _visualRoot.Scale = new Vector3(1.38f, 1.38f, 1.38f);
+        }
+        UpdateHealthBarVisual();
     }
 
     public bool HasAffix(ChampionAffixKind affix) =>
@@ -406,6 +426,17 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         float dt = (float)delta;
 
+        // Sleep physics/patrol ticks for unaggroed monsters far across the widened 960m frontier (>95m away) to keep CPU frame time tiny!
+        if (!_isAggroed && Archetype != EnemyArchetype.TrainingDummy && PlayerController3D.Instance is { } farHero && IsInstanceValid(farHero))
+        {
+            float dx = farHero.GlobalPosition.X - GlobalPosition.X;
+            float dz = farHero.GlobalPosition.Z - GlobalPosition.Z;
+            if ((dx * dx) + (dz * dz) > (95.0f * 95.0f))
+            {
+                return;
+            }
+        }
+
         if (_slowTimer > 0f)
         {
             _slowTimer = Mathf.Max(0f, _slowTimer - dt);
@@ -543,7 +574,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 new Color(0.46f, 0.94f, 1.0f));
         }
 
-        if (Archetype == EnemyArchetype.VornaGateWarden && CurrentHealth > 0f)
+        if ((Archetype == EnemyArchetype.VornaGateWarden || _isStrongholdBoss) && CurrentHealth > 0f)
         {
             UpdateBossHud(engaged: true);
         }
@@ -841,7 +872,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             _isAggroed = false;
             ClearActiveTelegraph();
-            if (Archetype == EnemyArchetype.VornaGateWarden)
+            if (Archetype == EnemyArchetype.VornaGateWarden || _isStrongholdBoss)
             {
                 UpdateBossHud(engaged: false);
             }
@@ -862,7 +893,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             ClearActiveTelegraph();
             CurrentHealth = MaxHealth;
             UpdateHealthBarVisual();
-            if (Archetype == EnemyArchetype.VornaGateWarden)
+            if (Archetype == EnemyArchetype.VornaGateWarden || _isStrongholdBoss)
             {
                 UpdateBossHud(engaged: false);
             }
@@ -872,6 +903,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             CancelChoreographedAttack();
             return ReturnToHome(dt);
+        }
+
+        if (_isStrongholdBoss)
+        {
+            UpdateBossHud(engaged: true);
         }
 
         if (Archetype == EnemyArchetype.VornaGateWarden)
@@ -2032,7 +2068,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             _hudAnchor.Visible = false;
         }
 
-        if (Archetype == EnemyArchetype.VornaGateWarden)
+        if (Archetype == EnemyArchetype.VornaGateWarden || _isStrongholdBoss)
         {
             UpdateBossHud(engaged: false);
         }
@@ -2426,7 +2462,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 break;
         }
 
-        float hudHeight = (IsRareMonster ? colHeight * 1.26f : colHeight) + 0.55f;
+        if (_isStrongholdBoss && _visualRoot is not null)
+        {
+            _visualRoot.Scale = new Vector3(1.38f, 1.38f, 1.38f);
+        }
+
+        float hudHeight = (_isStrongholdBoss ? colHeight * 1.40f : IsRareMonster ? colHeight * 1.26f : colHeight) + 0.55f;
         BuildOverheadHud(hudHeight);
     }
 

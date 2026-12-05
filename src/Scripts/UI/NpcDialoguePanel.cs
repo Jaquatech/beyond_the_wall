@@ -61,12 +61,12 @@ public partial class NpcDialoguePanel : Control
         {
             _npcSceneBanner.ArtResPath = npc.NpcId switch
             {
-                "npc_ilmari" => UiThemeHelper.ForgeHearthBannerPath,
-                "npc_aino" => "res://Assets/Storyboards/story_frozen_inarinlampi.jpg",
+                "npc_ilmari" or "npc_kemijoki_smith" or "npc_tornio_smith" or "npc_pohjanmaa_smith" => UiThemeHelper.ForgeHearthBannerPath,
+                "npc_aino" or "npc_tornio_merchant" => "res://Assets/Storyboards/story_frozen_inarinlampi.jpg",
                 "npc_joulupukki" => "res://Assets/Storyboards/story_korvatunturi_trapper.jpg",
-                "npc_kauko" => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
+                "npc_kauko" or "npc_kemijoki_merchant" => "res://Assets/Storyboards/story_kainuu_watchtower.jpg",
                 "npc_vainamo" => "res://Assets/Storyboards/story_seven_seita.jpg",
-                "npc_tapio" => "res://Assets/Storyboards/story_routamuuri_wall.jpg",
+                "npc_tapio" or "npc_pohjanmaa_merchant" => "res://Assets/Storyboards/story_permafrost_excavation.jpg",
                 _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
             };
             _npcSceneBanner.QueueRedraw();
@@ -124,8 +124,26 @@ public partial class NpcDialoguePanel : Control
             _questCardsContainer.AddChild(doneLbl);
         }
 
-        // Rovakylä Townsfolk Supply Merchant Strip (buy Healing Potions & gamble Mystery Curios with Gold!)
-        if (npc.NpcId is "npc_aino" or "npc_ilmari" or "npc_joulupukki")
+        // Returned Outpost Blacksmith quick-open Forge button + Town/Outpost Merchant Supplies!
+        bool isSmithNpc = npc.NpcId is "npc_ilmari" or "npc_kemijoki_smith" or "npc_tornio_smith" or "npc_pohjanmaa_smith";
+        bool isMerchantNpc = npc.NpcId is "npc_aino" or "npc_ilmari" or "npc_joulupukki"
+            or "npc_kemijoki_merchant" or "npc_tornio_merchant" or "npc_pohjanmaa_merchant"
+            or "npc_kemijoki_smith" or "npc_tornio_smith" or "npc_pohjanmaa_smith";
+
+        if (isSmithNpc)
+        {
+            var forgeOpenBtn = new Button
+            {
+                Text = "⚔ Open Blacksmith Forge [F]  (Temper, +20 Upgrade, Dismantle & Diagrams)",
+                CustomMinimumSize = new Vector2(0f, 40f),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
+            };
+            UiThemeHelper.ApplyButtonTheme(forgeOpenBtn, isPrimary: true, fontSize: 14);
+            forgeOpenBtn.Pressed += () => GameUiRoot.Instance?.OpenForgeForItem(null);
+            _questCardsContainer.AddChild(forgeOpenBtn);
+        }
+
+        if (isMerchantNpc)
         {
             _questCardsContainer.AddChild(BuildPotionMerchantCard(character));
             _questCardsContainer.AddChild(BuildCurioGamblerCard(character));

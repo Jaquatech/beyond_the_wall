@@ -1899,7 +1899,9 @@ public partial class HudOverlay : Control
         if (_survivalBannerPanel is not null)
         {
             var hud = CursedCairnEvent3D.ActiveHudState;
-            _survivalBannerPanel.Visible = hud.IsVisible;
+            var siege = OccupiedStronghold3D.ActiveSiegeHudState;
+            _survivalBannerPanel.Visible = hud.IsVisible || siege.IsVisible;
+
             if (hud.IsVisible)
             {
                 bool bossShown = _bossPanel is not null && _bossPanel.Visible;
@@ -1937,6 +1939,7 @@ public partial class HudOverlay : Control
 
                 for (int i = 0; i < _survivalWavePipFrames.Count; i++)
                 {
+                    _survivalWavePipFrames[i].Visible = true;
                     int waveNum = i + 1;
                     bool isChestWave = waveNum == CursedCairnEvent3D.RequiredWavesForChest;
                     bool cleared = hud.WavesCleared >= waveNum;
@@ -1979,6 +1982,53 @@ public partial class HudOverlay : Control
                         : (hud.CurrentWave + 1 == CursedCairnEvent3D.RequiredWavesForChest
                             ? UiThemeHelper.GoldAccent
                             : new Color(0.46f, 0.92f, 1.0f)));
+            }
+            else if (siege.IsVisible)
+            {
+                bool bossShown = _bossPanel is not null && _bossPanel.Visible;
+                _survivalCenterContainer.OffsetTop = bossShown ? 98f : 18f;
+                _survivalCenterContainer.OffsetBottom = bossShown ? 214f : 134f;
+
+                _survivalBannerPanel.AddThemeStyleboxOverride(
+                    "panel",
+                    siege.IsCelebrationBanner ? _survivalPanelGoldStyle : _survivalPanelCrimsonStyle);
+                _survivalTimerBar.AddThemeStyleboxOverride(
+                    "fill",
+                    siege.IsCelebrationBanner ? _survivalBarGoldFill : _survivalBarCrimsonFill);
+
+                for (int i = 0; i < _survivalWavePipFrames.Count; i++)
+                {
+                    _survivalWavePipFrames[i].Visible = false;
+                }
+
+                _survivalTitleLabel.Text = siege.IsCelebrationBanner
+                    ? $"★ {siege.CampTitle.ToUpperInvariant()} — SETTLEMENT LIBERATED!"
+                    : $"⚔ OCCUPIED CAMP: {siege.CampTitle.ToUpperInvariant()} (Lv {siege.AreaLevel})";
+                _survivalTitleLabel.AddThemeColorOverride(
+                    "font_color",
+                    siege.IsCelebrationBanner ? UiThemeHelper.GoldAccent : new Color(1.0f, 0.60f, 0.42f));
+
+                int leftCount = Math.Max(0, siege.TotalCount - siege.ClearedCount);
+                _survivalTimerLabel.Text = siege.IsCelebrationBanner
+                    ? "★ FREED!"
+                    : $"{leftCount} / {siege.TotalCount} LEFT";
+                _survivalTimerLabel.AddThemeColorOverride(
+                    "font_color",
+                    siege.IsCelebrationBanner ? UiThemeHelper.GoldAccent : UiThemeHelper.PaleGoldText);
+
+                _survivalTimerBar.MaxValue = Math.Max(1, siege.TotalCount);
+                _survivalTimerBar.Value = Mathf.Clamp(siege.ClearedCount, 0, siege.TotalCount);
+
+                string bossState = siege.BossAlive
+                    ? $"★ Camp Boss: {siege.BossName} [ALIVE]"
+                    : $"✓ Camp Boss Defeated ({siege.BossName})";
+                _survivalCurrentWaveLabel.Text = siege.IsCelebrationBanner
+                    ? $"Cleared {siege.TotalCount}/{siege.TotalCount} Raiders & Camp Boss!"
+                    : $"Raiders Remaining: {siege.RemainingRaiders}   •   {bossState}";
+                _survivalNextWaveLabel.Text = siege.StatusSubtitle;
+                _survivalNextWaveLabel.AddThemeColorOverride(
+                    "font_color",
+                    siege.IsCelebrationBanner ? UiThemeHelper.GoldAccent : new Color(0.46f, 0.92f, 1.0f));
             }
         }
     }

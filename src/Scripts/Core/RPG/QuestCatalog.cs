@@ -321,9 +321,65 @@ public static class QuestCatalog
         }
     };
 
+    /// <summary>
+    /// Returned blacksmiths &amp; merchants who resettle the 3 Frontier Outpost Camps once liberated from criminals/raiders.
+    /// </summary>
+    public static IReadOnlyList<NpcDefinition> LiberatedOutpostNpcs { get; } = new List<NpcDefinition>
+    {
+        new(
+            "npc_kemijoki_smith",
+            "Seppä-Kisälli Jussi",
+            "Returned Blacksmith of Kemijoki Mill",
+            "Rauta-Koura's deserters chained me to my own bellows before we escaped into the birch woods! Now that you've cleared the mill, my anvil is yours anytime—temper, upgrade, or dismantle whatever you haul out of the east!",
+            new Vector2(355f + 5.6f, -195f + 1.8f),
+            NpcVisualStyle.Blacksmith),
+        new(
+            "npc_kemijoki_merchant",
+            "Kauppias Martta",
+            "Returned Provisioner of Kemijoki Mill",
+            "Bless your iron arm, traveler! Those highwaymen drank our cellars dry, but we hid our best healing tonics and salvaged curios beneath the floorboards. Browse whatever you need!",
+            new Vector2(355f - 4.8f, -195f - 2.2f),
+            NpcVisualStyle.VillagerFisher),
+        new(
+            "npc_tornio_smith",
+            "Seppä-Mestari Alvar",
+            "Returned Forge-Master of Tornio Wharf",
+            "Jarl Skarde's fjord-pirates thought they owned this river-wharf for good. The forge hearth burns hot again, champion—bring your Norse blades to my anvil!",
+            new Vector2(-360f + 5.6f, -345f + 1.8f),
+            NpcVisualStyle.Blacksmith),
+        new(
+            "npc_tornio_merchant",
+            "Turkiskauppias Helmi",
+            "Returned Fur-Trader & Provisioner of Tornio",
+            "When the longships rammed our pier, we fled into the bear woods with only the coats on our backs. Thanks to you, Tornio Wharf is home again—stock up on potions and frontier spoils!",
+            new Vector2(-360f - 4.8f, -345f - 2.2f),
+            NpcVisualStyle.BearHunter),
+        new(
+            "npc_pohjanmaa_smith",
+            "Vuoriseppä Otso",
+            "Returned Master-Smith of Pohjanmaa Mine",
+            "Kalma-Vouti's zealots were smelting bog-iron for the frost-host! With the quarry freed, the deepest furnace south of the Routamuuri answers to you.",
+            new Vector2(350f + 5.6f, -515f + 1.8f),
+            NpcVisualStyle.Blacksmith),
+        new(
+            "npc_pohjanmaa_merchant",
+            "Muonamestari Sylvi",
+            "Returned Quartermaster of Pohjanmaa Mine",
+            "Not many dare march six hundred meters northeast of Rovakylä, let alone wipe out thirty-eight cultists and their Dread Overseer! My quartermaster stores and mystery crates are open to you.",
+            new Vector2(350f - 4.8f, -515f - 2.2f),
+            NpcVisualStyle.GateCommander)
+    };
+
     public static NpcDefinition? GetNpc(string npcId)
     {
         foreach (NpcDefinition npc in Npcs)
+        {
+            if (npc.NpcId == npcId)
+            {
+                return npc;
+            }
+        }
+        foreach (NpcDefinition npc in LiberatedOutpostNpcs)
         {
             if (npc.NpcId == npcId)
             {

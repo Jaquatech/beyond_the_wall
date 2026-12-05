@@ -249,6 +249,23 @@ public partial class GameUiRoot : CanvasLayer
                         return;
                     }
 
+                    if (world.IsPlayerNearForge(player.GlobalPosition))
+                    {
+                        ToggleForgePanel();
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
+                    if (world.FindContainingOccupiedStronghold(player.GlobalPosition) is { } occupiedCamp &&
+                        (player.GlobalPosition.DistanceTo(occupiedCamp.StashWorldPosition) <= 5.0f ||
+                         player.GlobalPosition.DistanceTo(occupiedCamp.ForgeWorldPosition) <= 5.0f))
+                    {
+                        GameSession.Instance?.PostNotification(
+                            $"⚔ {occupiedCamp.DisplayTitle} is still occupied! Defeat all {occupiedCamp.AliveTotalEnemyCount} raiders & {occupiedCamp.BossTitle} to unlock the Blacksmith & Personal Strongbox!");
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
                     if (world.IsPlayerNearTownPortal(player.GlobalPosition))
                     {
                         ToggleTownPortalPanel();
@@ -345,7 +362,7 @@ public partial class GameUiRoot : CanvasLayer
 
     /// <summary>
     /// Returns true when the active hero is currently standing inside Rovakylä Village
-    /// where Seppä Ilmari's Blacksmith Forge is available.
+    /// OR inside any <b>Liberated Outpost Camp</b> where a Blacksmith Forge &amp; Personal Strongbox are unlocked.
     /// </summary>
     public static bool IsPlayerInTownForForge()
     {
@@ -354,18 +371,27 @@ public partial class GameUiRoot : CanvasLayer
             return true;
         }
 
-        return world.IsPlayerInRovakylaTown(player.GlobalPosition);
+        return world.IsPlayerInSafeSettlement(player.GlobalPosition);
     }
 
     /// <summary>
-    /// Toggles the Rovakylä Blacksmith Forge modal panel (available only while in Rovakylä Village).
+    /// Toggles the Blacksmith Forge modal panel (available in Rovakylä Village or any Liberated Outpost Camp).
     /// </summary>
     public void ToggleForgePanel()
     {
         if (!_forgePanel.Visible && !IsPlayerInTownForForge())
         {
-            GameSession.Instance?.PostNotification(
-                "★ Blacksmith Forge is only available in Rovakylä Village — return to town to salvage or craft gear!");
+            if (PlayerController3D.Instance is { } p &&
+                LaplandWorldBuilder.Instance?.FindContainingOccupiedStronghold(p.GlobalPosition) is { } occ)
+            {
+                GameSession.Instance?.PostNotification(
+                    $"⚔ Clear {occ.DisplayTitle} ({occ.AliveTotalEnemyCount} enemies left) & slay {occ.BossTitle} to unlock this Outpost Blacksmith Forge!");
+            }
+            else
+            {
+                GameSession.Instance?.PostNotification(
+                    "★ Blacksmith Forge is only available in Rovakylä Village or a Liberated Outpost Camp!");
+            }
             return;
         }
 
@@ -439,14 +465,23 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
-    /// Toggles the Rovakylä Class-Shared Town Storage Strongbox (<c>[B]</c>, available only in Rovakylä Village).
+    /// Toggles the Class-Shared Storage Strongbox (<c>[B]</c>, available in Rovakylä Village or any Liberated Outpost Camp).
     /// </summary>
     public void ToggleTownStashPanel()
     {
         if (!_townStashPanel.Visible && !IsPlayerInTownForForge())
         {
-            GameSession.Instance?.PostNotification(
-                "❖ Your Class Storage Strongbox is located in Rovakylä Village — return to town via a Roadside Signpost [E]!");
+            if (PlayerController3D.Instance is { } p &&
+                LaplandWorldBuilder.Instance?.FindContainingOccupiedStronghold(p.GlobalPosition) is { } occ)
+            {
+                GameSession.Instance?.PostNotification(
+                    $"⚔ Clear {occ.DisplayTitle} ({occ.AliveTotalEnemyCount} enemies left) & slay {occ.BossTitle} to unlock your Personal Class Strongbox here!");
+            }
+            else
+            {
+                GameSession.Instance?.PostNotification(
+                    "❖ Your Class Storage Strongbox is available in Rovakylä Village or any Liberated Outpost Camp!");
+            }
             return;
         }
 

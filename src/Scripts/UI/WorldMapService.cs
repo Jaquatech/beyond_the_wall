@@ -19,7 +19,8 @@ public enum MapPoiKind
     BearWoods = 4,
     Mire = 5,
     SacredStones = 6,
-    BossGate = 7
+    BossGate = 7,
+    OccupiedCamp = 8
 }
 
 /// <summary>
@@ -40,12 +41,12 @@ public sealed record MapPoiDefinition(
 /// </summary>
 public static class WorldMapService
 {
-    public const float WorldMinX = -248f;
-    public const float WorldMaxX = 248f;
+    public const float WorldMinX = -480f;
+    public const float WorldMaxX = 480f;
     public const float WorldMinZ = -760f;
     public const float WorldMaxZ = 80f;
 
-    public const float WorldWidth = WorldMaxX - WorldMinX;   // 496m
+    public const float WorldWidth = WorldMaxX - WorldMinX;   // 960m (widened Lapland Frontier!)
     public const float WorldDepth = WorldMaxZ - WorldMinZ;   // 840m
 
     /// <summary>
@@ -54,9 +55,10 @@ public static class WorldMapService
     public const float EnemyRadarRadiusMeters = 50.0f;
 
     /// <summary>
-    /// Fog-of-War grid resolution across the 496m × 840m Act I Frontier (~19.8m × 20m cells).
+    /// Fog-of-War grid resolution across the widened 960m × 840m Act I Frontier (20m × 20m cells).
     /// </summary>
-    public const int FogCols = 25;
+    public const int CurrentFogGridVersion = 2;
+    public const int FogCols = 48;
     public const int FogRows = 42;
     public const int TotalFogCells = FogCols * FogRows;
 
@@ -79,7 +81,14 @@ public static class WorldMapService
         (new Vector2(0f, -18f), new Vector2(-95f, -135f)),
         (new Vector2(-95f, -135f), new Vector2(-135f, -295f)),
         (new Vector2(-135f, -295f), new Vector2(-95f, -455f)),
-        (new Vector2(-95f, -455f), new Vector2(0f, -640f))
+        (new Vector2(-95f, -455f), new Vector2(0f, -640f)),
+        // Outer frontier trails leading far East & West to the 3 Occupied Outpost Camps
+        (new Vector2(115f, -95f), new Vector2(235f, -152f)),
+        (new Vector2(235f, -152f), new Vector2(328f, -195f)),
+        (new Vector2(-135f, -295f), new Vector2(-248f, -324f)),
+        (new Vector2(-248f, -324f), new Vector2(-333f, -345f)),
+        (new Vector2(110f, -475f), new Vector2(232f, -496f)),
+        (new Vector2(232f, -496f), new Vector2(323f, -515f))
     };
 
     public static IReadOnlyList<MapPoiDefinition> PointsOfInterest { get; } = new List<MapPoiDefinition>
@@ -141,6 +150,30 @@ public static class WorldMapService
             MapPoiKind.SacredStones,
             new Color(0.42f, 0.90f, 0.96f)),
         new(
+            "stronghold_kemijoki_mill",
+            "Kemijoki Timber-Mill Camp",
+            "Lv 7–9 • Outpost Camp",
+            "Eastern logging & iron-smelting settlement overrun by 34 Kainuu Deserters and Camp Boss Rauta-Koura. Freeing the camp brings back its Blacksmith [F], Provisioner Shop [E], Personal Strongbox [B] & Waystone Portal! (Resets if defeated)",
+            new Vector2(355f, -195f),
+            MapPoiKind.OccupiedCamp,
+            new Color(1.0f, 0.44f, 0.24f)),
+        new(
+            "stronghold_tornio_wharf",
+            "Tornio Fjord-Wharf Camp",
+            "Lv 11–13 • Outpost Camp",
+            "Far-western palisaded fur-trapper settlement seized by 36 Norse Fjord-Raiders and Camp Boss Jarl Skarde Iron-Keel. Freeing the camp unlocks its Blacksmith [F], Fur-Trader Shop [E], Personal Strongbox [B] & Waystone Portal! (Resets if defeated)",
+            new Vector2(-360f, -345f),
+            MapPoiKind.OccupiedCamp,
+            new Color(1.0f, 0.44f, 0.24f)),
+        new(
+            "stronghold_pohjanmaa_mine",
+            "Pohjanmaa Iron-Mine Stronghold",
+            "Lv 15–18 • Outpost Camp",
+            "Northern bog-iron quarry conquered by 38 Louhi Cultists, Draugr Berserkers, and Camp Boss Kalma-Vouti Korpi. Freeing the stronghold restores its Master-Smith [F], Quartermaster Shop [E], Personal Strongbox [B] & Waystone Portal! (Resets if defeated)",
+            new Vector2(350f, -515f),
+            MapPoiKind.OccupiedCamp,
+            new Color(1.0f, 0.44f, 0.24f)),
+        new(
             "gate_crucible",
             "Routamuuri Gate Crucible",
             "Lv 16–20 • BOSS",
@@ -180,6 +213,31 @@ public static class WorldMapService
         }
 
         character.ExploredMapCells ??= new List<int>();
+
+        // Migrate legacy 25x42 (-248..+248) fog saves seamlessly into the widened 48x42 (-480..+480) grid!
+        if (character.FogGridVersion < CurrentFogGridVersion)
+        {
+            const int oldCols = 25;
+            const float oldMinX = -248f;
+            const float oldWidth = 496f;
+            var migrated = new HashSet<int>();
+            foreach (int oldIdx in character.ExploredMapCells)
+            {
+                if (oldIdx < 0 || oldIdx >= oldCols * FogRows)
+                {
+                    continue;
+                }
+                int r = oldIdx / oldCols;
+                int oldC = oldIdx % oldCols;
+                float worldX = oldMinX + ((oldC + 0.5f) / oldCols) * oldWidth;
+                int newC = Math.Clamp((int)MathF.Floor(((worldX - WorldMinX) / WorldWidth) * FogCols), 0, FogCols - 1);
+                migrated.Add((r * FogCols) + newC);
+            }
+            character.ExploredMapCells = new List<int>(migrated);
+            character.FogGridVersion = CurrentFogGridVersion;
+            _syncedFogCharacterId = Guid.Empty;
+        }
+
         if (_syncedFogCharacterId == character.CharacterId && _syncedExploredCount == character.ExploredMapCells.Count)
         {
             return;
@@ -384,7 +442,7 @@ public static class WorldMapService
         }
 
         LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
-        const int texW = 248;
+        const int texW = 480;
         const int texH = 420;
         Image img = Image.CreateEmpty(texW, texH, useMipmaps: false, Image.Format.Rgba8);
 
@@ -499,6 +557,24 @@ public static class WorldMapService
                 };
                 canvas.DrawColoredPolygon(boss, color);
                 canvas.DrawCircle(pos, radius * 0.38f, UiThemeHelper.PaleGoldText);
+                break;
+
+            case MapPoiKind.OccupiedCamp:
+                // Fortified palisade shield / bastion emblem (red/orange when occupied, emerald-gold when liberated!)
+                Vector2[] bastion =
+                {
+                    pos + new Vector2(-radius * 0.95f, -radius * 0.85f),
+                    pos + new Vector2(radius * 0.95f, -radius * 0.85f),
+                    pos + new Vector2(radius * 0.95f, radius * 0.25f),
+                    pos + new Vector2(0f, radius * 1.15f),
+                    pos + new Vector2(-radius * 0.95f, radius * 0.25f)
+                };
+                canvas.DrawColoredPolygon(bastion, color);
+                canvas.DrawPolyline(new[]
+                {
+                    bastion[0], bastion[1], bastion[2], bastion[3], bastion[4], bastion[0]
+                }, UiThemeHelper.PaleGoldText, 1.4f);
+                canvas.DrawCircle(pos + new Vector2(0f, -radius * 0.1f), radius * 0.28f, dark);
                 break;
 
             case MapPoiKind.FrozenLake:

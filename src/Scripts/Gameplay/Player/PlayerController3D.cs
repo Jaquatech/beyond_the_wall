@@ -288,6 +288,15 @@ namespace BeyondTheWall.Gameplay.Player
         }
 
         /// <summary>
+        /// Clears temporary post-respawn invulnerability during single-frame <c>--self-test</c> combat checks.
+        /// </summary>
+        public void ClearSpawnInvulnerabilityForTest()
+        {
+            _invulnerableTimer = 0f;
+            _dodgeTimer = 0f;
+        }
+
+        /// <summary>
         /// Executes the named skill slot deterministically for automated <c>--self-test</c> verification,
         /// bypassing modal and mouse-capture UI checks.
         /// </summary>

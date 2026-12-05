@@ -295,7 +295,7 @@ public partial class WorldMapPanel : Control
 
         _tabWaystonesBtn = new Button
         {
-            Text = "❖ Portal & Road Signs (8)",
+            Text = "❖ Portal & Road Signs (11)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 34f)
         };
@@ -308,7 +308,7 @@ public partial class WorldMapPanel : Control
 
         _tabAreasBtn = new Button
         {
-            Text = "◆ Frontier Areas (8)",
+            Text = "◆ Areas & Camps (11)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 34f)
         };
@@ -393,7 +393,7 @@ public partial class WorldMapPanel : Control
         vbox.AddChild(_portalTravelButton);
 
         Label legendLabel = UiThemeHelper.CreateStyledLabel(
-            "Legend:  ❖ Town Portal   •   Road Sign Waystone   •   ◆ Cache   •   ⛩ Seita Shrine   •   ☠ Corrupted Tower",
+            "Legend:  ❖ Town Portal  •  Road Sign  •  ⚔ Occupied Camp / ★ Freed Outpost  •  ◆ Cache  •  ⛩ Shrine  •  ☠ Tower",
             UiThemeHelper.PaleGoldText,
             11,
             wrap: true);
@@ -516,11 +516,12 @@ public partial class WorldMapPanel : Control
         if (canPortalNow)
         {
             int attunedCount = CountDiscoveredWildernessSignposts(hero, world);
+            int totalSigns = Math.Max(1, (world?.RoadsideSignposts.Count ?? 11) - 1);
             string originName = playerInTown
-                ? "Rovakylä Waystone Portal"
+                ? "Safe Settlement Waystone"
                 : (playerNearSign?.Title ?? "Roadside Signpost");
             _portalModeBannerLabel.Text =
-                $"❖ STANDING AT {originName.ToUpperInvariant()}  •  {attunedCount}/7 Frontier Road Signs Attuned — Select any Portal or Road Sign on the Map to Travel!";
+                $"❖ STANDING AT {originName.ToUpperInvariant()}  •  {attunedCount}/{totalSigns} Frontier Waystones Attuned — Select any Portal, Road Sign, or Freed Camp to Travel!";
         }
 
         if (_selectedTarget is { } target)
@@ -699,7 +700,7 @@ public partial class WorldMapPanel : Control
             return false;
         }
 
-        inTown = world.IsPlayerInRovakylaTown(player.GlobalPosition);
+        inTown = world.IsPlayerInSafeSettlement(player.GlobalPosition);
         nearSignpost = world.FindNearestTeleportSignpost(player.GlobalPosition, 6.2f) ?? _originSignpost;
         if (nearSignpost is not null &&
             player.GlobalPosition.DistanceTo(nearSignpost.WorldPosition) > 7.5f)
@@ -730,7 +731,7 @@ public partial class WorldMapPanel : Control
 
     private static bool IsTargetExploredOrKnown(MapSelectableTarget target, CharacterSaveData? hero, LaplandWorldBuilder? world)
     {
-        if (target.IsTownDestination || target.LinkedPoi?.Kind is MapPoiKind.TownHub or MapPoiKind.BossGate)
+        if (target.IsTownDestination || target.LinkedPoi?.Kind is MapPoiKind.TownHub or MapPoiKind.BossGate or MapPoiKind.OccupiedCamp)
         {
             return true;
         }
@@ -813,21 +814,33 @@ public partial class WorldMapPanel : Control
         var list = new List<MapSelectableTarget>();
         LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
 
+        CharacterSaveData? hero = GameSession.Instance?.ActiveCharacter;
         foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
         {
             bool isTown = poi.Kind == MapPoiKind.TownHub;
             LaplandWorldBuilder.RoadsideSignpostInfo? pairedSign = FindPairedSignpostForPoi(poi.Id, world);
             string art = GetArtPathForPoiKind(poi.Kind);
 
+            string subtitle = poi.LevelLabel;
+            Color accent = poi.MarkerColor;
+            if (poi.Kind == MapPoiKind.OccupiedCamp)
+            {
+                bool liberated = hero?.LiberatedStrongholdIds?.Contains(poi.Id) == true;
+                subtitle = liberated
+                    ? "★ LIBERATED OUTPOST • Forge [F] • Shop [E] • Chest [B]"
+                    : $"{poi.LevelLabel} • Occupied";
+                accent = liberated ? UiThemeHelper.SuccessGreen : new Color(1.0f, 0.42f, 0.24f);
+            }
+
             list.Add(new MapSelectableTarget(
                 isTown ? SelectionKind.TownPortalHub : SelectionKind.AreaPoi,
                 $"poi_{poi.Id}",
                 poi.Name,
-                poi.LevelLabel,
+                subtitle,
                 poi.Description,
                 art,
                 poi.WorldXZ,
-                poi.MarkerColor,
+                accent,
                 LinkedSignpost: pairedSign,
                 LinkedPoi: poi,
                 IsTownDestination: isTown));
@@ -846,6 +859,9 @@ public partial class WorldMapPanel : Control
             "sign_kontio_woods" => "bear_woods",
             "sign_mustaneva_mire" => "mustaneva_mire",
             "sign_ancient_seita" => "seita_circle",
+            "sign_camp_kemijoki" => "stronghold_kemijoki_mill",
+            "sign_camp_tornio" => "stronghold_tornio_wharf",
+            "sign_camp_pohjanmaa" => "stronghold_pohjanmaa_mine",
             "sign_gate_crucible" => "gate_crucible",
             _ => null
         };
@@ -880,6 +896,9 @@ public partial class WorldMapPanel : Control
             "bear_woods" => "sign_kontio_woods",
             "mustaneva_mire" => "sign_mustaneva_mire",
             "seita_circle" => "sign_ancient_seita",
+            "stronghold_kemijoki_mill" => "sign_camp_kemijoki",
+            "stronghold_tornio_wharf" => "sign_camp_tornio",
+            "stronghold_pohjanmaa_mine" => "sign_camp_pohjanmaa",
             "gate_crucible" => "sign_gate_crucible",
             _ => null
         };
@@ -932,6 +951,9 @@ public partial class WorldMapPanel : Control
             "bear_woods" => "Kontio Bear Woods",
             "mustaneva_mire" => "Mustaneva Mire",
             "seita_circle" => "Ancient Seita Circle",
+            "stronghold_kemijoki_mill" => "Kemijoki Camp",
+            "stronghold_tornio_wharf" => "Tornio Wharf Camp",
+            "stronghold_pohjanmaa_mine" => "Pohjanmaa Stronghold",
             "gate_crucible" => "Routamuuri Gate",
             _ => poi.Name
         };
@@ -947,6 +969,9 @@ public partial class WorldMapPanel : Control
             "sign_kontio_woods" => "Kontio Sign",
             "sign_mustaneva_mire" => "Mire Sign",
             "sign_ancient_seita" => "Seita Sign",
+            "sign_camp_kemijoki" => "Kemijoki Sign",
+            "sign_camp_tornio" => "Tornio Sign",
+            "sign_camp_pohjanmaa" => "Pohjanmaa Sign",
             "sign_gate_crucible" => "Gate Sign",
             _ => "Road Sign"
         };
@@ -963,6 +988,7 @@ public partial class WorldMapPanel : Control
             MapPoiKind.BearWoods => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
             MapPoiKind.Mire => "res://Assets/Storyboards/story_permafrost_excavation.jpg",
             MapPoiKind.SacredStones => "res://Assets/Storyboards/story_seven_seita.jpg",
+            MapPoiKind.OccupiedCamp => "res://Assets/Storyboards/story_kainuu_watchtower.jpg",
             MapPoiKind.BossGate => "res://Assets/Storyboards/story_routamuuri_wall.jpg",
             _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
         };
@@ -1293,11 +1319,13 @@ public partial class WorldMapPanel : Control
             CharacterSaveData? activeChar = GameSession.Instance?.ActiveCharacter;
             LaplandWorldBuilder? worldBuilder = LaplandWorldBuilder.Instance;
 
-            // 4. Named Points of Interest with Non-Overlapping Centered Dark Pill Labels!
+            // 4. Named Points of Interest & 3 Occupied/Liberated Outpost Camps with Non-Overlapping Centered Dark Pill Labels!
             foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
             {
+                bool isCamp = poi.Kind == MapPoiKind.OccupiedCamp;
+                bool campLiberated = isCamp && activeChar?.LiberatedStrongholdIds?.Contains(poi.Id) == true;
                 bool poiExplored = WorldMapService.IsWorldXZExplored(poi.WorldXZ)
-                    || poi.Kind is MapPoiKind.TownHub or MapPoiKind.BossGate;
+                    || poi.Kind is MapPoiKind.TownHub or MapPoiKind.BossGate or MapPoiKind.OccupiedCamp;
                 Vector2 p = WorldToScreen(mapRect, poi.WorldXZ);
                 bool selected = _owner._selectedTarget?.LinkedPoi?.Id == poi.Id && _owner._selectedTarget.Kind == SelectionKind.AreaPoi;
                 bool hovered = _owner._hoveredTarget?.LinkedPoi?.Id == poi.Id && _owner._hoveredTarget.Kind == SelectionKind.AreaPoi;
@@ -1315,20 +1343,30 @@ public partial class WorldMapPanel : Control
                     continue;
                 }
 
-                WorldMapService.DrawPoiGlyph(this, p, poi.Kind, poi.MarkerColor, 7.0f);
+                Color glyphColor = isCamp
+                    ? (campLiberated ? UiThemeHelper.SuccessGreen : new Color(1.0f, 0.36f, 0.22f))
+                    : poi.MarkerColor;
+                WorldMapService.DrawPoiGlyph(this, p, poi.Kind, glyphColor, isCamp ? 8.2f : 7.0f);
 
                 if (_owner._showPoiLabels)
                 {
-                    // Place Rovakylä & Ruska Birch Grove labels BELOW their glyph; all northern/mid POIs ABOVE their glyph
                     bool placeBelow = poi.Id is "rovakyla" or "ruska_grove";
-                    float yOff = placeBelow ? 17f : -16f;
+                    float yOff = placeBelow ? 17f : -17f;
+                    string pillText = isCamp
+                        ? (campLiberated ? $"★ {GetShortPoiMapLabel(poi)}" : $"⚔ {GetShortPoiMapLabel(poi)}")
+                        : GetShortPoiMapLabel(poi);
+                    Color lblCol = selected
+                        ? UiThemeHelper.CraftedCyan
+                        : (isCamp
+                            ? (campLiberated ? UiThemeHelper.SuccessGreen : new Color(1.0f, 0.68f, 0.50f))
+                            : UiThemeHelper.PaleGoldText);
                     DrawMapLabelPill(
                         font,
                         mapRect,
                         new Vector2(p.X, p.Y + yOff),
-                        GetShortPoiMapLabel(poi),
-                        selected ? UiThemeHelper.CraftedCyan : UiThemeHelper.PaleGoldText,
-                        selected ? UiThemeHelper.CraftedCyan : new Color(poi.MarkerColor.R, poi.MarkerColor.G, poi.MarkerColor.B, 0.55f),
+                        pillText,
+                        lblCol,
+                        selected ? UiThemeHelper.CraftedCyan : new Color(glyphColor.R, glyphColor.G, glyphColor.B, 0.65f),
                         fontSize: 11);
                 }
             }

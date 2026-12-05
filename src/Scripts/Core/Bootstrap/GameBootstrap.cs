@@ -764,6 +764,7 @@ namespace BeyondTheWall.Core.Bootstrap
 
 				// 26. Verify Ranged Wizard 3D Frost-Bolts & Dodgeable Choreographed Melee Swings
 				Vector3 testArenaPos = new(0f, world.SampleLaplandHeight(0f, 12f), 12f);
+				player.ClearSpawnInvulnerabilityForTest();
 				player.GlobalPosition = testArenaPos;
 				session.Heal(session.Stats.MaxHealth);
 				float hpBeforeWhiffTest = session.CurrentHealth;
@@ -805,7 +806,58 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				wizardTest.QueueFree();
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 27. Verify Widened 960m Map & 3 Witcher-Style Occupied Outpost Camps (34–38 Raiders + Boss, Defeat Reset & Liberation!)
+				if (WorldMapService.WorldWidth < 900f || world.OccupiedStrongholds.Count != 3)
+				{
+					throw new InvalidOperationException($"Expected widened >=900m map and 3 OccupiedStrongholds (width={WorldMapService.WorldWidth}, camps={world.OccupiedStrongholds.Count}).");
+				}
+				foreach (OccupiedStronghold3D camp in world.OccupiedStrongholds)
+				{
+					float distFromTown = new Vector2(camp.GlobalPosition.X, camp.GlobalPosition.Z).Length();
+					if (distFromTown < 350f || camp.InitialTotalEnemyCount < 35 || camp.AliveTotalEnemyCount != camp.InitialTotalEnemyCount)
+					{
+						throw new InvalidOperationException($"Stronghold '{camp.StrongholdId}' invalid setup (dist={distFromTown:0}m, count={camp.AliveTotalEnemyCount}/{camp.InitialTotalEnemyCount}).");
+					}
+				}
+
+				OccupiedStronghold3D kemijokiCamp = world.OccupiedStrongholds[0];
+				int fullGarrisonCount = kemijokiCamp.InitialTotalEnemyCount;
+				// While occupied, Forge & Personal Strongbox inside Kemijoki Camp must be LOCKED!
+				if (world.IsPlayerInSafeSettlement(kemijokiCamp.GlobalPosition) ||
+					world.IsPlayerNearForge(kemijokiCamp.ForgeWorldPosition) ||
+					world.IsPlayerNearTownStash(kemijokiCamp.StashWorldPosition))
+				{
+					throw new InvalidOperationException("Occupied stronghold should lock Blacksmith Forge and Strongbox until liberated.");
+				}
+
+				// Slay a raider, then suffer player defeat -> camp garrison & Boss must reset back to 100% full count!
+				if (!kemijokiCamp.SlayOneRaiderForSelfTest() || kemijokiCamp.AliveTotalEnemyCount != fullGarrisonCount - 1)
+				{
+					throw new InvalidOperationException("SlayOneRaiderForSelfTest did not decrement camp enemy count.");
+				}
+				player.ClearSpawnInvulnerabilityForTest();
+				session.Heal(session.Stats.MaxHealth);
+				player.ApplyDamage(new DamageInfo(9999f, DamageElement.Physical, false, player.GlobalPosition, 0f, 0f, null, "Camp Raid", 15));
+				player.ApplyDamage(new DamageInfo(9999f, DamageElement.Physical, false, player.GlobalPosition, 0f, 0f, null, "Camp Raid", 15));
+				session.RespawnPlayerInTown();
+				player.ClearSpawnInvulnerabilityForTest();
+				if (kemijokiCamp.AliveTotalEnemyCount != fullGarrisonCount)
+				{
+					throw new InvalidOperationException($"Expected Kemijoki Camp to reset to {fullGarrisonCount} enemies on player defeat, got {kemijokiCamp.AliveTotalEnemyCount}.");
+				}
+
+				// Liberate Kemijoki Camp -> Returned Blacksmith & Merchant spawn, Forge [F], Strongbox [B] & Waystone unlock!
+				kemijokiCamp.ForceLiberateForSelfTest();
+				if (!kemijokiCamp.IsLiberatedForActiveHero ||
+					!world.IsPlayerInSafeSettlement(kemijokiCamp.GlobalPosition) ||
+					!world.IsPlayerNearForge(kemijokiCamp.ForgeWorldPosition) ||
+					!world.IsPlayerNearTownStash(kemijokiCamp.StashWorldPosition) ||
+					world.FindNearestNpc(new Vector3(355f + 5.6f, world.SampleLaplandHeight(360.6f, -193.2f), -195f + 1.8f), 3.0f) is null)
+				{
+					throw new InvalidOperationException("Liberating Kemijoki Camp did not unlock Forge, Personal Strongbox, and Returned Blacksmith NPC.");
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}
