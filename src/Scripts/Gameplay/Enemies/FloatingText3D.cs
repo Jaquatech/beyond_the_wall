@@ -179,4 +179,12 @@ public partial class FloatingText3D : Label3D
         Color xpGreen = new Color(0.45f, 1.0f, 0.56f);
         return Spawn(parent, globalPosition + new Vector3(0f, 0.45f, 0f), $"+{amount} XP", xpGreen, 1.10f, 1.25f);
     }
+
+    /// <summary>
+    /// Spawns a tactical status callout (such as <c>❄ CHILLED</c>) above an enemy or hero.
+    /// </summary>
+    public static FloatingText3D SpawnStatusCallout(Node parent, Vector3 globalPosition, string statusText, Color color)
+    {
+        return Spawn(parent, globalPosition + new Vector3(0f, 0.52f, 0f), statusText, color, 1.05f, 0.92f);
+    }
 }

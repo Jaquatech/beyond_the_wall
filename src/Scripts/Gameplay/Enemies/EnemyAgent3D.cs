@@ -392,6 +392,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 ? 0.55f
                 : 1.0f;
 
+        bool wasAlreadySlowed = _slowTimer > 0.15f;
         if (damage.SlowDurationSeconds > 0f && Archetype != EnemyArchetype.TrainingDummy)
         {
             _slowTimer = Mathf.Max(_slowTimer, damage.SlowDurationSeconds * ccScale);
@@ -418,14 +419,29 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         SetHitFlash(true);
         UpdateHealthBarVisual();
 
+        bool effectiveCrit = damage.IsCritical && levelAdvantage < 5;
+        if (effectiveCrit)
+        {
+            ThirdPersonCameraRig.Instance?.TriggerScreenShake(0.065f, 0.12f);
+        }
+
         Node popupHost = GetParent() ?? this;
         FloatingText3D.SpawnDamage(
             popupHost,
             TargetCenterGlobal + new Vector3(0f, 0.55f, 0f),
             effectiveDamage,
             damage.Element,
-            damage.IsCritical && levelAdvantage < 5,
+            effectiveCrit,
             levelAdvantage);
+
+        if (!wasAlreadySlowed && damage.SlowDurationSeconds >= 0.5f && Archetype != EnemyArchetype.TrainingDummy)
+        {
+            FloatingText3D.SpawnStatusCallout(
+                popupHost,
+                TargetCenterGlobal + new Vector3(0f, 0.85f, 0f),
+                "❄ CHILLED",
+                new Color(0.46f, 0.94f, 1.0f));
+        }
 
         if (Archetype == EnemyArchetype.VornaGateWarden && CurrentHealth > 0f)
         {

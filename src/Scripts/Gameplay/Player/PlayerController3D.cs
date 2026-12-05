@@ -331,6 +331,18 @@ namespace BeyondTheWall.Gameplay.Player
             DamageInfo adjusted = damage with { RawDamage = damage.RawDamage * mitigation };
             float healthLost = GameSession.Instance?.TakePlayerDamage(adjusted) ?? 0f;
 
+            if (healthLost > 0.5f)
+            {
+                float maxHp = MathF.Max(1f, GameSession.Instance?.Stats.MaxHealth ?? 100f);
+                float hitFraction = Mathf.Clamp(healthLost / maxHp, 0.04f, 0.85f);
+                BeyondTheWall.UI.HudOverlay.Instance?.TriggerHitVignette(
+                    Mathf.Clamp(0.28f + hitFraction * 1.15f, 0.28f, 0.95f),
+                    adjusted.Element == DamageElement.Cold);
+                _cameraRig?.TriggerScreenShake(
+                    Mathf.Clamp(0.045f + hitFraction * 0.28f, 0.045f, 0.18f),
+                    0.16f);
+            }
+
             if (adjusted.KnockbackForce > 0f)
             {
                 Vector3 pushDir = GlobalPosition - adjusted.HitOrigin;

@@ -116,6 +116,52 @@ internal sealed partial class FpsSparklineControl : Control
 }
 
 /// <summary>
+/// Screen-edge combat hit flash &amp; low-life heartbeat border vignette (never obscuring the center reticle).
+/// </summary>
+internal sealed partial class CombatDamageVignetteControl : Control
+{
+    public float HitFlashAlpha { get; set; }
+    public bool IsColdFlash { get; set; }
+    public float LowHealthPulseAlpha { get; set; }
+
+    public override void _Draw()
+    {
+        float total = MathF.Max(HitFlashAlpha, LowHealthPulseAlpha);
+        if (total <= 0.01f)
+        {
+            return;
+        }
+
+        Vector2 sz = Size;
+        if (sz.X <= 16f || sz.Y <= 16f)
+        {
+            return;
+        }
+
+        Color edgeCol = (HitFlashAlpha > LowHealthPulseAlpha && IsColdFlash)
+            ? new Color(0.28f, 0.80f, 1.0f, total * 0.42f)
+            : new Color(0.86f, 0.10f, 0.14f, total * 0.46f);
+
+        int bands = 8;
+        float bandThickness = MathF.Min(sz.X, sz.Y) * 0.085f;
+        for (int i = 0; i < bands; i++)
+        {
+            float t = 1f - (i / (float)bands);
+            Color c = new(edgeCol.R, edgeCol.G, edgeCol.B, edgeCol.A * t * t);
+            float inset = (i / (float)bands) * bandThickness;
+            float step = (bandThickness / bands) + 1.0f;
+
+            // Top & Bottom strips
+            DrawRect(new Rect2(0f, inset, sz.X, step), c, true);
+            DrawRect(new Rect2(0f, sz.Y - inset - step, sz.X, step), c, true);
+            // Left & Right strips
+            DrawRect(new Rect2(inset, 0f, step, sz.Y), c, true);
+            DrawRect(new Rect2(sz.X - inset - step, 0f, step, sz.Y), c, true);
+        }
+    }
+}
+
+/// <summary>
 /// Diablo IV inspired combat and exploration HUD displaying the Boss Health Bar, Zone &amp; Objective Banner,
 /// bottom-center Life/Resource/XP/6-Slot Skill Action Bar with live cooldowns and input glyphs,
 /// contextual Forge prompt, and fading notification toasts.
@@ -150,6 +196,8 @@ public partial class HudOverlay : Control
     }
 
     // Events for quick-shortcut HUD buttons
+    public static HudOverlay? Instance { get; private set; }
+
     public event Action? SkillsButtonPressed;
     public event Action? ForgeButtonPressed;
     public event Action? MapButtonPressed;
@@ -216,6 +264,10 @@ public partial class HudOverlay : Control
     private Label _shrineBuffLabel = null!;
     private VBoxContainer _toastContainer = null!;
     private readonly List<ToastEntry> _activeToasts = new();
+    private CombatDamageVignetteControl _combatVignette = null!;
+    private float _hitVignetteIntensity;
+    private bool _hitVignetteCold;
+    private float _lowHpPulseTime;
 
     private CharacterClassType? _cachedSkillClass;
     private int _lastSkillBarLevel = -1;
@@ -224,6 +276,7 @@ public partial class HudOverlay : Control
     /// <inheritdoc />
     public override void _Ready()
     {
+        Instance = this;
         ProcessMode = ProcessModeEnum.Always;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
@@ -237,6 +290,10 @@ public partial class HudOverlay : Control
     /// <inheritdoc />
     public override void _ExitTree()
     {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
         UnsubscribeEvents();
     }
 
@@ -257,7 +314,51 @@ public partial class HudOverlay : Control
         UpdateSkillCooldowns();
         UpdateMountButtonState();
         UpdateContextualForgePrompt();
+        UpdateCombatVignette(dt);
         UpdateToasts(dt);
+    }
+
+    /// <summary>
+    /// Flashes a crisp crimson (or icy frost-blue) screen-edge vignette when the hero takes combat damage.
+    /// </summary>
+    public void TriggerHitVignette(float intensity, bool isCold = false)
+    {
+        _hitVignetteIntensity = Mathf.Clamp(MathF.Max(_hitVignetteIntensity, intensity), 0f, 1.0f);
+        _hitVignetteCold = isCold;
+    }
+
+    private void UpdateCombatVignette(float dt)
+    {
+        if (_combatVignette is null)
+        {
+            return;
+        }
+
+        _lowHpPulseTime += dt * 4.2f;
+        _hitVignetteIntensity = Mathf.MoveToward(_hitVignetteIntensity, 0f, dt * 3.2f);
+
+        float lowHpAlpha = 0f;
+        if (GameSession.Instance is { ActiveCharacter: not null } session &&
+            session.CurrentHealth > 0f &&
+            session.Stats.MaxHealth > 1f)
+        {
+            float hpPct = session.CurrentHealth / session.Stats.MaxHealth;
+            if (hpPct < 0.32f)
+            {
+                float severity = Mathf.Clamp((0.32f - hpPct) / 0.25f, 0.15f, 1.0f);
+                lowHpAlpha = severity * (0.42f + 0.30f * (0.5f + 0.5f * MathF.Sin(_lowHpPulseTime)));
+            }
+        }
+
+        bool needsDraw = _hitVignetteIntensity > 0.01f || lowHpAlpha > 0.01f || _combatVignette.Visible;
+        _combatVignette.HitFlashAlpha = _hitVignetteIntensity;
+        _combatVignette.IsColdFlash = _hitVignetteCold;
+        _combatVignette.LowHealthPulseAlpha = lowHpAlpha;
+        _combatVignette.Visible = _hitVignetteIntensity > 0.01f || lowHpAlpha > 0.01f;
+        if (needsDraw)
+        {
+            _combatVignette.QueueRedraw();
+        }
     }
 
     /// <summary>
@@ -372,6 +473,15 @@ public partial class HudOverlay : Control
 
     private void BuildLayout()
     {
+        _combatVignette = new CombatDamageVignetteControl
+        {
+            Name = "CombatDamageVignette",
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _combatVignette.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_combatVignette);
+
         BuildBossBar();
         BuildPauseBanner();
         BuildZoneObjectiveBanner();
