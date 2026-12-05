@@ -388,11 +388,50 @@ namespace BeyondTheWall.Gameplay.Combat
             _frostLight = new OmniLight3D
             {
                 LightColor = new Color(0.42f, 0.84f, 1.0f),
-                LightEnergy = 2.6f,
-                OmniRange = _radius * 1.4f,
+                LightEnergy = 2.8f,
+                OmniRange = _radius * 1.5f,
                 Position = new Vector3(0f, 1.6f, 0f)
             };
             AddChild(_frostLight);
+
+            // Swirling GPU snow-vortex particles inside the Blizzard storm
+            var vortexMat = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+                EmissionRingAxis = Vector3.Up,
+                EmissionRingRadius = _radius * 0.82f,
+                EmissionRingInnerRadius = _radius * 0.18f,
+                EmissionRingHeight = 3.2f,
+                Direction = new Vector3(0.4f, -0.6f, 0.4f),
+                Spread = 35f,
+                InitialVelocityMin = 2.0f,
+                InitialVelocityMax = 4.2f,
+                TangentialAccelMin = 3.5f,
+                TangentialAccelMax = 6.5f,
+                Gravity = new Vector3(0f, -1.8f, 0f),
+                ScaleMin = 0.5f,
+                ScaleMax = 1.2f,
+                Color = new Color(0.75f, 0.94f, 1.0f, 0.72f)
+            };
+            var vortexDraw = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                BillboardKeepScale = true
+            };
+            AddChild(new GpuParticles3D
+            {
+                Name = "BlizzardSnowVortex",
+                Position = new Vector3(0f, 1.8f, 0f),
+                Amount = 36,
+                Lifetime = 0.9,
+                ProcessMaterial = vortexMat,
+                DrawPass1 = new SphereMesh { Radius = 0.08f, Height = 0.16f, RadialSegments = 6, Rings = 3, Material = vortexDraw },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
         }
 
         private void UpdateVisuals(float dt)
@@ -587,16 +626,32 @@ namespace BeyondTheWall.Gameplay.Combat
             {
                 Mesh = new TorusMesh
                 {
-                    InnerRadius = 0.72f,
+                    InnerRadius = 0.76f,
                     OuterRadius = 1.0f,
-                    Rings = 24,
-                    RingSegments = 8
+                    Rings = 28,
+                    RingSegments = 10
                 },
                 Scale = new Vector3(0.35f, 1f, 0.35f),
                 MaterialOverride = ringMat
             };
             vfx.AddChild(ring);
             vfx.TrackFadeMaterial(ringMat);
+
+            // Radial glowing ground fissure cracks radiating from impact center
+            const int crackCount = 8;
+            for (int c = 0; c < crackCount; c++)
+            {
+                float cAng = (c * (Mathf.Tau / crackCount)) + ((float)Rng.NextDouble() * 0.25f);
+                float crackLen = maxRadius * (0.58f + (float)Rng.NextDouble() * 0.32f);
+                MeshInstance3D fissure = new()
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.11f, 0.04f, crackLen) },
+                    MaterialOverride = ringMat,
+                    Position = new Vector3(Mathf.Sin(cAng) * crackLen * 0.48f, 0.02f, Mathf.Cos(cAng) * crackLen * 0.48f),
+                    Rotation = new Vector3(0f, cAng, 0f)
+                };
+                vfx.AddChild(fissure);
+            }
 
             StandardMaterial3D burstMat = new()
             {
@@ -713,6 +768,22 @@ namespace BeyondTheWall.Gameplay.Combat
                     AddBeamSegment(vfx, prev, next, 0.042f, beamMat);
                     AddBeamSegment(vfx, prev, next, 0.11f, haloMat);
                     prev = next;
+                }
+
+                // Secondary crackling lightning filament + forked spark branch
+                Vector3 prevAlt = a;
+                for (int s = 1; s <= subSegments; s++)
+                {
+                    float frac = (float)s / subSegments;
+                    Vector3 nextAlt = a.Lerp(b, frac);
+                    if (s < subSegments)
+                    {
+                        float j1 = ((float)Rng.NextDouble() * 2f - 1f) * jitterAmplitude * 1.45f;
+                        float j2 = ((float)Rng.NextDouble() * 2f - 1f) * jitterAmplitude * 1.45f;
+                        nextAlt += (orthoA * j1) + (orthoB * j2);
+                    }
+                    AddBeamSegment(vfx, prevAlt, nextAlt, 0.020f, beamMat);
+                    prevAlt = nextAlt;
                 }
 
                 // Impact node orb on each hit target.
@@ -832,32 +903,48 @@ namespace BeyondTheWall.Gameplay.Combat
             TimedVfxNode vfx = new() { Position = origin + new Vector3(0f, 1.05f, 0f) };
             StandardMaterial3D mat = new()
             {
-                AlbedoColor = new Color(slashColor.R, slashColor.G, slashColor.B, 0.86f),
+                AlbedoColor = new Color(1.0f, 1.0f, 1.0f, 0.90f),
+                VertexColorUseAsAlbedo = true,
                 EmissionEnabled = true,
                 Emission = slashColor,
-                EmissionEnergyMultiplier = 3.2f,
+                EmissionEnergyMultiplier = 3.4f,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
             };
             vfx.TrackFadeMaterial(mat);
 
-            const int segments = 10;
+            // Smooth crescent blade-wave ribbon mesh (replacing blocky segments!)
+            const int arcSteps = 18;
             float halfArc = arcRadians * 0.5f;
-            for (int i = 0; i < segments; i++)
-            {
-                float frac = (float)i / (segments - 1);
-                float angle = baseYaw + Mathf.Lerp(-halfArc, halfArc, frac);
-                float r = radius * 0.78f;
+            float outerR = radius * 0.92f;
+            float innerR = radius * 0.48f;
 
-                MeshInstance3D blade = new()
-                {
-                    Mesh = new BoxMesh { Size = new Vector3(0.45f, 0.09f, 0.55f) },
-                    MaterialOverride = mat,
-                    Position = new Vector3(Mathf.Sin(angle) * r, 0f, Mathf.Cos(angle) * r),
-                    Rotation = new Vector3(0f, angle, 0.12f)
-                };
-                vfx.AddChild(blade);
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.TriangleStrip);
+            for (int i = 0; i <= arcSteps; i++)
+            {
+                float frac = i / (float)arcSteps;
+                float edgeTaper = Mathf.Sin(frac * Mathf.Pi);
+                float angle = baseYaw + Mathf.Lerp(-halfArc, halfArc, frac);
+                float curInner = Mathf.Lerp(outerR - 0.06f, innerR, edgeTaper);
+
+                Vector3 outerPt = new(Mathf.Sin(angle) * outerR, (frac - 0.5f) * 0.14f, Mathf.Cos(angle) * outerR);
+                Vector3 innerPt = new(Mathf.Sin(angle) * curInner, (frac - 0.5f) * 0.10f, Mathf.Cos(angle) * curInner);
+
+                st.SetColor(new Color(1.0f, 0.96f, 0.84f, 0.95f * edgeTaper));
+                st.AddVertex(outerPt);
+                st.SetColor(new Color(slashColor.R, slashColor.G, slashColor.B, 0.18f * edgeTaper));
+                st.AddVertex(innerPt);
             }
+
+            MeshInstance3D ribbon = new()
+            {
+                Mesh = st.Commit(),
+                MaterialOverride = mat
+            };
+            vfx.AddChild(ribbon);
 
             vfx.Configure(duration);
             parent.AddChild(vfx);

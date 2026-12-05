@@ -288,16 +288,16 @@ public partial class LootPickup3D : Node3D
         if (Kind == LootDropKind.Equipment && Item is not null)
         {
             accentColor = GetRarityColor(Item.Rarity);
-            labelText = Item.Rarity >= ItemRarity.Unique
-                ? $"[{Item.Rarity}] {Item.DisplayName}"
+            labelText = Item.Rarity >= ItemRarity.Legendary
+                ? $"★ [{Item.Rarity}] {Item.DisplayName}"
                 : Item.DisplayName;
             (beamHeight, beamRadius) = Item.Rarity switch
             {
-                ItemRarity.Mythic => (5.2f, 0.22f),
-                ItemRarity.Unique => (4.2f, 0.18f),
-                ItemRarity.Legendary => (3.5f, 0.15f),
-                ItemRarity.Magic => (2.5f, 0.11f),
-                _ => (1.7f, 0.08f)
+                ItemRarity.Mythic => (9.5f, 0.26f),
+                ItemRarity.Unique => (7.8f, 0.22f),
+                ItemRarity.Legendary => (6.4f, 0.18f),
+                ItemRarity.Magic => (2.6f, 0.11f),
+                _ => (1.6f, 0.08f)
             };
         }
         else if (Kind == LootDropKind.HealthPotion)
@@ -401,13 +401,72 @@ public partial class LootPickup3D : Node3D
 
         if (Kind == LootDropKind.Equipment && Item is not null && Item.Rarity >= ItemRarity.Legendary)
         {
+            // Bright inner core sky-beam + rising star-mote particles for Legendary / Unique / Mythic drops!
+            StandardMaterial3D coreBeamMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                AlbedoColor = new Color(1.0f, 0.96f, 0.85f, 0.68f)
+            };
+            MeshInstance3D innerCore = new MeshInstance3D
+            {
+                Name = "LegendaryInnerCore",
+                Mesh = new CylinderMesh { TopRadius = beamRadius * 0.08f, BottomRadius = beamRadius * 0.36f, Height = beamHeight * 0.92f, RadialSegments = 10 },
+                MaterialOverride = coreBeamMat,
+                Position = new Vector3(0f, beamHeight * 0.46f, 0f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            _visualRoot.AddChild(innerCore);
+
+            if (RenderingServer.GetRenderingDevice() is not null)
+            {
+                var moteProc = new ParticleProcessMaterial
+                {
+                    EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+                    EmissionRingAxis = Vector3.Up,
+                    EmissionRingRadius = beamRadius * 1.4f,
+                    EmissionRingInnerRadius = beamRadius * 0.2f,
+                    EmissionRingHeight = 0.2f,
+                    Direction = Vector3.Up,
+                    Spread = 8f,
+                    InitialVelocityMin = 1.4f,
+                    InitialVelocityMax = 2.6f,
+                    Gravity = new Vector3(0f, 0.4f, 0f),
+                    ScaleMin = 0.5f,
+                    ScaleMax = 1.1f,
+                    Color = new Color(accentColor.R, accentColor.G, accentColor.B, 0.90f)
+                };
+                var moteDraw = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    VertexColorUseAsAlbedo = true,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                    BillboardKeepScale = true
+                };
+                _visualRoot.AddChild(new GpuParticles3D
+                {
+                    Name = "LegendaryBeamSparks",
+                    Position = new Vector3(0f, 0.15f, 0f),
+                    Amount = 16,
+                    Lifetime = 1.6,
+                    ProcessMaterial = moteProc,
+                    DrawPass1 = new SphereMesh { Radius = 0.042f, Height = 0.084f, RadialSegments = 6, Rings = 3, Material = moteDraw },
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    VisibilityRangeEnd = 90.0f
+                });
+            }
+
             OmniLight3D glowLight = new OmniLight3D
             {
                 Name = "RarityLight",
                 LightColor = accentColor,
-                LightEnergy = Item.Rarity == ItemRarity.Mythic ? 2.4f : 1.5f,
-                OmniRange = 4.5f,
-                Position = new Vector3(0f, 0.8f, 0f)
+                LightEnergy = Item.Rarity == ItemRarity.Mythic ? 2.8f : 1.85f,
+                OmniRange = 5.5f,
+                Position = new Vector3(0f, 0.9f, 0f)
             };
             _visualRoot.AddChild(glowLight);
         }
