@@ -521,13 +521,18 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("SalvageAllByMaxRarity failed to salvage Common item.");
 				}
 
-				// 20. Verify Illustrated Nordic Storyboard Catalog, Viking Longship Quest & Norse Enemy Spawns
+				// 20. Verify Illustrated Nordic Storyboard Catalog (100% Act I Quest Coverage), Viking Longship Quest & Norse Enemy Spawns
 				if (NordicStoryCatalog.GetStory(NordicStoryCatalog.PrologueStoryId) is not { Slides.Count: >= 4 } ||
-					NordicStoryCatalog.GetStoryForQuest("q_joulupukki_reindeer") is not { Slides.Count: >= 2 } ||
-					NordicStoryCatalog.GetStoryForQuest("q_viking_drakkar") is not { Slides.Count: >= 2 } ||
 					QuestCatalog.GetQuest("q_viking_drakkar") is null)
 				{
-					throw new InvalidOperationException("NordicStoryCatalog or QuestCatalog missing Prologue, Korvatunturi, or Viking Drakkar entries.");
+					throw new InvalidOperationException("NordicStoryCatalog or QuestCatalog missing Prologue or Viking Drakkar entries.");
+				}
+				foreach (QuestDefinition qDef in QuestCatalog.Quests)
+				{
+					if (NordicStoryCatalog.GetStoryForQuest(qDef.QuestId) is not { Slides.Count: >= 2 })
+					{
+						throw new InvalidOperationException($"Quest '{qDef.QuestId}' is missing an illustrated NordicStoryCatalog entry.");
+					}
 				}
 				var drakkarCache = world.FindNearestClosedCache(new Vector3(-144.2f, 0f, -149.2f), 5.0f);
 				if (drakkarCache is null)

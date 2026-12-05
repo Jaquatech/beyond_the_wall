@@ -13,7 +13,10 @@ public enum StoryIllustrationKind
     KorvatunturiTrapper = 3,
     FrozenInarinlampi = 4,
     SevenSeitaStones = 5,
-    VikingDrakkar = 6
+    VikingDrakkar = 6,
+    RuskaBirchWolves = 7,
+    KainuuWatchtower = 8,
+    KontioBearWoods = 9
 }
 
 /// <summary>
@@ -74,6 +77,24 @@ public static class NordicStoryCatalog
         },
         new()
         {
+            StoryId = "story_ruska_wolves",
+            Title = "FANGS IN THE RUSKA BIRCH",
+            Subtitle = "Frontier Side Tale  •  Why Reindeer Fences Are Three Meters High",
+            AssociatedQuestId = "q_wolves_of_ruska",
+            Slides = new List<NordicStorySlide>
+            {
+                new(
+                    "I. AUTUMN LEAVES AND BAD APPETITES",
+                    "In polite southern forests, wolves eat field-mice and keep to themselves. East of Rovakylä, the frost-starved packs in the Ruska birch grove chew through iron padlocks just for the exercise.\n\nLast night they climbed Seppä Ilmari's stockade, ignored the dried mutton, and tried to drag off his spare anvil.",
+                    StoryIllustrationKind.RuskaBirchWolves),
+                new(
+                    "II. HONEST BOG-IRON WORK",
+                    "Ilmari doesn't have time to chase rabid fur through the boulders while keeping twelve villagers armed. Follow the eastern footpath, count their teeth the hard way, and he'll temper you a proper frontier weapon on the house.",
+                    StoryIllustrationKind.RovakylaHearth)
+            }
+        },
+        new()
+        {
             StoryId = "story_korvatunturi_pukki",
             Title = "RARE EXPORTS OF KORVATUNTURI",
             Subtitle = "Frontier Side Tale  •  Ukko Joulupukki & The Iron Cages",
@@ -124,6 +145,42 @@ public static class NordicStoryCatalog
                     "II. NO REFUNDS ON LONGSHIPS",
                     "To make matters livelier, their biggest berserkers drank cursed mire-water and turned into frost-bitten Draugr who don't even notice a minus-thirty headwind.\n\nMarch out to their frozen Drakkar on the western ice-bank, explain Rovakylä's local tax policy with steel or lightning, and pry open their sea-chest.",
                     StoryIllustrationKind.FrozenInarinlampi)
+            }
+        },
+        new()
+        {
+            StoryId = "story_kainuu_bandits",
+            Title = "DESERTERS ON WATCHTOWER HILL",
+            Subtitle = "Frontier Side Tale  •  Ilmari's Stolen Bog-Iron Sleds",
+            AssociatedQuestId = "q_bandit_iron",
+            Slides = new List<NordicStorySlide>
+            {
+                new(
+                    "I. RETIRED WITHOUT PERMISSION",
+                    "Half the garrison sent north from Oulu took one look at the forty-meter Routamuuri, decided eternal glory sounded chilly, and deserted into the eastern fells with their crossbows and soup-kettles.\n\nNow they squat in the ruined Kainuu Watchtower charging 'road maintenance tolls' to anyone hauling ore.",
+                    StoryIllustrationKind.KainuuWatchtower),
+                new(
+                    "II. REPOSSESSION IN PERSON",
+                    "Stealing turnips is one thing; stealing bog-iron meant for Commander Tapio's gate-bolts gets everyone north of Rovaniemi eaten.\n\nClimb Watchtower Hill, repossess Ilmari's crates, and let him rivet that reclaimed steel straight onto your ribs.",
+                    StoryIllustrationKind.RovakylaHearth)
+            }
+        },
+        new()
+        {
+            StoryId = "story_kontio_woods",
+            Title = "OTAVA'S MADDENED KINGS",
+            Subtitle = "Frontier Side Tale  •  Old Kauko & The Star-Born Bears",
+            AssociatedQuestId = "q_kontio_wrath",
+            Slides = new List<NordicStorySlide>
+            {
+                new(
+                    "I. NEVER SPEAK HIS TRUE NAME",
+                    "Old hunters in Lapland never say the word 'bear' out loud, in case the forest hears and takes it as an invitation to dinner. They call him Kontio, Mesikämmen—cousin of the seven stars of Otava.\n\nNormally he sleeps from October to April and minds his own caves.",
+                    StoryIllustrationKind.KontioBearWoods),
+                new(
+                    "II. BLUE ROT IN THE SPRUCE",
+                    "This winter, glowing frost-spores drifting down from Mustaneva got into the western dens and woke four thousand-pound bulls in a blind blood-fever.\n\nVeteran Kauko asks a clean warrior's mercy—put the maddened kings to rest before they reach Rovakylä's porches.",
+                    StoryIllustrationKind.KontioBearWoods)
             }
         },
         new()
