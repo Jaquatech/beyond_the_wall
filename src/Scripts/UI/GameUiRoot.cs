@@ -30,6 +30,7 @@ public partial class GameUiRoot : CanvasLayer
     private WorldMapPanel _worldMapPanel = null!;
     private QuestJournalPanel _questJournalPanel = null!;
     private NpcDialoguePanel _npcDialoguePanel = null!;
+    private ElderDungeonPanel _elderDungeonPanel = null!;
     private SystemPausePanel _systemPausePanel = null!;
     private StoryScreenOverlay _storyOverlay = null!;
     private ActOneVictoryOverlay _victoryOverlay = null!;
@@ -106,6 +107,7 @@ public partial class GameUiRoot : CanvasLayer
         _worldMapPanel.Visible = false;
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
+        _elderDungeonPanel.Visible = false;
         _systemPausePanel.Visible = false;
         _storyOverlay.Visible = false;
         _victoryOverlay.Visible = false;
@@ -182,7 +184,7 @@ public partial class GameUiRoot : CanvasLayer
                 return;
             }
 
-            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _townStashPanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _victoryOverlay.Visible)
+            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _townStashPanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _elderDungeonPanel.Visible || _victoryOverlay.Visible)
             {
                 CloseAllModals();
             }
@@ -236,9 +238,23 @@ public partial class GameUiRoot : CanvasLayer
             {
                 if (PlayerController3D.Instance is { } player && LaplandWorldBuilder.Instance is { } world)
                 {
+                    if (world.IsPlayerNearVictoryExitPortal(player.GlobalPosition))
+                    {
+                        TryReturnFromChallengeDungeon();
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
                     if (world.FindNearestNpc(player.GlobalPosition) is { } nearbyNpc)
                     {
                         OpenNpcDialogue(nearbyNpc.Definition);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
+                    if (world.IsPlayerNearElderPortal(player.GlobalPosition))
+                    {
+                        OpenElderDungeonPanel();
                         GetViewport().SetInputAsHandled();
                         return;
                     }
@@ -367,6 +383,11 @@ public partial class GameUiRoot : CanvasLayer
     /// </summary>
     public static bool IsPlayerInTownForForge()
     {
+        if (ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            return false;
+        }
+
         if (PlayerController3D.Instance is not { } player || LaplandWorldBuilder.Instance is not { } world)
         {
             return true;
@@ -441,10 +462,32 @@ public partial class GameUiRoot : CanvasLayer
     /// </summary>
     public void OpenNpcDialogue(NpcDefinition npc)
     {
+        if (string.Equals(npc.NpcId, "npc_elder_otso", StringComparison.Ordinal))
+        {
+            OpenElderDungeonPanel();
+            return;
+        }
+
         CloseAllModalsInternal();
         _npcDialoguePanel.OpenForNpc(npc);
         _npcDialoguePanel.Visible = true;
         SyncModalAndMouseState();
+    }
+
+    /// <summary>
+    /// Opens Town Elder Otso's D&amp;D Challenge Rift Portal Generator &amp; Run Stats Chronicle overlay.
+    /// </summary>
+    public void OpenElderDungeonPanel()
+    {
+        CloseAllModalsInternal();
+        _elderDungeonPanel.OpenAndRefresh();
+        _elderDungeonPanel.Visible = true;
+        SyncModalAndMouseState();
+    }
+
+    private void TryReturnFromChallengeDungeon()
+    {
+        ChallengeDungeonService.ReturnPlayerToTownAfterVictory();
     }
 
     /// <summary>
@@ -526,6 +569,13 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
+        if (ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            GameSession.Instance?.PostNotification(
+                "❖ Waystone Portals are sealed inside an Elder Challenge Rift! Defeat the Yellow Boss to open the Golden Return Portal.");
+            return;
+        }
+
         LaplandWorldBuilder.RoadsideSignpostInfo? nearSign = null;
         if (PlayerController3D.Instance is { } player && LaplandWorldBuilder.Instance is { } world)
         {
@@ -547,6 +597,13 @@ public partial class GameUiRoot : CanvasLayer
     /// </summary>
     public void OpenWaystonePortalMap(LaplandWorldBuilder.RoadsideSignpostInfo? fromSignpost = null)
     {
+        if (ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            GameSession.Instance?.PostNotification(
+                "❖ Waystone Portals are sealed inside an Elder Challenge Rift! Defeat the Yellow Boss to open the Golden Return Portal.");
+            return;
+        }
+
         CloseAllModalsInternal();
         _worldMapPanel.Visible = true;
         _worldMapPanel.OpenForWaystonePortal(fromSignpost);
@@ -680,6 +737,9 @@ public partial class GameUiRoot : CanvasLayer
         _npcDialoguePanel = new NpcDialoguePanel { Name = "NpcDialoguePanel" };
         AddChild(_npcDialoguePanel);
 
+        _elderDungeonPanel = new ElderDungeonPanel { Name = "ElderDungeonPanel" };
+        AddChild(_elderDungeonPanel);
+
         _systemPausePanel = new SystemPausePanel { Name = "SystemPausePanel" };
         AddChild(_systemPausePanel);
 
@@ -706,6 +766,8 @@ public partial class GameUiRoot : CanvasLayer
         _hudOverlay.MapButtonPressed += ToggleWorldMapPanel;
         _hudOverlay.QuestsButtonPressed += ToggleQuestJournalPanel;
         _hudOverlay.NpcInteractPressed += OpenNpcDialogue;
+        _hudOverlay.ElderPortalInteractPressed += OpenElderDungeonPanel;
+        _hudOverlay.VictoryExitInteractPressed += TryReturnFromChallengeDungeon;
 
         _characterPanel.CloseRequested += CloseAllModals;
         _characterPanel.OpenForgeRequested += OpenForgeForItem;
@@ -721,6 +783,7 @@ public partial class GameUiRoot : CanvasLayer
         _worldMapPanel.CloseRequested += CloseAllModals;
         _questJournalPanel.CloseRequested += CloseAllModals;
         _npcDialoguePanel.CloseRequested += CloseAllModals;
+        _elderDungeonPanel.CloseRequested += CloseAllModals;
         _victoryOverlay.ContinueAdventureRequested += CloseAllModals;
         _storyOverlay.Closed += () =>
         {
@@ -812,6 +875,7 @@ public partial class GameUiRoot : CanvasLayer
         _worldMapPanel.Visible = false;
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
+        _elderDungeonPanel.Visible = false;
         _systemPausePanel.Visible = false;
         _storyOverlay.Visible = false;
         _victoryOverlay.Visible = false;
@@ -827,6 +891,7 @@ public partial class GameUiRoot : CanvasLayer
             || _worldMapPanel.Visible
             || _questJournalPanel.Visible
             || _npcDialoguePanel.Visible
+            || _elderDungeonPanel.Visible
             || _systemPausePanel.Visible
             || _storyOverlay.Visible
             || _victoryOverlay.Visible;

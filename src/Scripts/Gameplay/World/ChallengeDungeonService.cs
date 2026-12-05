@@ -432,6 +432,7 @@ public static class ChallengeDungeonService
             return;
         }
 
+        string sealedTitle = _activePlan.DungeonTitle;
         string fatal = $"{report.KillerName} (Lv {report.KillerLevel}) — {report.KillingAttackName} ({report.KillingFinalDamage:0} {report.KillingElement} dmg)";
         ChallengeRunRecord rec = BuildRunRecord(ChallengeRunOutcome.Defeated, fatal);
         PersistRunRecord(rec);
@@ -439,7 +440,7 @@ public static class ChallengeDungeonService
         // Hardcore single-attempt rule: death permanently closes the rift portal & prevents respawning inside!
         ClosePortalAndCleanupArena();
         GameSession.Instance?.PostNotification(
-            $"☠ Challenge Rift Sealed! {_activePlan.DungeonTitle} collapsed after your defeat — check Run Stats at the Elder Portal.");
+            $"☠ Challenge Rift Sealed! {sealedTitle} collapsed after your defeat — check Run Stats at the Elder Portal.");
     }
 
     private static ChallengeRunRecord BuildRunRecord(ChallengeRunOutcome outcome, string fatalSummary)

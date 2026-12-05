@@ -53,13 +53,21 @@ public partial class MinimapWidget : PanelContainer
         if (PlayerController3D.Instance is { } player)
         {
             Vector3 p = player.GlobalPosition;
-            string wpSuffix = "";
-            if (WorldMapService.CustomWaypointXZ is { } wp)
+            if (ChallengeDungeonService.IsPlayerInsideDungeon && ChallengeDungeonService.ActivePlan is { } riftPlan)
             {
-                float d = new Vector2(p.X - wp.X, p.Z - wp.Y).Length();
-                wpSuffix = $" • Pin {Mathf.RoundToInt(d)}m";
+                _coordsLabel.Text =
+                    $"❖ Rift Lv {riftPlan.AreaLevel} ({Mathf.RoundToInt(p.X - ChallengeDungeonArena3D.ArenaCenterX)}, {Mathf.RoundToInt(p.Z - ChallengeDungeonArena3D.ArenaCenterZ)})";
             }
-            _coordsLabel.Text = $"({Mathf.RoundToInt(p.X)}, {Mathf.RoundToInt(p.Z)}){wpSuffix}";
+            else
+            {
+                string wpSuffix = "";
+                if (WorldMapService.CustomWaypointXZ is { } wp)
+                {
+                    float d = new Vector2(p.X - wp.X, p.Z - wp.Y).Length();
+                    wpSuffix = $" • Pin {Mathf.RoundToInt(d)}m";
+                }
+                _coordsLabel.Text = $"({Mathf.RoundToInt(p.X)}, {Mathf.RoundToInt(p.Z)}){wpSuffix}";
+            }
         }
 
         _canvas.QueueRedraw();
@@ -144,9 +152,32 @@ public partial class MinimapWidget : PanelContainer
 
             float radiusMeters = _owner.CurrentRadiusMeters;
             float pxPerMeter = (Mathf.Min(rect.Size.X, rect.Size.Y) * 0.5f) / radiusMeters;
+            ChallengeDungeonArena3D? activeArena = ChallengeDungeonService.IsPlayerInsideDungeon
+                ? ChallengeDungeonService.ActiveArena
+                : null;
+            bool inDungeon = activeArena is not null && IsInstanceValid(activeArena);
 
-            // 1. Cropped Topographic Terrain Sub-Rect
-            if (WorldMapService.GetOrCreateMapTexture() is { } mapTex)
+            // 1. Cropped Topographic Terrain Sub-Rect (Overworld or Isolated Elder Challenge Pocket Map)
+            ImageTexture? mapTex = inDungeon
+                ? activeArena!.GetOrBuildMinimapTexture()
+                : WorldMapService.GetOrCreateMapTexture();
+            ImageTexture? fogTex = inDungeon
+                ? activeArena!.GetOrUpdateFogTexture()
+                : WorldMapService.GetOrCreateFogTexture();
+            float mapMinX = inDungeon
+                ? ChallengeDungeonArena3D.ArenaCenterX - ChallengeDungeonArena3D.ArenaHalfExtent
+                : WorldMapService.WorldMinX;
+            float mapMinZ = inDungeon
+                ? ChallengeDungeonArena3D.ArenaCenterZ - ChallengeDungeonArena3D.ArenaHalfExtent
+                : WorldMapService.WorldMinZ;
+            float mapWidth = inDungeon
+                ? ChallengeDungeonArena3D.ArenaHalfExtent * 2f
+                : WorldMapService.WorldWidth;
+            float mapDepth = inDungeon
+                ? ChallengeDungeonArena3D.ArenaHalfExtent * 2f
+                : WorldMapService.WorldDepth;
+
+            if (mapTex is not null)
             {
                 Vector2 texSize = mapTex.GetSize();
                 Vector2 halfWorldSpan = new(
@@ -154,11 +185,11 @@ public partial class MinimapWidget : PanelContainer
                     (rect.Size.Y * 0.5f) / pxPerMeter);
 
                 Vector2 uvMin = new(
-                    (playerXZ.X - halfWorldSpan.X - WorldMapService.WorldMinX) / WorldMapService.WorldWidth,
-                    (playerXZ.Y - halfWorldSpan.Y - WorldMapService.WorldMinZ) / WorldMapService.WorldDepth);
+                    (playerXZ.X - halfWorldSpan.X - mapMinX) / mapWidth,
+                    (playerXZ.Y - halfWorldSpan.Y - mapMinZ) / mapDepth);
                 Vector2 uvMax = new(
-                    (playerXZ.X + halfWorldSpan.X - WorldMapService.WorldMinX) / WorldMapService.WorldWidth,
-                    (playerXZ.Y + halfWorldSpan.Y - WorldMapService.WorldMinZ) / WorldMapService.WorldDepth);
+                    (playerXZ.X + halfWorldSpan.X - mapMinX) / mapWidth,
+                    (playerXZ.Y + halfWorldSpan.Y - mapMinZ) / mapDepth);
 
                 // Clamp source rect safely within texture bounds
                 float dstLeft = 0f;
@@ -181,7 +212,7 @@ public partial class MinimapWidget : PanelContainer
                     Rect2 dstRect = new(dstLeft, dstTop, dstRight - dstLeft, dstBottom - dstTop);
                     DrawTextureRectRegion(mapTex, dstRect, srcRect);
 
-                    if (WorldMapService.GetOrCreateFogTexture() is { } fogTex)
+                    if (fogTex is not null)
                     {
                         Vector2 fogSize = fogTex.GetSize();
                         Rect2 fogSrc = new(
@@ -194,8 +225,28 @@ public partial class MinimapWidget : PanelContainer
                 }
             }
 
+            if (inDungeon && activeArena is not null)
+            {
+                Vector2 halfRadar = rect.Size * 0.5f - new Vector2(9f, 9f);
+                if (activeArena.IsBossAlive)
+                {
+                    Vector2 bossXZ = new(activeArena.BossSanctumWorldPosition.X, activeArena.BossSanctumWorldPosition.Z);
+                    Vector2 bp = ClampToRadarEdge(centerPx, (bossXZ - playerXZ) * pxPerMeter, halfRadar);
+                    WorldMapService.DrawPoiGlyph(this, bp, MapPoiKind.SacredStones, UiThemeHelper.GoldAccent, 6.2f);
+                }
+
+                if (ChallengeDungeonService.IsVictoryReturnReady)
+                {
+                    Vector2 exitXZ = new(activeArena.ExitPortalWorldPosition.X, activeArena.ExitPortalWorldPosition.Z);
+                    Vector2 ep = ClampToRadarEdge(centerPx, (exitXZ - playerXZ) * pxPerMeter, halfRadar);
+                    DrawCircle(ep, 6.0f, new Color(0.05f, 0.10f, 0.08f, 0.96f));
+                    DrawArc(ep, 6.0f, 0f, Mathf.Tau, 16, UiThemeHelper.GoldAccent, 2.0f);
+                    DrawCircle(ep, 2.5f, UiThemeHelper.CraftedCyan);
+                }
+            }
+
             // 2. POIs, Roadside Waystone Signposts & Quest NPC (! / ?) Markers within radar view
-            if (LaplandWorldBuilder.Instance is { } worldBuilder)
+            if (!inDungeon && LaplandWorldBuilder.Instance is { } worldBuilder)
             {
                 // Rovakylä Town Portal Arch on Minimap
                 Vector2 portalXZ = new(worldBuilder.PortalWorldPosition.X, worldBuilder.PortalWorldPosition.Z);
@@ -205,6 +256,19 @@ public partial class MinimapWidget : PanelContainer
                     DrawCircle(pp, 5.2f, new Color(0.04f, 0.08f, 0.12f, 0.95f));
                     DrawArc(pp, 5.2f, 0f, Mathf.Tau, 16, UiThemeHelper.CraftedCyan, 1.8f);
                     DrawCircle(pp, 2.0f, UiThemeHelper.CraftedCyan);
+                }
+
+                // Rovakylä Elder Challenge Rift Portal Arch on Minimap
+                Vector2 elderXZ = new(worldBuilder.ElderPortalWorldPosition.X, worldBuilder.ElderPortalWorldPosition.Z);
+                Vector2 epp = centerPx + (elderXZ - playerXZ) * pxPerMeter;
+                if (rect.Grow(-5f).HasPoint(epp))
+                {
+                    Color elderCol = ChallengeDungeonService.IsPortalOpen
+                        ? new Color(1.0f, 0.54f, 0.92f)
+                        : new Color(0.95f, 0.68f, 0.30f);
+                    DrawCircle(epp, 5.0f, new Color(0.08f, 0.04f, 0.10f, 0.95f));
+                    DrawArc(epp, 5.0f, 0f, Mathf.Tau, 16, elderCol, 1.8f);
+                    DrawCircle(epp, 2.0f, elderCol);
                 }
 
                 // Roadside Signposts (T-post + glowing cyan-gold signboard icon)
@@ -227,51 +291,54 @@ public partial class MinimapWidget : PanelContainer
                 }
             }
 
-            foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
+            if (!inDungeon)
             {
-                if (!WorldMapService.IsWorldXZExplored(poi.WorldXZ) &&
-                    poi.Kind is not MapPoiKind.TownHub and not MapPoiKind.OccupiedCamp)
+                foreach (MapPoiDefinition poi in WorldMapService.PointsOfInterest)
                 {
-                    continue;
+                    if (!WorldMapService.IsWorldXZExplored(poi.WorldXZ) &&
+                        poi.Kind is not MapPoiKind.TownHub and not MapPoiKind.OccupiedCamp)
+                    {
+                        continue;
+                    }
+
+                    Vector2 p = centerPx + (poi.WorldXZ - playerXZ) * pxPerMeter;
+                    if (rect.Grow(-4f).HasPoint(p))
+                    {
+                        Color col = poi.Kind == MapPoiKind.OccupiedCamp
+                            ? (GameSession.Instance?.ActiveCharacter?.LiberatedStrongholdIds?.Contains(poi.Id) == true
+                                ? UiThemeHelper.SuccessGreen
+                                : new Color(1.0f, 0.38f, 0.24f))
+                            : poi.MarkerColor;
+                        WorldMapService.DrawPoiGlyph(this, p, poi.Kind, col, 4.8f);
+                    }
                 }
 
-                Vector2 p = centerPx + (poi.WorldXZ - playerXZ) * pxPerMeter;
-                if (rect.Grow(-4f).HasPoint(p))
+                CharacterSaveData? activeChar = GameSession.Instance?.ActiveCharacter;
+                Font miniFont = ThemeDB.FallbackFont;
+                foreach (NpcDefinition npc in QuestCatalog.Npcs)
                 {
-                    Color col = poi.Kind == MapPoiKind.OccupiedCamp
-                        ? (GameSession.Instance?.ActiveCharacter?.LiberatedStrongholdIds?.Contains(poi.Id) == true
-                            ? UiThemeHelper.SuccessGreen
-                            : new Color(1.0f, 0.38f, 0.24f))
-                        : poi.MarkerColor;
-                    WorldMapService.DrawPoiGlyph(this, p, poi.Kind, col, 4.8f);
-                }
-            }
+                    NpcQuestMarkerKind marker = QuestService.GetNpcMarkerState(activeChar, npc.NpcId);
+                    if (marker == NpcQuestMarkerKind.None)
+                    {
+                        continue;
+                    }
 
-            CharacterSaveData? activeChar = GameSession.Instance?.ActiveCharacter;
-            Font miniFont = ThemeDB.FallbackFont;
-            foreach (NpcDefinition npc in QuestCatalog.Npcs)
-            {
-                NpcQuestMarkerKind marker = QuestService.GetNpcMarkerState(activeChar, npc.NpcId);
-                if (marker == NpcQuestMarkerKind.None)
-                {
-                    continue;
-                }
+                    Vector2 p = centerPx + (npc.WorldXZ - playerXZ) * pxPerMeter;
+                    if (!rect.Grow(-6f).HasPoint(p) && marker != NpcQuestMarkerKind.ReadyToTurnIn)
+                    {
+                        continue;
+                    }
 
-                Vector2 p = centerPx + (npc.WorldXZ - playerXZ) * pxPerMeter;
-                if (!rect.Grow(-6f).HasPoint(p) && marker != NpcQuestMarkerKind.ReadyToTurnIn)
-                {
-                    continue;
+                    Vector2 clamped = ClampToRadarEdge(centerPx, (npc.WorldXZ - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(9f, 9f));
+                    string sym = marker == NpcQuestMarkerKind.ReadyToTurnIn ? "?" : marker == NpcQuestMarkerKind.AvailableQuest ? "!" : "…";
+                    Color col = marker == NpcQuestMarkerKind.ReadyToTurnIn
+                        ? new Color(0.50f, 0.98f, 0.58f)
+                        : marker == NpcQuestMarkerKind.AvailableQuest
+                            ? new Color(1.0f, 0.86f, 0.24f)
+                            : new Color(0.75f, 0.80f, 0.88f);
+                    DrawCircle(clamped, 6.2f, new Color(0.04f, 0.05f, 0.07f, 0.92f));
+                    DrawString(miniFont, clamped + new Vector2(-3.2f, 4.2f), sym, HorizontalAlignment.Left, -1f, 12, col);
                 }
-
-                Vector2 clamped = ClampToRadarEdge(centerPx, (npc.WorldXZ - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(9f, 9f));
-                string sym = marker == NpcQuestMarkerKind.ReadyToTurnIn ? "?" : marker == NpcQuestMarkerKind.AvailableQuest ? "!" : "…";
-                Color col = marker == NpcQuestMarkerKind.ReadyToTurnIn
-                    ? new Color(0.50f, 0.98f, 0.58f)
-                    : marker == NpcQuestMarkerKind.AvailableQuest
-                        ? new Color(1.0f, 0.86f, 0.24f)
-                        : new Color(0.75f, 0.80f, 0.88f);
-                DrawCircle(clamped, 6.2f, new Color(0.04f, 0.05f, 0.07f, 0.92f));
-                DrawString(miniFont, clamped + new Vector2(-3.2f, 4.2f), sym, HorizontalAlignment.Left, -1f, 12, col);
             }
 
             // 3. Dropped Equipment Stars & Unopened Runic Treasure Caches
@@ -281,8 +348,9 @@ public partial class MinimapWidget : PanelContainer
                 {
                     if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero)
                     {
+                        if (inDungeon && !activeArena!.IsInsideBounds(cache.GlobalPosition)) continue;
                         Vector2 cacheXZ = new(cache.GlobalPosition.X, cache.GlobalPosition.Z);
-                        if (!WorldMapService.IsWorldXZExplored(cacheXZ))
+                        if (!inDungeon && !WorldMapService.IsWorldXZExplored(cacheXZ))
                         {
                             continue;
                         }
@@ -295,36 +363,39 @@ public partial class MinimapWidget : PanelContainer
                     }
                 }
 
-                foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
+                if (!inDungeon)
                 {
-                    if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady)
+                    foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
                     {
-                        Vector2 shrineXZ = new(shrine.GlobalPosition.X, shrine.GlobalPosition.Z);
-                        if (!WorldMapService.IsWorldXZExplored(shrineXZ))
+                        if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady)
                         {
-                            continue;
-                        }
-                        Vector2 sp = centerPx + (shrineXZ - playerXZ) * pxPerMeter;
-                        if (rect.Grow(-4f).HasPoint(sp))
-                        {
-                            WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, SeitaShrine3D.GetBlessingAccentColor(shrine.Kind), 4.4f);
+                            Vector2 shrineXZ = new(shrine.GlobalPosition.X, shrine.GlobalPosition.Z);
+                            if (!WorldMapService.IsWorldXZExplored(shrineXZ))
+                            {
+                                continue;
+                            }
+                            Vector2 sp = centerPx + (shrineXZ - playerXZ) * pxPerMeter;
+                            if (rect.Grow(-4f).HasPoint(sp))
+                            {
+                                WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, SeitaShrine3D.GetBlessingAccentColor(shrine.Kind), 4.4f);
+                            }
                         }
                     }
-                }
 
-                foreach (Node n in tree.GetNodesInGroup("cursed_cairns"))
-                {
-                    if (n is CursedCairnEvent3D cairn && IsInstanceValid(cairn) && !cairn.IsPurifiedForActiveHero)
+                    foreach (Node n in tree.GetNodesInGroup("cursed_cairns"))
                     {
-                        Vector2 cairnXZ = new(cairn.GlobalPosition.X, cairn.GlobalPosition.Z);
-                        if (!WorldMapService.IsWorldXZExplored(cairnXZ))
+                        if (n is CursedCairnEvent3D cairn && IsInstanceValid(cairn) && !cairn.IsPurifiedForActiveHero)
                         {
-                            continue;
-                        }
-                        Vector2 cp = centerPx + (cairnXZ - playerXZ) * pxPerMeter;
-                        if (rect.Grow(-4f).HasPoint(cp))
-                        {
-                            WorldMapService.DrawPoiGlyph(this, cp, MapPoiKind.BossGate, new Color(1.0f, 0.26f, 0.30f), 4.8f);
+                            Vector2 cairnXZ = new(cairn.GlobalPosition.X, cairn.GlobalPosition.Z);
+                            if (!WorldMapService.IsWorldXZExplored(cairnXZ))
+                            {
+                                continue;
+                            }
+                            Vector2 cp = centerPx + (cairnXZ - playerXZ) * pxPerMeter;
+                            if (rect.Grow(-4f).HasPoint(cp))
+                            {
+                                WorldMapService.DrawPoiGlyph(this, cp, MapPoiKind.BossGate, new Color(1.0f, 0.26f, 0.30f), 4.8f);
+                            }
                         }
                     }
                 }
@@ -333,6 +404,7 @@ public partial class MinimapWidget : PanelContainer
                 {
                     if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop))
                     {
+                        if (inDungeon && !activeArena!.IsInsideBounds(drop.GlobalPosition)) continue;
                         Vector2 p = centerPx + (new Vector2(drop.GlobalPosition.X, drop.GlobalPosition.Z) - playerXZ) * pxPerMeter;
                         if (rect.Grow(-3f).HasPoint(p))
                         {
@@ -342,15 +414,25 @@ public partial class MinimapWidget : PanelContainer
                     }
                 }
 
-                // 4. Live Enemy Radar Dots (strictly within 50m detection radius!)
+                // 4. Live Enemy Radar Dots (strictly within 50m detection radius, or scoped to active dungeon!)
                 int playerLvl = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
                 float radarSq = WorldMapService.EnemyRadarRadiusMeters * WorldMapService.EnemyRadarRadiusMeters;
                 foreach (Node n in tree.GetNodesInGroup("damageable_enemies"))
                 {
                     if (n is EnemyAgent3D enemy && IsInstanceValid(enemy) && enemy.IsAlive && enemy.Archetype != EnemyArchetype.TrainingDummy)
                     {
+                        if (inDungeon && !activeArena!.IsInsideBounds(enemy.GlobalPosition))
+                        {
+                            continue;
+                        }
+                        if (!inDungeon && ChallengeDungeonArena3D.ArenaHalfExtent > 0f && ChallengeDungeonService.IsInsideDungeonBounds(enemy.GlobalPosition))
+                        {
+                            continue;
+                        }
+
+                        bool isDungeonBoss = enemy.HasMeta("challenge_dungeon_boss");
                         Vector2 enemyXZ = new(enemy.GlobalPosition.X, enemy.GlobalPosition.Z);
-                        if (enemyXZ.DistanceSquaredTo(playerXZ) > radarSq)
+                        if (!isDungeonBoss && enemyXZ.DistanceSquaredTo(playerXZ) > radarSq)
                         {
                             continue;
                         }
@@ -364,6 +446,10 @@ public partial class MinimapWidget : PanelContainer
                         if (enemy.Archetype == EnemyArchetype.VornaGateWarden)
                         {
                             WorldMapService.DrawPoiGlyph(this, p, MapPoiKind.BossGate, new Color(1f, 0.25f, 0.28f), 5.5f);
+                        }
+                        else if (isDungeonBoss || enemy.IsRareMonster)
+                        {
+                            WorldMapService.DrawPoiGlyph(this, p, MapPoiKind.SacredStones, UiThemeHelper.GoldAccent, 5.2f);
                         }
                         else if (enemy.DropTier == EnemyDropTier.EliteGeneral)
                         {
@@ -383,8 +469,8 @@ public partial class MinimapWidget : PanelContainer
                 }
             }
 
-            // 5. Deathstone Beacon (clamped to radar edge if outside range!)
-            if (PlayerDeathstone3D.ActiveDeathstone is { } stone && IsInstanceValid(stone))
+            // 5. Deathstone Beacon & Custom Golden Waypoint Pin (Overworld only)
+            if (!inDungeon && PlayerDeathstone3D.ActiveDeathstone is { } stone && IsInstanceValid(stone))
             {
                 Vector2 stoneXZ = new(stone.GlobalPosition.X, stone.GlobalPosition.Z);
                 Vector2 p = ClampToRadarEdge(centerPx, (stoneXZ - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(8f, 8f));
@@ -392,8 +478,7 @@ public partial class MinimapWidget : PanelContainer
                 DrawCircle(p, 3.8f, new Color(0.40f, 0.92f, 1.0f));
             }
 
-            // 6. Custom Golden Waypoint Pin + Dashed Guide Line (clamped to radar edge if outside range!)
-            if (WorldMapService.CustomWaypointXZ is { } wp)
+            if (!inDungeon && WorldMapService.CustomWaypointXZ is { } wp)
             {
                 Vector2 p = ClampToRadarEdge(centerPx, (wp - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(8f, 8f));
                 DrawDashedLine(centerPx, p, new Color(1.0f, 0.84f, 0.28f, 0.80f), 1.8f, 5.0f);

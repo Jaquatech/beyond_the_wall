@@ -857,7 +857,95 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("Liberating Kemijoki Camp did not unlock Forge, Personal Strongbox, and Returned Blacksmith NPC.");
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 28. Town Elder Otso D&D Challenge Rift Portal, 1,000 Gold Fee, Hardcore Death Seal & Victory Run Stats
+				CharacterSaveData riftHero = session.ActiveCharacter
+					?? throw new InvalidOperationException("Active character missing prior to Challenge Rift self-test.");
+				bool hasElderNpc = QuestCatalog.Npcs.Any(n => string.Equals(n.NpcId, "npc_elder_otso", StringComparison.Ordinal));
+				if (!hasElderNpc || !world.IsPlayerNearElderPortal(world.ElderPortalWorldPosition))
+				{
+					throw new InvalidOperationException("Town Elder Otso or Rovakylä Elder Challenge Portal was not initialized.");
+				}
+
+				if (riftHero.Gold < 3000L)
+				{
+					session.AddGold(3000L);
+				}
+				long goldBeforePortal = riftHero.Gold;
+				ChallengeDungeonPlan riftPlan1 = ChallengeDungeonService.GeneratePreviewPlan(6, forcedSeed: 424242);
+				if (string.IsNullOrWhiteSpace(riftPlan1.ElderStoryText) ||
+					riftPlan1.MobCount < 18 ||
+					string.IsNullOrWhiteSpace(riftPlan1.BossName))
+				{
+					throw new InvalidOperationException("ChallengeDungeonService.GeneratePreviewPlan did not produce a valid D&D encounter plan.");
+				}
+
+				if (!ChallengeDungeonService.TryOpenChallengePortal(riftPlan1, out string openRiftErr))
+				{
+					throw new InvalidOperationException($"TryOpenChallengePortal failed: {openRiftErr}");
+				}
+				if (riftHero.Gold != goldBeforePortal - ChallengeDungeonService.PortalGenerationGoldCost ||
+					!ChallengeDungeonService.IsPortalOpen ||
+					ChallengeDungeonService.ActiveArena is not { IsBossAlive: true, AliveMobCount: >= 18 })
+				{
+					throw new InvalidOperationException("Challenge Rift portal state or 1,000g fee deduction mismatch.");
+				}
+
+				if (!ChallengeDungeonService.TryEnterActivePortal(out string enterRiftErr))
+				{
+					throw new InvalidOperationException($"TryEnterActivePortal failed: {enterRiftErr}");
+				}
+				if (!ChallengeDungeonService.IsPlayerInsideDungeon ||
+					!ChallengeDungeonService.ActiveArena.IsInsideBounds(player.GlobalPosition) ||
+					MathF.Abs(world.SampleLaplandHeight(player.GlobalPosition.X, player.GlobalPosition.Z) -
+						ChallengeDungeonService.ActiveArena.SampleHeight(player.GlobalPosition.X, player.GlobalPosition.Z)) > 0.05f ||
+					GameUiRoot.IsPlayerInTownForForge())
+				{
+					throw new InvalidOperationException("Entering Challenge Rift did not place hero on pocket dungeon terrain or seal town forge/portals.");
+				}
+
+				ChallengeDungeonService.RecordPlayerDamageDealt(420f);
+				ChallengeDungeonService.RecordDodgeSuccess();
+				player.ClearSpawnInvulnerabilityForTest();
+				session.Heal(session.Stats.MaxHealth);
+				player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rift Boss Slam", 6));
+				player.ApplyDamage(new DamageInfo(9999f, DamageElement.Cold, false, player.GlobalPosition, 0f, 0f, null, "Rift Boss Slam", 6));
+				session.RespawnPlayerInTown();
+				player.ClearSpawnInvulnerabilityForTest();
+
+				if (ChallengeDungeonService.IsPortalOpen || ChallengeDungeonService.IsPlayerInsideDungeon)
+				{
+					throw new InvalidOperationException("Hardcore Challenge Rift portal did not permanently seal after player defeat.");
+				}
+				if (!riftHero.ChallengeRunHistory.Any(r => r.Outcome == ChallengeRunOutcome.Defeated && !string.IsNullOrWhiteSpace(r.ImprovementTip)))
+				{
+					throw new InvalidOperationException("Defeat inside Challenge Rift did not record telemetry & coaching tip.");
+				}
+
+				ChallengeDungeonPlan riftPlan2 = ChallengeDungeonService.GeneratePreviewPlan(5, forcedSeed: 515151);
+				string enterRift2Err = string.Empty;
+				if (!ChallengeDungeonService.TryOpenChallengePortal(riftPlan2, out string openRift2Err) ||
+					!ChallengeDungeonService.TryEnterActivePortal(out enterRift2Err))
+				{
+					throw new InvalidOperationException($"Second Challenge Rift entry failed: {openRift2Err} / {enterRift2Err}");
+				}
+				ChallengeDungeonService.RecordPlayerDamageDealt(1850f);
+				ChallengeDungeonService.RecordDungeonEnemySlain(isBoss: false);
+				ChallengeDungeonService.RecordDungeonEnemySlain(isBoss: true);
+				if (!ChallengeDungeonService.IsVictoryReturnReady ||
+					ChallengeDungeonService.ActiveArena is null ||
+					!world.IsPlayerNearVictoryExitPortal(ChallengeDungeonService.ActiveArena.ExitPortalWorldPosition) ||
+					!riftHero.ChallengeRunHistory.Any(r => r.Outcome == ChallengeRunOutcome.Victory && r.BossSlain))
+				{
+					throw new InvalidOperationException("Slaying Yellow Rift Boss did not unlock Victory Return Portal and log Victory telemetry.");
+				}
+				if (!ChallengeDungeonService.ReturnPlayerToTownAfterVictory() ||
+					ChallengeDungeonService.IsPlayerInsideDungeon ||
+					ChallengeDungeonService.IsPortalOpen)
+				{
+					throw new InvalidOperationException("Returning from cleared Challenge Rift did not restore hero to town and clean up arena.");
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

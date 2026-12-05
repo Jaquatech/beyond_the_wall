@@ -126,7 +126,14 @@ public static class QuestCatalog
             "Commander of the Routamuuri Watch",
             "Beyond these iron doors lies cursed Pohjola, where every weakling who falls rises again in Kalma's host. Prove your Sisu against Vorna in the Crucible, and I will unseal the North.",
             new Vector2(14f, -628f),
-            NpcVisualStyle.GateCommander)
+            NpcVisualStyle.GateCommander),
+        new(
+            "npc_elder_otso",
+            "Kylänvanhin Otso",
+            "Rovakylä Town Elder & Rift Lore-Master",
+            "Sit by the hearth-embers, Wanderer. Every night the aurora whispers of hidden Lapland hollows—give me 1,000 gold in rune-salt and I will tear open a Challenge Rift tailored to your chosen level.",
+            new Vector2(-7.8f, -8.8f),
+            NpcVisualStyle.RunicSeer)
     };
 
     public static IReadOnlyList<QuestDefinition> Quests { get; } = new List<QuestDefinition>

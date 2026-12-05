@@ -450,6 +450,37 @@ public partial class WorldMapPanel : Control
             child.QueueFree();
         }
 
+        if (ChallengeDungeonService.IsPlayerInsideDungeon &&
+            ChallengeDungeonService.ActivePlan is { } riftPlan &&
+            ChallengeDungeonService.ActiveArena is { } riftArena)
+        {
+            _headerTitleLabel.Text = $"❖ ELDER CHALLENGE RIFT MAP  —  {riftPlan.DungeonTitle.ToUpperInvariant()}";
+            _portalModeBanner.Visible = true;
+            _portalModeBannerLabel.Text =
+                "☠ NO WAYSTONE PORTALS INSIDE CHALLENGE RIFT — Defeat the Yellow Overlord to open the Golden Return Portal!";
+
+            var live = ChallengeDungeonService.GetLiveHudState();
+            string bossLine = riftArena.IsBossAlive
+                ? $"[color=#ffd257]★ Boss Alive: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)} (North Sanctum)[/color]"
+                : "[color=#5ee27a]✓ Boss Slain! Step into the Golden Return Portal [lb]E[rb]![/color]";
+            _poiDetailText.Text =
+                $"[b][color=#ffd257]{UiThemeHelper.EscapeBbcode(riftPlan.DungeonTitle)}[/color][/b]\n" +
+                $"[color=#7ee2ff]Seed #{riftPlan.Seed}  •  Foes Slain: {live.MobsSlain}/{live.TotalMobs}[/color]\n" +
+                $"{bossLine}\n\n" +
+                $"[color=#e6e1d6]{riftPlan.ElderStoryText}[/color]";
+
+            _portalTravelButton.Disabled = true;
+            _portalTravelButton.Text = "✕ Waystone Portals Sealed Inside Challenge Rift";
+            UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
+
+            _waypointStatusLabel.Text = "Pocket Rift Map — Fog-of-War clears as you advance toward the Northern Boss Sanctum.";
+            _clearWaypointButton.Disabled = true;
+            _mapCanvas?.QueueRedraw();
+            return;
+        }
+
+        _headerTitleLabel.Text = "WORLD MAP & WAYSTONE PORTALS  —  ACT I: LAPLAND FRONTIER";
+
         CharacterSaveData? hero = GameSession.Instance?.ActiveCharacter;
         LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
 
@@ -507,6 +538,37 @@ public partial class WorldMapPanel : Control
         {
             return;
         }
+
+        if (ChallengeDungeonService.IsPlayerInsideDungeon &&
+            ChallengeDungeonService.ActivePlan is { } riftPlan &&
+            ChallengeDungeonService.ActiveArena is { } riftArena)
+        {
+            _headerTitleLabel.Text = $"❖ ELDER CHALLENGE RIFT MAP  —  {riftPlan.DungeonTitle.ToUpperInvariant()}";
+            _portalModeBanner.Visible = true;
+            _portalModeBannerLabel.Text =
+                "☠ NO WAYSTONE PORTALS INSIDE CHALLENGE RIFT — Defeat the Yellow Overlord to open the Golden Return Portal!";
+
+            var live = ChallengeDungeonService.GetLiveHudState();
+            string bossLine = riftArena.IsBossAlive
+                ? $"[color=#ffd257]★ Boss Alive: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)} (North Sanctum)[/color]"
+                : "[color=#5ee27a]✓ Boss Slain! Step into the Golden Return Portal [lb]E[rb]![/color]";
+            _poiDetailText.Text =
+                $"[b][color=#ffd257]{UiThemeHelper.EscapeBbcode(riftPlan.DungeonTitle)}[/color][/b]\n" +
+                $"[color=#7ee2ff]Seed #{riftPlan.Seed}  •  Foes Slain: {live.MobsSlain}/{live.TotalMobs}[/color]\n" +
+                $"{bossLine}\n\n" +
+                $"[color=#e6e1d6]{riftPlan.ElderStoryText}[/color]";
+
+            _portalTravelButton.Disabled = true;
+            _portalTravelButton.Text = "✕ Waystone Portals Sealed Inside Challenge Rift";
+            UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
+
+            _waypointStatusLabel.Text = "Pocket Rift Map — Fog-of-War clears as you advance toward the Northern Boss Sanctum.";
+            _clearWaypointButton.Disabled = true;
+            _mapCanvas?.QueueRedraw();
+            return;
+        }
+
+        _headerTitleLabel.Text = "WORLD MAP & WAYSTONE PORTALS  —  ACT I: LAPLAND FRONTIER";
 
         CharacterSaveData? hero = GameSession.Instance?.ActiveCharacter;
         LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
@@ -694,6 +756,11 @@ public partial class WorldMapPanel : Control
     {
         inTown = false;
         nearSignpost = null;
+
+        if (ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            return false;
+        }
 
         if (PlayerController3D.Instance is not { } player || LaplandWorldBuilder.Instance is not { } world)
         {
@@ -1015,6 +1082,11 @@ public partial class WorldMapPanel : Control
 
         public override void _GuiInput(InputEvent @event)
         {
+            if (ChallengeDungeonService.IsPlayerInsideDungeon)
+            {
+                return;
+            }
+
             Rect2 mapRect = ComputeAspectMapRect();
 
             if (@event is InputEventMouseMotion mm)
@@ -1188,6 +1260,15 @@ public partial class WorldMapPanel : Control
         {
             Rect2 fullRect = new(Vector2.Zero, Size);
             DrawRect(fullRect, new Color(0.045f, 0.05f, 0.065f, 1f), true);
+
+            if (ChallengeDungeonService.IsPlayerInsideDungeon &&
+                ChallengeDungeonService.ActiveArena is { } activeArena &&
+                IsInstanceValid(activeArena) &&
+                ChallengeDungeonService.ActivePlan is { } activePlan)
+            {
+                DrawChallengeDungeonMap(fullRect, activeArena, activePlan);
+                return;
+            }
 
             Rect2 mapRect = ComputeAspectMapRect();
 
@@ -1535,6 +1616,138 @@ public partial class WorldMapPanel : Control
             DrawColoredPolygon(northSpike, UiThemeHelper.GoldAccent);
             DrawColoredPolygon(southSpike, UiThemeHelper.IronBorder);
             DrawLine(roseCenter + new Vector2(-11f, 0f), roseCenter + new Vector2(11f, 0f), UiThemeHelper.BronzeBorder, 1.6f);
+
+            DrawStringOutline(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 18f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, 4, Colors.Black);
+            DrawString(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 18f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, UiThemeHelper.GoldAccent);
+        }
+
+        private void DrawChallengeDungeonMap(Rect2 fullRect, ChallengeDungeonArena3D arena, ChallengeDungeonPlan plan)
+        {
+            float pad = 16f;
+            float side = MathF.Max(120f, MathF.Min(fullRect.Size.X - pad * 2f, fullRect.Size.Y - pad * 2f));
+            Rect2 mapRect = new(
+                (fullRect.Size - new Vector2(side, side)) * 0.5f,
+                new Vector2(side, side));
+
+            if (arena.GetOrBuildMinimapTexture() is { } tex)
+            {
+                DrawTextureRect(tex, mapRect, false);
+            }
+            else
+            {
+                DrawRect(mapRect, new Color(0.12f, 0.14f, 0.18f, 1f), true);
+            }
+
+            if (arena.GetOrUpdateFogTexture() is { } fog)
+            {
+                DrawTextureRect(fog, mapRect, false);
+            }
+
+            DrawRect(mapRect, UiThemeHelper.GoldAccent, false, 2.2f);
+            DrawRect(mapRect.Grow(-4f), new Color(0.95f, 0.82f, 0.45f, 0.34f), false, 1.0f);
+
+            static Vector2 ToDungeonPx(Rect2 rect, ChallengeDungeonArena3D a, Vector3 worldPos)
+            {
+                Vector2 uv = a.WorldToNormalized(worldPos);
+                return rect.Position + new Vector2(uv.X * rect.Size.X, uv.Y * rect.Size.Y);
+            }
+
+            Font font = ThemeDB.FallbackFont;
+            Vector2 entryPx = ToDungeonPx(mapRect, arena, arena.EntranceSpawnWorldPosition);
+            DrawCircle(entryPx, 6.0f, new Color(0.06f, 0.08f, 0.12f, 0.95f));
+            DrawArc(entryPx, 6.0f, 0f, Mathf.Tau, 16, UiThemeHelper.CraftedCyan, 1.8f);
+            DrawMapLabelPill(font, mapRect, entryPx + new Vector2(0f, 16f), "Entry Clearing", UiThemeHelper.CraftedCyan, UiThemeHelper.CraftedCyan, 11);
+
+            Vector2 bossPx = ToDungeonPx(mapRect, arena, arena.BossSanctumWorldPosition);
+            Color bossCol = arena.IsBossAlive ? UiThemeHelper.GoldAccent : UiThemeHelper.SuccessGreen;
+            WorldMapService.DrawPoiGlyph(this, bossPx, MapPoiKind.SacredStones, bossCol, 8.0f);
+            string bossTag = arena.IsBossAlive ? $"★ {plan.BossName}" : $"✓ {plan.BossName} [SLAIN]";
+            DrawMapLabelPill(font, mapRect, bossPx + new Vector2(0f, -18f), bossTag, bossCol, bossCol, 11);
+
+            if (ChallengeDungeonService.IsVictoryReturnReady)
+            {
+                Vector2 exitPx = ToDungeonPx(mapRect, arena, arena.ExitPortalWorldPosition);
+                DrawCircle(exitPx, 7.5f, new Color(0.04f, 0.10f, 0.08f, 0.96f));
+                DrawArc(exitPx, 7.5f, 0f, Mathf.Tau, 18, UiThemeHelper.GoldAccent, 2.2f);
+                DrawCircle(exitPx, 3.0f, UiThemeHelper.CraftedCyan);
+                DrawMapLabelPill(font, mapRect, exitPx + new Vector2(0f, 17f), "★ Golden Return Portal [E]", UiThemeHelper.GoldAccent, UiThemeHelper.GoldAccent, 11);
+            }
+
+            PlayerController3D? player = PlayerController3D.Instance;
+            Vector2 playerXZ = player is not null ? new Vector2(player.GlobalPosition.X, player.GlobalPosition.Z) : Vector2.Zero;
+            const float dungeonRadarSq = 65f * 65f;
+
+            if (GetTree() is { } tree)
+            {
+                if (_owner._showEnemies)
+                {
+                    foreach (Node n in tree.GetNodesInGroup("damageable_enemies"))
+                    {
+                        if (n is EnemyAgent3D enemy && IsInstanceValid(enemy) && enemy.IsAlive && arena.IsInsideBounds(enemy.GlobalPosition))
+                        {
+                            bool isBoss = enemy.HasMeta("challenge_dungeon_boss");
+                            Vector2 eXZ = new(enemy.GlobalPosition.X, enemy.GlobalPosition.Z);
+                            if (!isBoss && eXZ.DistanceSquaredTo(playerXZ) > dungeonRadarSq)
+                            {
+                                continue;
+                            }
+
+                            Vector2 ep = ToDungeonPx(mapRect, arena, enemy.GlobalPosition);
+                            if (isBoss)
+                            {
+                                WorldMapService.DrawPoiGlyph(this, ep, MapPoiKind.SacredStones, UiThemeHelper.GoldAccent, 6.5f);
+                            }
+                            else
+                            {
+                                DrawCircle(ep, 3.2f, new Color(1.0f, 0.36f, 0.28f, 0.90f));
+                            }
+                        }
+                    }
+                }
+
+                foreach (Node n in tree.GetNodesInGroup("runic_caches"))
+                {
+                    if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero && arena.IsInsideBounds(cache.GlobalPosition))
+                    {
+                        Vector2 cp = ToDungeonPx(mapRect, arena, cache.GlobalPosition);
+                        DrawRect(new Rect2(cp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), new Color(0.05f, 0.08f, 0.12f, 0.95f), true);
+                        DrawRect(new Rect2(cp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), UiThemeHelper.CraftedCyan, false, 1.5f);
+                    }
+                }
+
+                foreach (Node n in tree.GetNodesInGroup("world_loot_drops"))
+                {
+                    if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop) && arena.IsInsideBounds(drop.GlobalPosition))
+                    {
+                        Vector2 dp = ToDungeonPx(mapRect, arena, drop.GlobalPosition);
+                        DrawCircle(dp, 3.8f, UiThemeHelper.GetRarityColor(item.Rarity));
+                    }
+                }
+            }
+
+            if (player is not null)
+            {
+                Vector2 pScreen = ToDungeonPx(mapRect, arena, player.GlobalPosition);
+                Vector2 heroDir = Vector2.Up;
+                Vector3 ff = player.FacingForwardFlat;
+                if (new Vector2(ff.X, ff.Z).LengthSquared() > 0.001f)
+                {
+                    heroDir = new Vector2(ff.X, ff.Z).Normalized();
+                }
+
+                Vector2 perp = new(-heroDir.Y, heroDir.X);
+                Vector2[] arrow =
+                {
+                    pScreen + heroDir * 9.0f,
+                    pScreen - heroDir * 5.8f + perp * 5.8f,
+                    pScreen - heroDir * 2.8f,
+                    pScreen - heroDir * 5.8f - perp * 5.8f
+                };
+                DrawCircle(pScreen, 10.0f, new Color(0.05f, 0.05f, 0.08f, 0.92f));
+                DrawColoredPolygon(arrow, new Color(1.0f, 0.95f, 0.45f));
+                DrawStringOutline(font, pScreen + new Vector2(11f, 4f), "YOU", HorizontalAlignment.Left, -1f, 11, 4, Colors.Black);
+                DrawString(font, pScreen + new Vector2(11f, 4f), "YOU", HorizontalAlignment.Left, -1f, 11, new Color(1.0f, 0.95f, 0.45f));
+            }
 
             DrawStringOutline(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 18f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, 4, Colors.Black);
             DrawString(font, new Vector2(mapRect.Position.X + mapRect.Size.X * 0.5f - 26f, mapRect.Position.Y + 18f), "▲ NORTH", HorizontalAlignment.Left, -1f, 12, UiThemeHelper.GoldAccent);

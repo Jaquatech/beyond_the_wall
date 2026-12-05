@@ -78,6 +78,10 @@ public partial class LaplandWorldBuilder : Node3D
     private readonly System.Collections.Generic.List<RoadsideSignpostInfo> _roadsideSignposts = new();
     private readonly System.Collections.Generic.List<OccupiedStronghold3D> _occupiedStrongholds = new();
     private bool _subscribedToSession;
+    private MeshInstance3D? _elderPortalVeilMesh;
+    private OmniLight3D? _elderPortalLight;
+    private Label3D? _elderPortalLabel3D;
+    private bool _elderPortalSubscribed;
 
     // Dynamic Nordic Sun / Ruska Sunset / Moonlit Polar Night state
     private const float FullDayCycleDurationSeconds = 720.0f; // 12-minute atmospheric Nordic day/night cycle
@@ -132,6 +136,9 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>World position of the Rovakylä Town Waystone Portal Arch.</summary>
     public Vector3 PortalWorldPosition { get; private set; }
 
+    /// <summary>World position of the Rovakylä Town Elder's Challenge Rift Portal Arch.</summary>
+    public Vector3 ElderPortalWorldPosition { get; private set; }
+
     /// <summary>World position of the Routamuuri Iron Gate at Z = -725.</summary>
     public Vector3 GateWorldPosition { get; private set; }
 
@@ -145,6 +152,7 @@ public partial class LaplandWorldBuilder : Node3D
         ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
         StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
         PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -10.8f), -10.8f);
+        ElderPortalWorldPosition = new Vector3(-10.6f, SampleLaplandHeight(-10.6f, -8.8f), -8.8f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
     }
 
@@ -162,6 +170,7 @@ public partial class LaplandWorldBuilder : Node3D
         ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
         StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
         PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -10.8f), -10.8f);
+        ElderPortalWorldPosition = new Vector3(-10.6f, SampleLaplandHeight(-10.6f, -8.8f), -8.8f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
 
         bool hasGpu = RenderingServer.GetRenderingDevice() != null;
@@ -276,6 +285,12 @@ public partial class LaplandWorldBuilder : Node3D
         {
             GameSession.Instance.SessionStarted -= OnSessionStarted;
             _subscribedToSession = false;
+        }
+
+        if (_elderPortalSubscribed)
+        {
+            ChallengeDungeonService.StateChanged -= RefreshElderPortalVisuals;
+            _elderPortalSubscribed = false;
         }
 
         if (Instance == this)
@@ -417,6 +432,63 @@ public partial class LaplandWorldBuilder : Node3D
         float dz = playerPos.Z - PortalWorldPosition.Z;
         float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
         return horizontalDist <= radius && MathF.Abs(playerPos.Y - PortalWorldPosition.Y) <= 3.2f;
+    }
+
+    /// <summary>
+    /// Returns true when the player position is within interaction distance of Town Elder Otso's Challenge Rift Portal in Rovakylä.
+    /// </summary>
+    public bool IsPlayerNearElderPortal(Vector3 playerPos, float radius = 4.6f)
+    {
+        if (ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            return false;
+        }
+
+        float dx = playerPos.X - ElderPortalWorldPosition.X;
+        float dz = playerPos.Z - ElderPortalWorldPosition.Z;
+        float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
+        return horizontalDist <= radius && MathF.Abs(playerPos.Y - ElderPortalWorldPosition.Y) <= 3.2f;
+    }
+
+    /// <summary>
+    /// Returns true when the hero is inside an active Challenge Dungeon and standing beside the spawned Golden Return Portal.
+    /// </summary>
+    public bool IsPlayerNearVictoryExitPortal(Vector3 playerPos, float radius = 5.5f)
+    {
+        if (!ChallengeDungeonService.IsPlayerInsideDungeon ||
+            !ChallengeDungeonService.IsVictoryReturnReady ||
+            ChallengeDungeonService.ActiveArena is not { } arena ||
+            !GodotObject.IsInstanceValid(arena))
+        {
+            return false;
+        }
+
+        Vector3 exitPos = arena.ExitPortalWorldPosition;
+        float dx = playerPos.X - exitPos.X;
+        float dz = playerPos.Z - exitPos.Z;
+        return (dx * dx) + (dz * dz) <= (radius * radius);
+    }
+
+    private void RefreshElderPortalVisuals()
+    {
+        bool open = ChallengeDungeonService.IsPortalOpen;
+        if (_elderPortalVeilMesh is not null && GodotObject.IsInstanceValid(_elderPortalVeilMesh))
+        {
+            _elderPortalVeilMesh.Visible = open;
+        }
+        if (_elderPortalLight is not null && GodotObject.IsInstanceValid(_elderPortalLight))
+        {
+            _elderPortalLight.LightEnergy = open ? 3.2f : 1.15f;
+            _elderPortalLight.LightColor = open
+                ? new Color(1.0f, 0.56f, 0.92f)
+                : new Color(0.86f, 0.50f, 0.34f);
+        }
+        if (_elderPortalLabel3D is not null && GodotObject.IsInstanceValid(_elderPortalLabel3D))
+        {
+            _elderPortalLabel3D.Text = open && ChallengeDungeonService.ActivePlan is { } plan
+                ? $"❖ ACTIVE RIFT: {plan.DungeonTitle}\n<Press [E] — Enter Portal or View Run Stats>"
+                : "❖ Elder Challenge Rift Portal\n<Press [E] — Generate Custom Dungeon (1,000g) & Run Stats>";
+        }
     }
 
     /// <summary>
@@ -1737,6 +1809,75 @@ public partial class LaplandWorldBuilder : Node3D
             OutlineModulate = new Color(0.02f, 0.04f, 0.07f),
             Position = new Vector3(0f, 4.10f, 0f)
         });
+
+        // Rovakylä Town Elder Challenge Rift Portal Arch at ElderPortalWorldPosition (-10.6, h, -8.8)
+        Node3D elderPortalNode = new Node3D
+        {
+            Name = "RovakylaElderChallengePortal",
+            Position = ElderPortalWorldPosition,
+            Rotation = new Vector3(0f, 0.48f, 0f)
+        };
+        campRoot.AddChild(elderPortalNode);
+        var elderRuneMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.96f, 0.56f, 0.22f),
+            EmissionEnabled = true,
+            Emission = new Color(0.94f, 0.44f, 0.92f),
+            EmissionEnergyMultiplier = 2.4f
+        };
+        var elderVeilMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = new Color(0.86f, 0.42f, 0.96f, 0.52f)
+        };
+        AddStaticBoxOrMesh(elderPortalNode, new CylinderMesh { TopRadius = 2.0f, BottomRadius = 2.25f, Height = 0.65f, RadialSegments = 16 }, stoneMat, new Vector3(0f, -0.16f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(elderPortalNode, new BoxMesh { Size = new Vector3(0.54f, 3.25f, 0.54f) }, stoneMat, new Vector3(-1.32f, 1.62f, 0f), new Vector3(0f, 0f, -0.05f), withCollider: true);
+        AddStaticBoxOrMesh(elderPortalNode, new BoxMesh { Size = new Vector3(0.54f, 3.25f, 0.54f) }, stoneMat, new Vector3(1.32f, 1.62f, 0f), new Vector3(0f, 0f, 0.05f), withCollider: true);
+        AddStaticBoxOrMesh(elderPortalNode, new BoxMesh { Size = new Vector3(3.38f, 0.50f, 0.64f) }, stoneMat, new Vector3(0f, 3.30f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(elderPortalNode, new TorusMesh { InnerRadius = 1.02f, OuterRadius = 1.20f, Rings = 24, RingSegments = 10 }, elderRuneMat,
+            new Vector3(0f, 1.80f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        _elderPortalVeilMesh = new MeshInstance3D
+        {
+            Name = "ElderPortalVeilMesh",
+            Mesh = new CylinderMesh { TopRadius = 1.05f, BottomRadius = 1.05f, Height = 0.05f, RadialSegments = 20 },
+            MaterialOverride = elderVeilMat,
+            Position = new Vector3(0f, 1.80f, 0f),
+            Rotation = new Vector3(Mathf.Pi * 0.5f, 0f, 0f),
+            Visible = ChallengeDungeonService.IsPortalOpen
+        };
+        elderPortalNode.AddChild(_elderPortalVeilMesh);
+        _elderPortalLight = new OmniLight3D
+        {
+            Name = "ElderChallengePortalLight",
+            LightColor = new Color(0.95f, 0.52f, 0.88f),
+            LightEnergy = 1.15f,
+            OmniRange = 9.0f,
+            Position = new Vector3(0f, 1.9f, 0.35f)
+        };
+        elderPortalNode.AddChild(_elderPortalLight);
+        _elderPortalLabel3D = new Label3D
+        {
+            Name = "ElderPortalLabel3D",
+            Text = "❖ Elder Challenge Rift Portal\n<Press [E] — Generate Custom Dungeon (1,000g) & Run Stats>",
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FontSize = 25,
+            OutlineSize = 7,
+            PixelSize = 0.007f,
+            Modulate = new Color(0.98f, 0.74f, 0.38f),
+            OutlineModulate = new Color(0.02f, 0.03f, 0.06f),
+            Position = new Vector3(0f, 4.05f, 0f)
+        };
+        elderPortalNode.AddChild(_elderPortalLabel3D);
+
+        if (!_elderPortalSubscribed)
+        {
+            ChallengeDungeonService.StateChanged += RefreshElderPortalVisuals;
+            _elderPortalSubscribed = true;
+        }
+        RefreshElderPortalVisuals();
 
         // Town Blacksmith Forge & Anvil at ForgeWorldPosition.
         Node3D forgeNode = new Node3D { Name = "RovakylaBlacksmithForge", Position = ForgeWorldPosition };

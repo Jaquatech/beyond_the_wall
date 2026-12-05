@@ -308,6 +308,8 @@ public partial class HudOverlay : Control
     public event Action? StashButtonPressed;
     public event Action? PortalButtonPressed;
     public event Action<LaplandWorldBuilder.RoadsideSignpostInfo>? SignpostInteractPressed;
+    public event Action? ElderPortalInteractPressed;
+    public event Action? VictoryExitInteractPressed;
     public event Action? MapButtonPressed;
     public event Action? QuestsButtonPressed;
     public event Action<NpcDefinition>? NpcInteractPressed;
@@ -390,6 +392,8 @@ public partial class HudOverlay : Control
     private SeitaShrine3D? _nearbyShrine;
     private CursedCairnEvent3D? _nearbyCairn;
     private LaplandWorldBuilder.RoadsideSignpostInfo? _nearbySignpost;
+    private bool _nearbyElderPortal;
+    private bool _nearbyVictoryExit;
     private PanelContainer _shrineBuffPanel = null!;
     private Label _shrineBuffLabel = null!;
     private VBoxContainer _toastContainer = null!;
@@ -1432,9 +1436,17 @@ public partial class HudOverlay : Control
         UiThemeHelper.ApplyButtonTheme(_npcPromptButton, isPrimary: true, fontSize: 15);
         _npcPromptButton.Pressed += () =>
         {
-            if (_nearbyNpc is not null)
+            if (_nearbyVictoryExit)
+            {
+                VictoryExitInteractPressed?.Invoke();
+            }
+            else if (_nearbyNpc is not null)
             {
                 NpcInteractPressed?.Invoke(_nearbyNpc);
+            }
+            else if (_nearbyElderPortal)
+            {
+                ElderPortalInteractPressed?.Invoke();
             }
             else if (_nearbyCache is not null && IsInstanceValid(_nearbyCache))
             {
@@ -1864,6 +1876,13 @@ public partial class HudOverlay : Control
 
         LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
         Vector3 pos = player.GlobalPosition;
+        if (ChallengeDungeonService.IsPlayerInsideDungeon && ChallengeDungeonService.ActivePlan is { } riftPlan)
+        {
+            string bossStatus = ChallengeDungeonService.ActiveArena?.IsBossAlive == true ? "Boss Alive" : "★ Boss Slain";
+            _zoneLocationLabel.Text = $"❖ {riftPlan.DungeonTitle}  •  No Portals • 1 Life  |  {bossStatus}";
+            return;
+        }
+
         string subZone = world?.GetSubZoneLabelAt(pos) ?? "Lapland Frontier";
         Vector3 town = world?.TownSpawnPoint ?? new Vector3(0f, 0f, 2f);
         Vector3 gate = world?.GateWorldPosition ?? new Vector3(0f, 0f, -725f);
@@ -1898,11 +1917,57 @@ public partial class HudOverlay : Control
 
         if (_survivalBannerPanel is not null)
         {
+            var rift = ChallengeDungeonService.GetLiveHudState();
             var hud = CursedCairnEvent3D.ActiveHudState;
             var siege = OccupiedStronghold3D.ActiveSiegeHudState;
-            _survivalBannerPanel.Visible = hud.IsVisible || siege.IsVisible;
+            _survivalBannerPanel.Visible = rift.IsActive || hud.IsVisible || siege.IsVisible;
 
-            if (hud.IsVisible)
+            if (rift.IsActive)
+            {
+                bool bossShown = _bossPanel is not null && _bossPanel.Visible;
+                _survivalCenterContainer.OffsetTop = bossShown ? 98f : 18f;
+                _survivalCenterContainer.OffsetBottom = bossShown ? 214f : 134f;
+
+                _survivalBannerPanel.AddThemeStyleboxOverride(
+                    "panel",
+                    rift.ExitPortalReady ? _survivalPanelGoldStyle : _survivalPanelCrimsonStyle);
+                _survivalTimerBar.AddThemeStyleboxOverride(
+                    "fill",
+                    rift.ExitPortalReady ? _survivalBarGoldFill : _survivalBarCrimsonFill);
+
+                for (int i = 0; i < _survivalWavePipFrames.Count; i++)
+                {
+                    _survivalWavePipFrames[i].Visible = false;
+                }
+
+                _survivalTitleLabel.Text = rift.ExitPortalReady
+                    ? $"★ {rift.Title.ToUpperInvariant()} — BOSS SLAIN!"
+                    : $"❖ CHALLENGE RIFT: {rift.Title.ToUpperInvariant()}";
+                _survivalTitleLabel.AddThemeColorOverride(
+                    "font_color",
+                    rift.ExitPortalReady ? UiThemeHelper.GoldAccent : new Color(1.0f, 0.72f, 0.42f));
+
+                int elapsed = Mathf.FloorToInt(rift.ElapsedSeconds);
+                _survivalTimerLabel.Text = $"TIME {elapsed / 60}:{elapsed % 60:00}";
+                _survivalTimerLabel.AddThemeColorOverride(
+                    "font_color",
+                    rift.ExitPortalReady ? UiThemeHelper.GoldAccent : UiThemeHelper.PaleGoldText);
+
+                _survivalTimerBar.MaxValue = Math.Max(1, rift.TotalMobs + 1);
+                _survivalTimerBar.Value = Math.Min(rift.TotalMobs + 1, rift.MobsSlain + (rift.BossSlain ? 1 : 0));
+
+                string bossTag = rift.BossSlain
+                    ? $"✓ {rift.BossName} [SLAIN]"
+                    : $"★ {rift.BossName} [ALIVE]";
+                _survivalCurrentWaveLabel.Text = $"Foes Slain: {rift.MobsSlain}/{rift.TotalMobs}   •   Yellow Boss: {bossTag}";
+                _survivalNextWaveLabel.Text = rift.ExitPortalReady
+                    ? "★ Claim the Golden Hoard & press [E] at the Golden Return Portal!"
+                    : "☠ No Waystone Portals Inside  •  1 Life Only (Death returns to town & seals rift!)";
+                _survivalNextWaveLabel.AddThemeColorOverride(
+                    "font_color",
+                    rift.ExitPortalReady ? UiThemeHelper.GoldAccent : new Color(0.96f, 0.72f, 0.48f));
+            }
+            else if (hud.IsVisible)
             {
                 bool bossShown = _bossPanel is not null && _bossPanel.Visible;
                 _survivalCenterContainer.OffsetTop = bossShown ? 98f : 18f;
@@ -2159,7 +2224,23 @@ public partial class HudOverlay : Control
             ? world.FindNearestNpc(player.GlobalPosition)
             : null;
 
-        if (npcNode is not null)
+        _nearbyElderPortal = false;
+        _nearbyVictoryExit = false;
+
+        if (player is not null &&
+            world is not null &&
+            world.IsPlayerNearVictoryExitPortal(player.GlobalPosition))
+        {
+            _nearbyVictoryExit = true;
+            _nearbyNpc = null;
+            _nearbyCache = null;
+            _nearbyShrine = null;
+            _nearbyCairn = null;
+            _nearbySignpost = null;
+            _npcPromptButton.Text = "★ Press [E] — Step Through Golden Return Portal → Rovakylä";
+            _npcPromptPanel.Visible = true;
+        }
+        else if (npcNode is not null)
         {
             _nearbyNpc = npcNode.Definition;
             _nearbyCache = null;
@@ -2172,7 +2253,24 @@ public partial class HudOverlay : Control
                 : marker == NpcQuestMarkerKind.AvailableQuest
                     ? " ! New Quest"
                     : "";
-            _npcPromptButton.Text = $"Press [E] — Talk to {npcNode.Definition.DisplayName}{badge}";
+            _npcPromptButton.Text = string.Equals(npcNode.Definition.NpcId, "npc_elder_otso", StringComparison.Ordinal)
+                ? $"❖ Press [E] — Elder {npcNode.Definition.DisplayName} (Challenge Rifts & Run Stats)"
+                : $"Press [E] — Talk to {npcNode.Definition.DisplayName}{badge}";
+            _npcPromptPanel.Visible = true;
+        }
+        else if (player is not null &&
+                 world is not null &&
+                 world.IsPlayerNearElderPortal(player.GlobalPosition))
+        {
+            _nearbyElderPortal = true;
+            _nearbyNpc = null;
+            _nearbyCache = null;
+            _nearbyShrine = null;
+            _nearbyCairn = null;
+            _nearbySignpost = null;
+            _npcPromptButton.Text = ChallengeDungeonService.IsPortalOpen
+                ? $"❖ Press [E] — Enter Active Rift ({ChallengeDungeonService.ActivePlan?.DungeonTitle}) / Run Stats"
+                : "❖ Press [E] — Elder Challenge Rift Portal (1,000g) & Run Stats";
             _npcPromptPanel.Visible = true;
         }
         else if (player is not null &&
