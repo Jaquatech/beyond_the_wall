@@ -659,11 +659,20 @@ public static class UiThemeHelper
         return FormatSlotName(slot);
     }
 
-    public static string BuildItemRichBbcode(ItemData item, int playerLevel, bool isEquipped, ItemData? compareAgainst = null)
+    public static string BuildItemRichBbcode(
+        ItemData item,
+        int playerLevel,
+        bool isEquipped,
+        ItemData? compareAgainst = null,
+        string? customLocationTag = null)
     {
         var sb = new StringBuilder();
         string rarityHex = GetRarityHex(item.Rarity);
-        string statusTag = isEquipped ? "[color=#f0dcad][lb]EQUIPPED[rb][/color]" : "[color=#96948c][lb]IN BAG[rb][/color]";
+        string statusTag = !string.IsNullOrWhiteSpace(customLocationTag)
+            ? customLocationTag!
+            : isEquipped
+                ? "[color=#f0dcad][lb]EQUIPPED[rb][/color]"
+                : "[color=#96948c][lb]IN BAG[rb][/color]";
         string slotLabel = FormatItemSlotCategory(item.Slot, isEquippedSlotLabel: isEquipped);
         string upgradeTitleSuffix = item.UpgradeRank > 0
             ? $"  [color=#5ee27a][lb]+{item.UpgradeRank} / 20 • +{item.UpgradeRank}% Stats[rb][/color]"
@@ -696,7 +705,7 @@ public static class UiThemeHelper
         }
 
         string levelColor = playerLevel >= item.RequiredLevel ? "e2ddd2" : "df4646";
-        sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]");
+        sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]   |   [color=#b9b4a6]⚖ {item.WeightKg:0.1} kg[/color]");
 
         float effBase = item.EffectiveBaseStatValue;
         string baseStatLabel = item.Slot switch

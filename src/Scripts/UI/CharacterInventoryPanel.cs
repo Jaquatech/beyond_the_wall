@@ -49,6 +49,7 @@ public partial class CharacterInventoryPanel : Control
 
     public event Action? CloseRequested;
     public event Action<Guid?>? OpenForgeRequested;
+    public event Action<Guid?>? OpenStashRequested;
 
     private Label _headerTitleLabel = null!;
     private Label _headerGoldLabel = null!;
@@ -74,6 +75,7 @@ public partial class CharacterInventoryPanel : Control
     private Label _actionHintLabel = null!;
     private Button _equipUnequipButton = null!;
     private Button _equipRing2Button = null!;
+    private Button _sendToStashButton = null!;
     private Button _sendToForgeButton = null!;
 
     private BagCategoryFilter _activeFilter = BagCategoryFilter.All;
@@ -631,6 +633,15 @@ public partial class CharacterInventoryPanel : Control
         _equipRing2Button.Pressed += () => OnEquipOrUnequipPressed(EquipmentSlot.Ring2);
         actionRow.AddChild(_equipRing2Button);
 
+        _sendToStashButton = new Button
+        {
+            Text = "🗄 Town Stash [B]",
+            Disabled = true
+        };
+        UiThemeHelper.ApplyButtonTheme(_sendToStashButton, fontSize: 13);
+        _sendToStashButton.Pressed += OnSendToStashPressed;
+        actionRow.AddChild(_sendToStashButton);
+
         _sendToForgeButton = new Button
         {
             Text = "Forge Mod →",
@@ -941,9 +952,14 @@ public partial class CharacterInventoryPanel : Control
         }
 
         List<ItemData> filtered = ApplyFilterAndSort(character.InventoryItems);
-        _inventoryCountLabel.Text = _activeFilter == BagCategoryFilter.All
-            ? $"{character.InventoryItems.Count} items"
-            : $"{filtered.Count} / {character.InventoryItems.Count} items";
+        float curWeight = GameSession.Instance?.GetCurrentBagWeightKg(character) ?? 0f;
+        float maxWeight = GameSession.Instance?.GetMaxCarryWeightKg(character) ?? GameSession.BaseCarryWeightKg;
+        string countPart = _activeFilter == BagCategoryFilter.All
+            ? $"{character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity} items"
+            : $"{filtered.Count} shown ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})";
+        _inventoryCountLabel.Text = $"{countPart}   •   ⚖ {curWeight:0.1} / {maxWeight:0.1} kg";
+        bool nearFull = character.InventoryItems.Count >= GameSession.MaxInventoryCapacity - 2 || curWeight >= maxWeight * 0.88f;
+        _inventoryCountLabel.AddThemeColorOverride("font_color", nearFull ? UiThemeHelper.GoldAccent : UiThemeHelper.MutedText);
 
         _emptyBagLabel.Visible = filtered.Count == 0;
         _emptyBagLabel.Text = character.InventoryItems.Count == 0
@@ -1100,6 +1116,12 @@ public partial class CharacterInventoryPanel : Control
         ItemData? item = ResolveSelectedItem(character, out bool isEquipped);
 
         bool inTownForForge = GameUiRoot.IsPlayerInTownForForge();
+        _sendToStashButton.Text = inTownForForge ? "🗄 Stash [B]" : "🗄 Stash (Town)";
+        _sendToStashButton.TooltipText = inTownForForge
+            ? "Open Rovakylä Class-Shared Town Storage Strongbox."
+            : "Return to Rovakylä Village to store gear in your Class Strongbox.";
+        _sendToStashButton.Disabled = !inTownForForge;
+
         _sendToForgeButton.Text = inTownForForge ? "Forge Mod →" : "⚒ Forge (Town Only)";
         _sendToForgeButton.TooltipText = inTownForForge
             ? "Send this item to Seppä Ilmari's Blacksmith Forge."
@@ -1365,6 +1387,18 @@ public partial class CharacterInventoryPanel : Control
 
         ItemData? item = ResolveSelectedItem(character, out _);
         OpenForgeRequested?.Invoke(item?.InstanceId);
+    }
+
+    private void OnSendToStashPressed()
+    {
+        CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+        if (character is null)
+        {
+            return;
+        }
+
+        ItemData? item = ResolveSelectedItem(character, out bool isEquipped);
+        OpenStashRequested?.Invoke(isEquipped ? null : item?.InstanceId);
     }
 
     private void SubscribeEvents()

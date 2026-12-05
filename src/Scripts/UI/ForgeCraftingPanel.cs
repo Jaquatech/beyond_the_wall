@@ -9,34 +9,31 @@ using Godot;
 namespace BeyondTheWall.UI;
 
 /// <summary>
-/// Rovakylä Blacksmith Forge overlay supporting item salvaging (<em>Hajota</em>),
-/// possible-stat inspection, 20-rank all-stat honing (<c>+1%..+20%</c> across lesser &amp; rarer crafting materials),
-/// and single-slot deterministic mod tempering (<em>Taonta</em> — max 1 temper per item).
+/// Rovakylä Blacksmith Forge overlay supporting slot-meaningful Finnish dismantling (<em>Hajota</em>),
+/// Witcher 3-inspired Quest Smithing Diagrams (<em>Taontakaavat</em>),
+/// 20-rank all-stat honing (<c>+1%..+20%</c>), and single-slot deterministic mod tempering (<em>Taonta</em> — max 1 temper per item).
 /// </summary>
 public partial class ForgeCraftingPanel : Control
 {
-    private static readonly string[] MaterialOrder =
+    private enum ForgeRightMode
     {
-        "iron_scraps",
-        "rune_dust",
-        "thunder_flint",
-        "heart_of_pohjola"
-    };
+        TemperAndUpgrade = 0,
+        SmithingDiagrams = 1
+    }
 
-    /// <summary>
-    /// Raised when the player clicks the Close button on the Forge panel.
-    /// </summary>
     public event Action? CloseRequested;
-
-    /// <summary>
-    /// Raised whenever an item is salvaged, upgraded, or tempered so sibling panels refresh immediately.
-    /// </summary>
     public event Action? GearModified;
 
     private Label _materialsHeaderLabel = null!;
+    private Label _bagCapacityHeaderLabel = null!;
     private VBoxContainer _equippedList = null!;
     private VBoxContainer _inventoryList = null!;
     private Label _emptyInventoryLabel = null!;
+
+    private Button _modeTemperBtn = null!;
+    private Button _modeDiagramsBtn = null!;
+    private VBoxContainer _temperUpgradeContainer = null!;
+    private VBoxContainer _diagramsContainer = null!;
 
     private PanelContainer _targetItemPanel = null!;
     private RichTextLabel _targetItemText = null!;
@@ -53,11 +50,20 @@ public partial class ForgeCraftingPanel : Control
     private Label _temperSectionTitleLabel = null!;
     private VBoxContainer _recipesList = null!;
 
+    // Smithing Diagrams (Quest Recipes) controls
+    private PanelContainer _diagramDetailCard = null!;
+    private RichTextLabel _diagramDetailText = null!;
+    private Label _diagramStatusLabel = null!;
+    private Button _forgeDiagramButton = null!;
+    private VBoxContainer _diagramsList = null!;
+
+    private ForgeRightMode _activeRightMode = ForgeRightMode.TemperAndUpgrade;
     private Guid? _selectedItemId;
     private Guid? _statusMessageItemId;
     private string? _recentActionMessage;
     private Color _recentActionColor = UiThemeHelper.PaleGoldText;
     private int _selectedRecipeIndex;
+    private int _selectedDiagramIndex;
 
     /// <inheritdoc />
     public override void _Ready()
@@ -77,10 +83,14 @@ public partial class ForgeCraftingPanel : Control
     }
 
     /// <summary>
-    /// Preselects a specific equipped or inventory item ID as the Forge target, clearing any stale status banner from another item.
+    /// Preselects a specific equipped or inventory item ID as the Forge target in Temper &amp; Upgrade mode.
     /// </summary>
     public void SelectItem(Guid? itemId)
     {
+        if (itemId.HasValue)
+        {
+            _activeRightMode = ForgeRightMode.TemperAndUpgrade;
+        }
         if (_selectedItemId != itemId)
         {
             _selectedItemId = itemId;
@@ -91,7 +101,7 @@ public partial class ForgeCraftingPanel : Control
     }
 
     /// <summary>
-    /// Refreshes crafting material counts, salvageable inventory rows, target item preview, upgrade card, and 1-slot temper options.
+    /// Refreshes Finnish crafting materials, dismantle rows, temper/upgrade controls, and Quest Smithing Diagrams.
     /// </summary>
     public void Refresh()
     {
@@ -108,21 +118,23 @@ public partial class ForgeCraftingPanel : Control
             return;
         }
 
+        CraftingService.EnsureStarterAndQuestDiagramsUnlocked(character);
         RefreshMaterialsHeader(character);
         ItemData? target = ResolveSelectedTarget(character, out bool isEquipped);
 
-        // If the selected item changed from the one that produced the last banner message, clear the stale message!
-        if (_statusMessageItemId.HasValue && target?.InstanceId != _statusMessageItemId.Value)
+        if (_statusMessageItemId.HasValue && target?.InstanceId != _statusMessageItemId.Value && _activeRightMode == ForgeRightMode.TemperAndUpgrade)
         {
             _recentActionMessage = null;
             _statusMessageItemId = null;
         }
 
+        RefreshRightModeToggle(character);
         RefreshGearLists(character, target?.InstanceId);
         RefreshTargetCard(character, target, isEquipped);
         RefreshStatusBanner(target);
         RefreshUpgradeCard(character, target);
         RefreshRecipes(character, target);
+        RefreshSmithingDiagrams(character);
     }
 
     private void BuildLayout()
@@ -137,10 +149,10 @@ public partial class ForgeCraftingPanel : Control
 
         var outerMargin = new MarginContainer();
         outerMargin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        outerMargin.AddThemeConstantOverride("margin_left", 76);
-        outerMargin.AddThemeConstantOverride("margin_right", 76);
-        outerMargin.AddThemeConstantOverride("margin_top", 40);
-        outerMargin.AddThemeConstantOverride("margin_bottom", 40);
+        outerMargin.AddThemeConstantOverride("margin_left", 64);
+        outerMargin.AddThemeConstantOverride("margin_right", 64);
+        outerMargin.AddThemeConstantOverride("margin_top", 36);
+        outerMargin.AddThemeConstantOverride("margin_bottom", 36);
         AddChild(outerMargin);
 
         var masterPanel = new PanelContainer
@@ -150,11 +162,11 @@ public partial class ForgeCraftingPanel : Control
         };
         masterPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 20, 16));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 18, 14));
         outerMargin.AddChild(masterPanel);
 
         var rootVBox = new VBoxContainer();
-        rootVBox.AddThemeConstantOverride("separation", 10);
+        rootVBox.AddThemeConstantOverride("separation", 8);
         masterPanel.AddChild(rootVBox);
 
         // Header row
@@ -162,19 +174,19 @@ public partial class ForgeCraftingPanel : Control
         headerRow.AddThemeConstantOverride("separation", 14);
         rootVBox.AddChild(headerRow);
 
-        Label titleLabel = UiThemeHelper.CreateSectionHeader("ROVAKYLÄ BLACKSMITH FORGE — TEMPERING (1 MOD) & +1%–20% UPGRADES", 20);
+        Label titleLabel = UiThemeHelper.CreateSectionHeader("ROVAKYLÄ BLACKSMITH FORGE — DISMANTLING, QUEST DIAGRAMS & TEMPERING", 19);
         titleLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         headerRow.AddChild(titleLabel);
 
         var closeBtn = new Button { Text = "Close [F / Esc]" };
-        UiThemeHelper.ApplyButtonTheme(closeBtn, fontSize: 14);
+        UiThemeHelper.ApplyButtonTheme(closeBtn, fontSize: 13);
         closeBtn.Pressed += () => CloseRequested?.Invoke();
         headerRow.AddChild(closeBtn);
 
-        // Painted Bog-Iron Anvil & Hearth Header Banner + Overlaid Materials Strip
+        // Painted Bog-Iron Anvil & Hearth Header Banner + Overlaid 10-Material Strip
         var forgeBannerCard = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(0f, 88f)
+            CustomMinimumSize = new Vector2(0f, 84f)
         };
         forgeBannerCard.AddThemeStyleboxOverride(
             "panel",
@@ -185,7 +197,7 @@ public partial class ForgeCraftingPanel : Control
         {
             ArtResPath = UiThemeHelper.ForgeHearthBannerPath,
             FrameColor = UiThemeHelper.GoldAccent,
-            BottomScrimFraction = 0.65f,
+            BottomScrimFraction = 0.78f,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore
@@ -198,12 +210,12 @@ public partial class ForgeCraftingPanel : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        matMargin.AddThemeConstantOverride("margin_left", 14);
-        matMargin.AddThemeConstantOverride("margin_right", 14);
-        matMargin.AddThemeConstantOverride("margin_bottom", 8);
+        matMargin.AddThemeConstantOverride("margin_left", 12);
+        matMargin.AddThemeConstantOverride("margin_right", 12);
+        matMargin.AddThemeConstantOverride("margin_bottom", 6);
         forgeBannerCard.AddChild(matMargin);
 
-        _materialsHeaderLabel = UiThemeHelper.CreateStyledLabel("Gold: 0", UiThemeHelper.PaleGoldText, 14, wrap: true);
+        _materialsHeaderLabel = UiThemeHelper.CreateStyledLabel("Gold: 0", UiThemeHelper.PaleGoldText, 12, wrap: true);
         _materialsHeaderLabel.VerticalAlignment = VerticalAlignment.Bottom;
         _materialsHeaderLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
         matMargin.AddChild(_materialsHeaderLabel);
@@ -215,7 +227,7 @@ public partial class ForgeCraftingPanel : Control
         {
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        split.AddThemeConstantOverride("separation", 18);
+        split.AddThemeConstantOverride("separation", 16);
         rootVBox.AddChild(split);
 
         split.AddChild(BuildLeftGearAndSalvageColumn());
@@ -232,17 +244,17 @@ public partial class ForgeCraftingPanel : Control
         };
         panel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 8);
+        vbox.AddThemeConstantOverride("separation", 7);
         panel.AddChild(vbox);
 
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("SELECT ITEM OR SALVAGE (HAJOTA)", 15));
+        vbox.AddChild(UiThemeHelper.CreateSectionHeader("SELECT GEAR OR DISMANTLE (HAJOTA)", 15));
         vbox.AddChild(UiThemeHelper.CreateStyledLabel(
-            "Click any Equipped or Bag item to inspect possible stats, upgrade (+1%–20%), or etch 1 Temper Mod.",
+            "Dismantling yields materials by slot: Plate/Axes → Suomalmia Iron • Boots/Gloves → Poronnahka Leather • Jewelry → Silver/Gold & Gems!",
             UiThemeHelper.MutedText,
-            12,
+            11,
             wrap: true));
 
         var scroll = new ScrollContainer
@@ -257,7 +269,7 @@ public partial class ForgeCraftingPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
-        scrollVBox.AddThemeConstantOverride("separation", 8);
+        scrollVBox.AddThemeConstantOverride("separation", 7);
         scroll.AddChild(scrollVBox);
 
         scrollVBox.AddChild(UiThemeHelper.CreateStyledLabel("EQUIPPED GEAR", UiThemeHelper.GoldAccent, 13));
@@ -266,7 +278,8 @@ public partial class ForgeCraftingPanel : Control
         scrollVBox.AddChild(_equippedList);
 
         scrollVBox.AddChild(UiThemeHelper.CreateDivider());
-        scrollVBox.AddChild(UiThemeHelper.CreateStyledLabel("INVENTORY BAG (SELECT OR SALVAGE)", UiThemeHelper.GoldAccent, 13));
+        _bagCapacityHeaderLabel = UiThemeHelper.CreateStyledLabel("CARRY PACK (DISMANTLE OR SELECT)", UiThemeHelper.GoldAccent, 13);
+        scrollVBox.AddChild(_bagCapacityHeaderLabel);
 
         var bulkRow = new HBoxContainer();
         bulkRow.AddThemeConstantOverride("separation", 8);
@@ -274,10 +287,10 @@ public partial class ForgeCraftingPanel : Control
 
         var salvageCommonBtn = new Button
         {
-            Text = "Salvage All Common",
+            Text = "Dismantle All Common",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 32f),
-            TooltipText = "Salvages all untempered, un-upgraded Common items in your bag."
+            TooltipText = "Dismantles all untempered, un-upgraded Common items into Iron, Leather, Birch & Silver."
         };
         UiThemeHelper.ApplyButtonTheme(salvageCommonBtn, isDanger: true, fontSize: 12);
         salvageCommonBtn.Pressed += () => OnBulkSalvagePressed(ItemRarity.Common, "Common");
@@ -285,19 +298,19 @@ public partial class ForgeCraftingPanel : Control
 
         var salvageMagicBtn = new Button
         {
-            Text = "Salvage Common + Magic",
+            Text = "Dismantle Common + Magic",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 32f),
-            TooltipText = "Salvages all untempered, un-upgraded Common & Magic items in your bag."
+            TooltipText = "Dismantles all untempered, un-upgraded Common & Magic items into metals, leather, gems & Rune Dust."
         };
         UiThemeHelper.ApplyButtonTheme(salvageMagicBtn, isDanger: true, fontSize: 12);
         salvageMagicBtn.Pressed += () => OnBulkSalvagePressed(ItemRarity.Magic, "Common & Magic");
         bulkRow.AddChild(salvageMagicBtn);
 
         _emptyInventoryLabel = UiThemeHelper.CreateStyledLabel(
-            "No items in inventory bag to salvage.",
+            "No items in carry pack to dismantle.",
             UiThemeHelper.MutedText,
-            13,
+            12,
             wrap: true);
         scrollVBox.AddChild(_emptyInventoryLabel);
 
@@ -314,25 +327,62 @@ public partial class ForgeCraftingPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.16f
+            SizeFlagsStretchRatio = 1.18f
         };
         panel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
 
-        var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 8);
-        panel.AddChild(vbox);
+        var rootRight = new VBoxContainer();
+        rootRight.AddThemeConstantOverride("separation", 8);
+        panel.AddChild(rootRight);
 
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("ANVIL TARGET ITEM & POSSIBLE SLOT STATS", 15));
+        // Mode Switcher Bar: [Temper & Upgrade Gear]  |  [Smithing Diagrams (Quest Recipes)]
+        var modeRow = new HBoxContainer();
+        modeRow.AddThemeConstantOverride("separation", 8);
+        rootRight.AddChild(modeRow);
 
-        // Side-by-side Target Item Card + Possible Stats Reference Box sized generously so all affixes & Tempered stat fit without scrolling!
+        _modeTemperBtn = new Button
+        {
+            Text = "🔥 Temper (1/1) & Upgrade (+1%–20%)",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f)
+        };
+        _modeTemperBtn.Pressed += () =>
+        {
+            _activeRightMode = ForgeRightMode.TemperAndUpgrade;
+            Refresh();
+        };
+        modeRow.AddChild(_modeTemperBtn);
+
+        _modeDiagramsBtn = new Button
+        {
+            Text = "📜 Smithing Diagrams (Quest Recipes)",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f)
+        };
+        _modeDiagramsBtn.Pressed += () =>
+        {
+            _activeRightMode = ForgeRightMode.SmithingDiagrams;
+            Refresh();
+        };
+        modeRow.AddChild(_modeDiagramsBtn);
+
+        // --- Container A: Temper & Upgrade Selected Item ---
+        _temperUpgradeContainer = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        _temperUpgradeContainer.AddThemeConstantOverride("separation", 8);
+        rootRight.AddChild(_temperUpgradeContainer);
+
         var topSplit = new HBoxContainer
         {
-            CustomMinimumSize = new Vector2(0f, 224f)
+            CustomMinimumSize = new Vector2(0f, 208f)
         };
         topSplit.AddThemeConstantOverride("separation", 10);
-        vbox.AddChild(topSplit);
+        _temperUpgradeContainer.AddChild(topSplit);
 
         _targetItemPanel = new PanelContainer
         {
@@ -398,59 +448,57 @@ public partial class ForgeCraftingPanel : Control
         _statusBannerLabel = UiThemeHelper.CreateStyledLabel(
             "Select an item on the left to inspect its temper & upgrade options.",
             UiThemeHelper.PaleGoldText,
-            13,
+            12,
             wrap: true);
-        vbox.AddChild(_statusBannerLabel);
+        _temperUpgradeContainer.AddChild(_statusBannerLabel);
 
-        // 1. UPGRADE ALL STATS (+1% -> +20%) CARD
         var upgradeCard = new PanelContainer();
         upgradeCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GoldAccent, 1, 4, 12, 9));
-        vbox.AddChild(upgradeCard);
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GoldAccent, 1, 4, 12, 8));
+        _temperUpgradeContainer.AddChild(upgradeCard);
 
         var upgRow = new HBoxContainer();
         upgRow.AddThemeConstantOverride("separation", 12);
         upgradeCard.AddChild(upgRow);
 
         var upgInfo = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        upgInfo.AddThemeConstantOverride("separation", 3);
+        upgInfo.AddThemeConstantOverride("separation", 2);
         upgRow.AddChild(upgInfo);
 
         _upgradeRankTitleLabel = UiThemeHelper.CreateStyledLabel(
             "FORGE QUALITY UPGRADE: +0 / 20 (+0% All Stats)",
             UiThemeHelper.GoldAccent,
-            14,
+            13,
             wrap: true);
         upgInfo.AddChild(_upgradeRankTitleLabel);
 
         _upgradeCostLabel = UiThemeHelper.CreateStyledLabel(
-            "Ranks 1–10 use Iron Scraps & Rune Dust  •  Ranks 11–20 use rare Ukonkivi & Heart of Pohjola",
+            "Ranks 1–10 use Suomalmia & Loitsupöly  •  Ranks 11–20 use rare Ukonkivi & Pohjolan Sydän",
             UiThemeHelper.ParchmentText,
-            12,
+            11,
             wrap: true);
         upgInfo.AddChild(_upgradeCostLabel);
 
         _upgradeReasonLabel = UiThemeHelper.CreateStyledLabel(
             "Select an item to upgrade.",
             UiThemeHelper.MutedText,
-            12,
+            11,
             wrap: true);
         upgInfo.AddChild(_upgradeReasonLabel);
 
         _upgradeButton = new Button
         {
             Text = "⬆ Upgrade +1%\nAll Stats",
-            CustomMinimumSize = new Vector2(148f, 54f),
+            CustomMinimumSize = new Vector2(144f, 52f),
             Disabled = true
         };
         UiThemeHelper.ApplyButtonTheme(_upgradeButton, isPrimary: true, fontSize: 13);
         _upgradeButton.Pressed += OnUpgradeItemPressed;
         upgRow.AddChild(_upgradeButton);
 
-        // 2. SINGLE TEMPER MOD SELECTOR (1 PER ITEM)
-        _temperSectionTitleLabel = UiThemeHelper.CreateSectionHeader("CHOOSE 1 TEMPER MOD TO ADD (0 / 1 USED)", 15);
-        vbox.AddChild(_temperSectionTitleLabel);
+        _temperSectionTitleLabel = UiThemeHelper.CreateSectionHeader("CHOOSE 1 TEMPER MOD TO ADD (0 / 1 USED)", 14);
+        _temperUpgradeContainer.AddChild(_temperSectionTitleLabel);
 
         var recipeScroll = new ScrollContainer
         {
@@ -458,27 +506,137 @@ public partial class ForgeCraftingPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        vbox.AddChild(recipeScroll);
+        _temperUpgradeContainer.AddChild(recipeScroll);
 
         _recipesList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _recipesList.AddThemeConstantOverride("separation", 6);
         recipeScroll.AddChild(_recipesList);
 
+        // --- Container B: Witcher 3-Inspired Quest Smithing Diagrams (Taontakaavat) ---
+        _diagramsContainer = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        _diagramsContainer.AddThemeConstantOverride("separation", 8);
+        rootRight.AddChild(_diagramsContainer);
+
+        _diagramDetailCard = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(0f, 212f)
+        };
+        _diagramDetailCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GoldAccent, 2, 4, 12, 10));
+        _diagramsContainer.AddChild(_diagramDetailCard);
+
+        var diagDetailHBox = new HBoxContainer();
+        diagDetailHBox.AddThemeConstantOverride("separation", 12);
+        _diagramDetailCard.AddChild(diagDetailHBox);
+
+        var diagTextScroll = new ScrollContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        diagDetailHBox.AddChild(diagTextScroll);
+
+        _diagramDetailText = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ScrollActive = false
+        };
+        _diagramDetailText.AddThemeFontSizeOverride("normal_font_size", 12);
+        _diagramDetailText.AddThemeFontSizeOverride("bold_font_size", 14);
+        _diagramDetailText.AddThemeFontSizeOverride("italics_font_size", 12);
+        diagTextScroll.AddChild(_diagramDetailText);
+
+        var diagActionCol = new VBoxContainer
+        {
+            CustomMinimumSize = new Vector2(168f, 0f),
+            Alignment = BoxContainer.AlignmentMode.Center
+        };
+        diagActionCol.AddThemeConstantOverride("separation", 6);
+        diagDetailHBox.AddChild(diagActionCol);
+
+        _forgeDiagramButton = new Button
+        {
+            Text = "⚒ Forge Item\nFrom Diagram",
+            CustomMinimumSize = new Vector2(164f, 64f),
+            Disabled = true
+        };
+        UiThemeHelper.ApplyButtonTheme(_forgeDiagramButton, isPrimary: true, fontSize: 14);
+        _forgeDiagramButton.Pressed += OnForgeDiagramPressed;
+        diagActionCol.AddChild(_forgeDiagramButton);
+
+        _diagramStatusLabel = UiThemeHelper.CreateStyledLabel(
+            "Complete Frontier Quests to discover new Smithing Diagrams!",
+            UiThemeHelper.PaleGoldText,
+            12,
+            wrap: true);
+        _diagramsContainer.AddChild(_diagramStatusLabel);
+
+        _diagramsContainer.AddChild(UiThemeHelper.CreateSectionHeader("AVAILABLE & QUEST-DISCOVERABLE SMITHING DIAGRAMS", 14));
+
+        var diagListScroll = new ScrollContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        _diagramsContainer.AddChild(diagListScroll);
+
+        _diagramsList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _diagramsList.AddThemeConstantOverride("separation", 6);
+        diagListScroll.AddChild(_diagramsList);
+
         return panel;
+    }
+
+    private void RefreshRightModeToggle(CharacterSaveData character)
+    {
+        IReadOnlyList<SmithingDiagramDefinition> allDiagrams = CraftingService.GetAllDiagrams();
+        int unlockedCount = 0;
+        foreach (SmithingDiagramDefinition d in allDiagrams)
+        {
+            if (CraftingService.IsDiagramUnlocked(character, d))
+            {
+                unlockedCount++;
+            }
+        }
+
+        _modeDiagramsBtn.Text = $"📜 Forge From Diagrams ({unlockedCount}/{allDiagrams.Count} Learned)";
+        UiThemeHelper.ApplyButtonTheme(_modeTemperBtn, isPrimary: _activeRightMode == ForgeRightMode.TemperAndUpgrade, fontSize: 13);
+        UiThemeHelper.ApplyButtonTheme(_modeDiagramsBtn, isPrimary: _activeRightMode == ForgeRightMode.SmithingDiagrams, fontSize: 13);
+
+        _temperUpgradeContainer.Visible = _activeRightMode == ForgeRightMode.TemperAndUpgrade;
+        _diagramsContainer.Visible = _activeRightMode == ForgeRightMode.SmithingDiagrams;
     }
 
     private void RefreshMaterialsHeader(CharacterSaveData character)
     {
+        int M(string id) => character.CraftingMaterials.GetValueOrDefault(id, 0);
+
         var sb = new StringBuilder();
-        sb.Append($"Gold: {character.Gold:N0}");
-        foreach (string matId in MaterialOrder)
-        {
-            int count = character.CraftingMaterials.TryGetValue(matId, out int qty) ? qty : 0;
-            string name = CraftingService.GetMaterialDisplayName(matId);
-            sb.Append($"    |    {name}: {count}");
-        }
+        sb.AppendLine(
+            $"Gold: {character.Gold:N0}   |   Suomalmia (Iron): {M(CraftingService.MaterialIronScraps)}   |   " +
+            $"Poronnahka (Leather): {M(CraftingService.MaterialReindeerHide)}   |   Visakoivu (Birch): {M(CraftingService.MaterialCurlyBirch)}   |   " +
+            $"Silver & Gold: {M(CraftingService.MaterialSilverGold)}");
+        sb.Append(
+            $"Routakide (Frost Gem): {M(CraftingService.MaterialFrostQuartz)}   |   Ukonpihka (Storm Gem): {M(CraftingService.MaterialStormAmber)}   |   " +
+            $"Loitsupöly: {M(CraftingService.MaterialRuneDust)}   |   Ukonkivi: {M(CraftingService.MaterialThunderFlint)}   |   " +
+            $"Sammon Sirpale: {M(CraftingService.MaterialSampoShard)}   |   Pohjolan Sydän: {M(CraftingService.MaterialHeartOfPohjola)}");
 
         _materialsHeaderLabel.Text = sb.ToString();
+
+        float curW = GameSession.Instance?.GetCurrentBagWeightKg(character) ?? 0f;
+        float maxW = GameSession.Instance?.GetMaxCarryWeightKg(character) ?? GameSession.BaseCarryWeightKg;
+        _bagCapacityHeaderLabel.Text =
+            $"CARRY PACK ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity} ITEMS  •  ⚖ {curW:0.1}/{maxW:0.1} KG)";
     }
 
     private void RefreshGearLists(CharacterSaveData character, Guid? selectedId)
@@ -516,49 +674,76 @@ public partial class ForgeCraftingPanel : Control
         var selectBtn = new Button
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 54f)
+            CustomMinimumSize = new Vector2(0f, isEquipped ? 56f : 64f)
         };
         UiThemeHelper.ApplyCardButtonTheme(
             selectBtn,
             UiThemeHelper.GetRarityBorderColor(item.Rarity),
             isSelected: isSelected,
-            paddingH: 10,
+            paddingH: 8,
             paddingV: 5);
         Guid itemId = item.InstanceId;
         selectBtn.Pressed += () => SelectItem(itemId);
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 10);
-        margin.AddThemeConstantOverride("margin_right", 10);
-        margin.AddThemeConstantOverride("margin_top", 5);
-        margin.AddThemeConstantOverride("margin_bottom", 5);
+        margin.AddThemeConstantOverride("margin_left", 8);
+        margin.AddThemeConstantOverride("margin_right", 8);
+        margin.AddThemeConstantOverride("margin_top", 4);
+        margin.AddThemeConstantOverride("margin_bottom", 4);
         selectBtn.AddChild(margin);
 
-        var inner = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        inner.AddThemeConstantOverride("separation", 2);
-        margin.AddChild(inner);
+        var rowContent = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        rowContent.AddThemeConstantOverride("separation", 8);
+        margin.AddChild(rowContent);
+
+        var icon = new ItemSlotIconControl
+        {
+            CustomMinimumSize = new Vector2(36f, 36f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter
+        };
+        icon.Configure(item.Slot, item.Rarity);
+        rowContent.AddChild(icon);
+
+        var inner = new VBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        inner.AddThemeConstantOverride("separation", 1);
+        rowContent.AddChild(inner);
 
         string upgBadge = item.UpgradeRank > 0 ? $" [+{item.UpgradeRank}%]" : "";
         ItemAffix? tempered = item.GetTemperedAffix();
-        string temperBadge = tempered is not null ? "  •  ⚒ Tempered" : "  •  Untempered";
+        string temperBadge = tempered is not null ? " • ⚒ Tempered" : "";
 
         Label nameLbl = UiThemeHelper.CreateStyledLabel(
             $"{item.DisplayName}{upgBadge}",
             UiThemeHelper.GetRarityColor(item.Rarity),
-            13,
+            12,
             wrap: true);
         nameLbl.MouseFilter = MouseFilterEnum.Ignore;
         inner.AddChild(nameLbl);
 
-        string tag = isEquipped ? "[Equipped]" : "[Bag]";
+        string tag = isEquipped ? "[Equipped]" : "[Pack]";
         Color metaColor = tempered is not null ? UiThemeHelper.CraftedCyan : UiThemeHelper.MutedText;
         Label metaLbl = UiThemeHelper.CreateStyledLabel(
-            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower + item.UpgradeRank * 2}{temperBadge}",
+            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower + item.UpgradeRank * 2} • {item.WeightKg:0.1}kg{temperBadge}",
             metaColor,
-            11);
+            10);
         metaLbl.MouseFilter = MouseFilterEnum.Ignore;
         inner.AddChild(metaLbl);
+
+        if (!isEquipped)
+        {
+            Label yieldLbl = UiThemeHelper.CreateStyledLabel(
+                $"Hajota → {CraftingService.DescribeDismantleYieldShort(item)}",
+                new Color(0.84f, 0.74f, 0.46f),
+                10,
+                wrap: true);
+            yieldLbl.MouseFilter = MouseFilterEnum.Ignore;
+            inner.AddChild(yieldLbl);
+        }
 
         row.AddChild(selectBtn);
 
@@ -566,8 +751,9 @@ public partial class ForgeCraftingPanel : Control
         {
             var salvageBtn = new Button
             {
-                Text = "Salvage\n(Hajota)",
-                CustomMinimumSize = new Vector2(98f, 54f)
+                Text = "Dismantle\n(Hajota)",
+                CustomMinimumSize = new Vector2(96f, 64f),
+                TooltipText = $"Dismantle into: {CraftingService.DescribeDismantleYieldShort(item)}"
             };
             UiThemeHelper.ApplyButtonTheme(salvageBtn, isDanger: true, fontSize: 12);
             salvageBtn.Pressed += () => OnSalvageItemPressed(itemId, item.DisplayName);
@@ -584,8 +770,8 @@ public partial class ForgeCraftingPanel : Control
             _targetItemPanel.AddThemeStyleboxOverride(
                 "panel",
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 12, 8));
-            _targetItemText.Text = "[color=#96948c]Select an equipped or inventory item on the left to inspect stats, upgrade (+1%–20%), or temper.[/color]";
-            _possibleStatsText.Text = "[color=#96948c]Possible slot stats will appear here when an item is selected.[/color]";
+            _targetItemText.Text = "[color=#96948c]Select an equipped or pack item on the left to inspect stats, upgrade (+1%–20%), or temper.[/color]";
+            _possibleStatsText.Text = "[color=#96948c]Possible slot stats & dismantle components appear here when an item is selected.[/color]";
             return;
         }
 
@@ -662,7 +848,7 @@ public partial class ForgeCraftingPanel : Control
             foreach ((string matId, int amt) in cost.Materials)
             {
                 int owned = character.CraftingMaterials.GetValueOrDefault(matId, 0);
-                costParts.Add($"{amt}x {CraftingService.GetMaterialDisplayName(matId)} (Owned: {owned})");
+                costParts.Add($"{amt}x {CraftingService.GetMaterialShortName(matId)} (Owned: {owned})");
             }
             costParts.Add($"{cost.GoldCost} Gold");
             _upgradeCostLabel.Text = "Cost: " + string.Join("  •  ", costParts);
@@ -697,7 +883,7 @@ public partial class ForgeCraftingPanel : Control
             var lockedCard = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             lockedCard.AddThemeStyleboxOverride(
                 "panel",
-                UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.CraftedCyan, 2, 4, 14, 12));
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.CraftedCyan, 2, 4, 14, 10));
 
             var v = new VBoxContainer();
             v.AddThemeConstantOverride("separation", 4);
@@ -706,7 +892,7 @@ public partial class ForgeCraftingPanel : Control
             v.AddChild(UiThemeHelper.CreateStyledLabel(
                 $"⚒ Active Tempered Mod: {statStr}  [Tier {existingTemper.Tier}]",
                 UiThemeHelper.CraftedCyan,
-                15,
+                14,
                 wrap: true));
             v.AddChild(UiThemeHelper.CreateStyledLabel(
                 "Each item can only be tempered once (1/1 used). Use 'Upgrade +1% All Stats' above to scale this tempered stat up to +20%!",
@@ -726,14 +912,13 @@ public partial class ForgeCraftingPanel : Control
             _selectedRecipeIndex = 0;
         }
 
-        // Interactive Selected-Mod Action Bar at top + clickable list of all possible mods & roll ranges below!
         CraftingRecipeOption chosen = recipes[_selectedRecipeIndex];
         bool canCraftChosen = CraftingService.CanCraftMod(character, target, chosen, out string chosenReason);
 
         var applyCard = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         applyCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(new Color(0.10f, 0.13f, 0.16f, 0.98f), UiThemeHelper.CraftedCyan, 2, 4, 12, 9));
+            UiThemeHelper.CreatePanelStyle(new Color(0.10f, 0.13f, 0.16f, 0.98f), UiThemeHelper.CraftedCyan, 2, 4, 12, 8));
         var applyRow = new HBoxContainer();
         applyRow.AddThemeConstantOverride("separation", 12);
         applyCard.AddChild(applyRow);
@@ -745,25 +930,25 @@ public partial class ForgeCraftingPanel : Control
         applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
             $"Selected Mod: {FormatRecipeTitle(chosen)}",
             UiThemeHelper.CraftedCyan,
-            14,
+            13,
             wrap: true));
 
         int ownedChosenMat = character.CraftingMaterials.GetValueOrDefault(chosen.MaterialId, 0);
         applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
             $"Req Lv {chosen.RequiredCharacterLevel}  •  {chosen.MaterialCost}x {CraftingService.GetMaterialDisplayName(chosen.MaterialId)} (Owned: {ownedChosenMat})  •  {chosen.GoldCost} Gold",
             UiThemeHelper.ParchmentText,
-            12,
+            11,
             wrap: true));
         applyInfo.AddChild(UiThemeHelper.CreateStyledLabel(
             canCraftChosen ? "Ready — click 'Add Selected Mod' to permanently temper (1/1)." : chosenReason,
             canCraftChosen ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed,
-            12,
+            11,
             wrap: true));
 
         var forgeChosenBtn = new Button
         {
             Text = "⚒ Add Selected\nMod (1/1)",
-            CustomMinimumSize = new Vector2(148f, 52f),
+            CustomMinimumSize = new Vector2(144f, 50f),
             Disabled = !canCraftChosen
         };
         UiThemeHelper.ApplyButtonTheme(forgeChosenBtn, isPrimary: canCraftChosen, fontSize: 13);
@@ -781,7 +966,7 @@ public partial class ForgeCraftingPanel : Control
             var modBtn = new Button
             {
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(0f, 44f),
+                CustomMinimumSize = new Vector2(0f, 42f),
                 Alignment = HorizontalAlignment.Left
             };
             UiThemeHelper.ApplyCardButtonTheme(
@@ -789,7 +974,7 @@ public partial class ForgeCraftingPanel : Control
                 isSelectedMod ? UiThemeHelper.CraftedCyan : UiThemeHelper.IronBorder,
                 isSelected: isSelectedMod,
                 paddingH: 10,
-                paddingV: 6);
+                paddingV: 5);
             modBtn.Pressed += () =>
             {
                 _selectedRecipeIndex = capturedIdx;
@@ -812,13 +997,13 @@ public partial class ForgeCraftingPanel : Control
             Label nameL = UiThemeHelper.CreateStyledLabel(
                 $"{radio}  {FormatRecipeTitle(recipe)}",
                 isSelectedMod ? UiThemeHelper.CraftedCyan : UiThemeHelper.PaleGoldText,
-                13);
+                12);
             nameL.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             nameL.MouseFilter = MouseFilterEnum.Ignore;
             h.AddChild(nameL);
 
             string statusRight = canCraft
-                ? $"{recipe.MaterialCost}x {ShortMatName(recipe.MaterialId)} • {recipe.GoldCost}g"
+                ? $"{recipe.MaterialCost}x {CraftingService.GetMaterialShortName(recipe.MaterialId)} • {recipe.GoldCost}g"
                 : reason;
             Label rightL = UiThemeHelper.CreateStyledLabel(
                 statusRight,
@@ -831,14 +1016,209 @@ public partial class ForgeCraftingPanel : Control
         }
     }
 
-    private static string ShortMatName(string matId) => matId switch
+    private void RefreshSmithingDiagrams(CharacterSaveData character)
     {
-        CraftingService.MaterialIronScraps => "Iron Scraps",
-        CraftingService.MaterialRuneDust => "Rune Dust",
-        CraftingService.MaterialThunderFlint => "Ukonkivi",
-        CraftingService.MaterialHeartOfPohjola => "Heart of Pohjola",
-        _ => matId
-    };
+        foreach (Node child in _diagramsList.GetChildren())
+        {
+            child.QueueFree();
+        }
+
+        IReadOnlyList<SmithingDiagramDefinition> diagrams = CraftingService.GetAllDiagrams();
+        if (_selectedDiagramIndex < 0 || _selectedDiagramIndex >= diagrams.Count)
+        {
+            _selectedDiagramIndex = 0;
+        }
+
+        SmithingDiagramDefinition selected = diagrams[_selectedDiagramIndex];
+        bool isUnlocked = CraftingService.IsDiagramUnlocked(character, selected);
+        bool canForge = CraftingService.CanForgeDiagram(character, selected, out string forgeReason);
+
+        _diagramDetailCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(
+                UiThemeHelper.CardBg,
+                isUnlocked ? UiThemeHelper.GetRarityBorderColor(selected.Rarity) : UiThemeHelper.IronBorder,
+                2, 4, 12, 10));
+
+        _diagramDetailText.Text = BuildDiagramDetailBbcode(character, selected, isUnlocked);
+        _forgeDiagramButton.Disabled = !canForge;
+        _forgeDiagramButton.Text = !isUnlocked
+            ? "🔒 Diagram\nLocked"
+            : canForge
+                ? $"⚒ Forge Item\n({selected.GoldCost} Gold)"
+                : "Missing\nMaterials";
+        UiThemeHelper.ApplyButtonTheme(_forgeDiagramButton, isPrimary: canForge, fontSize: 13);
+
+        if (!string.IsNullOrWhiteSpace(_recentActionMessage) && _activeRightMode == ForgeRightMode.SmithingDiagrams)
+        {
+            _diagramStatusLabel.Text = _recentActionMessage!;
+            _diagramStatusLabel.AddThemeColorOverride("font_color", _recentActionColor);
+        }
+        else
+        {
+            _diagramStatusLabel.Text = canForge ? "✓ All components ready — forging leaves the 1/1 Temper slot open for further customization!" : forgeReason;
+            _diagramStatusLabel.AddThemeColorOverride("font_color", canForge ? UiThemeHelper.SuccessGreen : UiThemeHelper.PaleGoldText);
+        }
+
+        for (int i = 0; i < diagrams.Count; i++)
+        {
+            int capturedIdx = i;
+            SmithingDiagramDefinition diag = diagrams[i];
+            bool unlocked = CraftingService.IsDiagramUnlocked(character, diag);
+            bool craftable = CraftingService.CanForgeDiagram(character, diag, out _);
+            bool isCurrent = i == _selectedDiagramIndex;
+
+            var btn = new Button
+            {
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(0f, 54f)
+            };
+            Color border = !unlocked
+                ? new Color(0.28f, 0.29f, 0.32f)
+                : isCurrent
+                    ? UiThemeHelper.GoldAccent
+                    : UiThemeHelper.GetRarityBorderColor(diag.Rarity);
+            UiThemeHelper.ApplyCardButtonTheme(btn, border, isSelected: isCurrent, paddingH: 8, paddingV: 5);
+            btn.Pressed += () =>
+            {
+                _selectedDiagramIndex = capturedIdx;
+                _recentActionMessage = null;
+                Refresh();
+            };
+
+            var m = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+            m.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            m.AddThemeConstantOverride("margin_left", 8);
+            m.AddThemeConstantOverride("margin_right", 8);
+            m.AddThemeConstantOverride("margin_top", 4);
+            m.AddThemeConstantOverride("margin_bottom", 4);
+            btn.AddChild(m);
+
+            var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            row.AddThemeConstantOverride("separation", 8);
+            m.AddChild(row);
+
+            var icon = new ItemSlotIconControl
+            {
+                CustomMinimumSize = new Vector2(36f, 36f),
+                SizeFlagsVertical = SizeFlags.ShrinkCenter
+            };
+            icon.Configure(diag.Slot, unlocked ? diag.Rarity : null);
+            row.AddChild(icon);
+
+            var textCol = new VBoxContainer
+            {
+                MouseFilter = MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
+            };
+            textCol.AddThemeConstantOverride("separation", 1);
+            row.AddChild(textCol);
+
+            string lockPrefix = unlocked ? (craftable ? "✓ " : "📜 ") : "🔒 ";
+            string titleStr = $"{lockPrefix}{diag.GetDisplayNameForClass(character.ClassType)}";
+            Color titleCol = unlocked ? UiThemeHelper.GetRarityColor(diag.Rarity) : UiThemeHelper.MutedText;
+            Label tLbl = UiThemeHelper.CreateStyledLabel(titleStr, titleCol, 13, wrap: true);
+            tLbl.MouseFilter = MouseFilterEnum.Ignore;
+            textCol.AddChild(tLbl);
+
+            string subStr = unlocked
+                ? $"Main: {diag.MainMaterialAmount}x {CraftingService.GetMaterialShortName(diag.MainMaterialId)}  •  {UiThemeHelper.FormatSlotName(diag.Slot)} (Min Lv {diag.MinimumLevel})  •  {diag.GoldCost}g"
+                : $"Unlock via {diag.SourceDescription}";
+            Label sLbl = UiThemeHelper.CreateStyledLabel(
+                subStr,
+                craftable ? UiThemeHelper.SuccessGreen : UiThemeHelper.MutedText,
+                11,
+                wrap: true);
+            sLbl.MouseFilter = MouseFilterEnum.Ignore;
+            textCol.AddChild(sLbl);
+
+            _diagramsList.AddChild(btn);
+        }
+    }
+
+    private static string BuildDiagramDetailBbcode(
+        CharacterSaveData character,
+        SmithingDiagramDefinition diag,
+        bool isUnlocked)
+    {
+        var sb = new StringBuilder();
+        string hex = UiThemeHelper.GetRarityHex(diag.Rarity);
+        string itemName = UiThemeHelper.EscapeBbcode(diag.GetDisplayNameForClass(character.ClassType));
+        int craftLevel = Math.Clamp(Math.Max(character.Level, diag.MinimumLevel), 1, 20);
+
+        sb.AppendLine($"[font_size=17][b][color=#{hex}]{itemName}[/color][/b][/font_size]   [color=#d8b455](Forges at Lv {craftLevel})[/color]");
+        sb.AppendLine($"[color=#{hex}]{diag.Rarity} {UiThemeHelper.FormatSlotName(diag.Slot)}[/color]   •   [color=#b9b4a6]⚖ {ItemData.GetSlotWeightKg(diag.Slot):0.1} kg[/color]   •   [color=#96948c]{UiThemeHelper.EscapeBbcode(diag.SourceDescription)}[/color]");
+
+        int ownedMain = character.CraftingMaterials.GetValueOrDefault(diag.MainMaterialId, 0);
+        string mainHex = ownedMain >= diag.MainMaterialAmount ? "5ee27a" : "ff6b6b";
+        sb.AppendLine($"[b][color=#f0dcad]1. Main Component:[/color][/b] [color=#{mainHex}]{diag.MainMaterialAmount}x {UiThemeHelper.EscapeBbcode(CraftingService.GetMaterialDisplayName(diag.MainMaterialId))} (Owned: {ownedMain})[/color]");
+
+        var secParts = new List<string>();
+        foreach ((string secId, int secAmt) in diag.SecondaryMaterials)
+        {
+            int ownedSec = character.CraftingMaterials.GetValueOrDefault(secId, 0);
+            string secHex = ownedSec >= secAmt ? "c9f7d5" : "ff8080";
+            secParts.Add($"[color=#{secHex}]{secAmt}x {UiThemeHelper.EscapeBbcode(CraftingService.GetMaterialShortName(secId))} ({ownedSec})[/color]");
+        }
+        sb.AppendLine($"[b][color=#f0dcad]2. Supporting & Gems:[/color][/b] {string.Join("  •  ", secParts)}  •  [color=#ffd257]{diag.GoldCost} Gold[/color]");
+
+        string primaryStat = character.ClassType == CharacterClassType.Warrior ? "strength" : "intelligence";
+        var statPreviews = new List<string>();
+        foreach ((string rawStat, float baseVal, float growth) in diag.SignatureAffixes)
+        {
+            string statId = rawStat == "primary_stat" ? primaryStat : rawStat;
+            float val = baseVal + ((craftLevel - 1) * growth);
+            statPreviews.Add(UiThemeHelper.EscapeBbcode(LootGenerator.FormatStatLabel(statId, val)));
+        }
+        sb.AppendLine($"[b][color=#61dbf5]Signature Forged Stats:[/color][/b] [color=#c5d4ec]{string.Join("  •  ", statPreviews)}[/color]");
+
+        if (!isUnlocked)
+        {
+            sb.Append($"[color=#ff8a7a][b]🔒 Locked Diagram:[/b] Complete {UiThemeHelper.EscapeBbcode(diag.SourceDescription)} to learn this recipe![/color]");
+        }
+        else
+        {
+            sb.Append($"[i][color=#e5c46b]\"{UiThemeHelper.EscapeBbcode(diag.LoreText)}\"[/color][/i]");
+        }
+
+        return sb.ToString();
+    }
+
+    private void OnForgeDiagramPressed()
+    {
+        GameSession? session = GameSession.Instance;
+        CharacterSaveData? character = session?.ActiveCharacter;
+        if (session is null || character is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<SmithingDiagramDefinition> diagrams = CraftingService.GetAllDiagrams();
+        if (_selectedDiagramIndex < 0 || _selectedDiagramIndex >= diagrams.Count)
+        {
+            return;
+        }
+
+        SmithingDiagramDefinition diagram = diagrams[_selectedDiagramIndex];
+        bool ok = CraftingService.TryForgeDiagram(character, diagram, out ItemData? forged, out string msg);
+        _recentActionMessage = msg;
+        _recentActionColor = ok ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed;
+
+        if (ok && forged is not null)
+        {
+            session.DeliverItemToBagOrStash(forged, out bool sentToStash);
+            if (!sentToStash)
+            {
+                _selectedItemId = forged.InstanceId;
+            }
+            NordicAudioService.Play(NordicSfxKind.ForgeAnvilClang);
+            session.SaveActiveCharacter();
+            session.PostNotification(msg);
+            GearModified?.Invoke();
+        }
+
+        Refresh();
+    }
 
     private static string FormatRecipeTitle(CraftingRecipeOption recipe)
     {
@@ -914,7 +1294,7 @@ public partial class ForgeCraftingPanel : Control
         IReadOnlyDictionary<string, int> gained = CraftingService.SalvageAllByMaxRarity(character, maxRarity, out int count);
         if (count <= 0)
         {
-            _recentActionMessage = $"No untempered {label} bag items to bulk-salvage.";
+            _recentActionMessage = $"No untempered {label} pack items to dismantle.";
             _recentActionColor = UiThemeHelper.MutedText;
             _statusMessageItemId = _selectedItemId;
             Refresh();
@@ -930,11 +1310,11 @@ public partial class ForgeCraftingPanel : Control
         {
             if (kvp.Value > 0)
             {
-                parts.Add($"+{kvp.Value} {CraftingService.GetMaterialDisplayName(kvp.Key)}");
+                parts.Add($"+{kvp.Value} {CraftingService.GetMaterialShortName(kvp.Key)}");
             }
         }
 
-        string msg = $"Bulk-salvaged {count} {label} item(s): {string.Join(", ", parts)}.";
+        string msg = $"Dismantled {count} {label} item(s): {string.Join(", ", parts)}.";
         _recentActionMessage = msg;
         _recentActionColor = UiThemeHelper.GoldAccent;
         _statusMessageItemId = null;
@@ -965,12 +1345,12 @@ public partial class ForgeCraftingPanel : Control
         {
             if (kvp.Value > 0)
             {
-                parts.Add($"+{kvp.Value} {CraftingService.GetMaterialDisplayName(kvp.Key)}");
+                parts.Add($"+{kvp.Value} {CraftingService.GetMaterialShortName(kvp.Key)}");
             }
         }
 
         string gainedText = parts.Count > 0 ? string.Join(", ", parts) : "no materials";
-        string msg = $"Salvaged {itemName}: {gainedText}.";
+        string msg = $"Dismantled {itemName}: {gainedText}.";
         NordicAudioService.Play(NordicSfxKind.ForgeSalvageCrunch);
         _recentActionMessage = msg;
         _recentActionColor = UiThemeHelper.GoldAccent;

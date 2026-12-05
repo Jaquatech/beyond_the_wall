@@ -135,7 +135,9 @@ public partial class NpcDialoguePanel : Control
     private Control BuildCurioGamblerCard(CharacterSaveData character)
     {
         long cost = LootGenerator.ComputeCurioGambleCost(character.Level);
-        bool hasSpace = character.InventoryItems.Count < GameSession.MaxInventoryCapacity;
+        float curW = GameSession.Instance?.GetCurrentBagWeightKg(character) ?? 0f;
+        float maxW = GameSession.Instance?.GetMaxCarryWeightKg(character) ?? GameSession.BaseCarryWeightKg;
+        bool hasSpace = character.InventoryItems.Count < GameSession.MaxInventoryCapacity && (curW + 5.0f <= maxW + 0.05f);
         bool canAfford = character.Gold >= cost && hasSpace;
 
         var panel = new PanelContainer();
@@ -159,7 +161,7 @@ public partial class NpcDialoguePanel : Control
 
         var wepBtn = new Button
         {
-            Text = hasSpace ? $"🎲 Gamble Weapon / Relic ({cost:N0}g)" : "Backpack Full (48/48)",
+            Text = hasSpace ? $"🎲 Gamble Weapon / Relic ({cost:N0}g)" : $"Pack Full ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f),
             Disabled = !canAfford
@@ -170,7 +172,7 @@ public partial class NpcDialoguePanel : Control
 
         var armBtn = new Button
         {
-            Text = hasSpace ? $"🎲 Gamble Armor / Jewelry ({cost:N0}g)" : "Backpack Full (48/48)",
+            Text = hasSpace ? $"🎲 Gamble Armor / Jewelry ({cost:N0}g)" : $"Pack Full ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f),
             Disabled = !canAfford
@@ -204,7 +206,7 @@ public partial class NpcDialoguePanel : Control
 
         character.Gold -= cost;
         ItemData rolled = LootGenerator.GambleMysteryCurio(character.Level, character.ClassType, weaponsAndRelicsFocus);
-        session.TryPickupItem(rolled);
+        session.DeliverItemToBagOrStash(rolled, out _);
 
         _lastGambleResultColor = UiThemeHelper.GetRarityColor(rolled.Rarity);
         _lastGambleResultText = $"★ Unpacked [{rolled.Rarity}] {rolled.DisplayName} (IP {rolled.ItemPower}, {rolled.Slot})!";

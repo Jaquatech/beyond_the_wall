@@ -15,7 +15,8 @@ namespace BeyondTheWall.Core.RPG;
 public partial class GameSession : Node
 {
     private const int MaxCharacterLevel = 60;
-    public const int MaxInventoryCapacity = 48;
+    public const int MaxInventoryCapacity = 20;
+    public const float BaseCarryWeightKg = 60.0f;
     private const int MaxDamageLogEntries = 5;
     private const float WarriorStartingFury = 25f;
     private const float PotionHealFraction = 0.45f;
@@ -33,6 +34,11 @@ public partial class GameSession : Node
     /// Currently loaded character save payload, or <see langword="null"/> before session start.
     /// </summary>
     public CharacterSaveData? ActiveCharacter { get; private set; }
+
+    /// <summary>
+    /// Class-shared Rovakylä Town Storage Strongbox (<c>Warrior</c> or <c>Sorcerer</c>) for <see cref="ActiveCharacter"/>.
+    /// </summary>
+    public TownStashSaveData? ActiveClassStash { get; private set; }
 
     /// <summary>
     /// Latest computed stat snapshot for <see cref="ActiveCharacter"/>.
@@ -104,6 +110,11 @@ public partial class GameSession : Node
     /// Raised whenever equipped gear or backpack inventory contents change.
     /// </summary>
     public event Action? InventoryOrEquipmentChanged;
+
+    /// <summary>
+    /// Raised whenever items or unlocked tabs in the class-shared Rovakylä Town Storage Strongbox change.
+    /// </summary>
+    public event Action? StashChanged;
 
     /// <summary>
     /// Raised whenever skill tree node allocations change.
@@ -197,6 +208,7 @@ public partial class GameSession : Node
         character.CraftingMaterials ??= new Dictionary<string, int>();
         character.EquippedItems ??= new Dictionary<EquipmentSlot, ItemData>();
         character.InventoryItems ??= new List<ItemData>();
+        character.UnlockedCraftingRecipeIds ??= new List<string>();
 
         if (character.AllocatedSkillNodes.Count == 0)
         {
@@ -211,13 +223,21 @@ public partial class GameSession : Node
         }
 
         ActiveCharacter = character;
+        ActiveClassStash = SaveManager.Instance?.LoadTownStash(character.ClassType)
+            ?? new TownStashSaveData { ClassType = character.ClassType, UnlockedTabCount = 1 };
+        ActiveClassStash.Normalize();
+
         bool repairedItems = LootGenerator.RepairZeroStatItems(character);
+        CraftingService.EnsureStarterAndQuestDiagramsUnlocked(character);
         QuestService.EnsureInitialized(character);
-        if (repairedItems)
+        Stats = StatCalculator.Recalculate(character);
+
+        int migratedOverflow = MigrateLegacyBagOverflowToStash(character, ActiveClassStash);
+        if (repairedItems || migratedOverflow > 0)
         {
             SaveActiveCharacter();
+            SaveActiveClassStash();
         }
-        Stats = StatCalculator.Recalculate(character);
         CurrentHealth = Stats.MaxHealth;
         CurrentResource = character.ClassType == CharacterClassType.Warrior
             ? Math.Min(Stats.MaxResource, WarriorStartingFury)
@@ -232,6 +252,11 @@ public partial class GameSession : Node
 
         SessionStarted?.Invoke();
         StatsOrVitalsChanged?.Invoke();
+        StashChanged?.Invoke();
+        if (migratedOverflow > 0)
+        {
+            PostNotification($"📦 Moved {migratedOverflow} excess bag item(s) safely to your Rovakylä Town Storage Strongbox!");
+        }
     }
 
     /// <summary>
@@ -584,7 +609,75 @@ public partial class GameSession : Node
     }
 
     /// <summary>
-    /// Places a looted item into the active character's backpack inventory.
+    /// Computes the total carry weight (in kilograms) of all unequipped items currently in the backpack.
+    /// </summary>
+    public float GetCurrentBagWeightKg(CharacterSaveData? character = null)
+    {
+        CharacterSaveData? target = character ?? ActiveCharacter;
+        if (target?.InventoryItems is null)
+        {
+            return 0f;
+        }
+
+        float total = 0f;
+        foreach (ItemData item in target.InventoryItems)
+        {
+            if (item is not null)
+            {
+                total += item.WeightKg;
+            }
+        }
+        return MathF.Round(total, 1);
+    }
+
+    /// <summary>
+    /// Computes the maximum backpack weight capacity (in kilograms) for the character (<c>60.0 kg</c> base + Strength bonus).
+    /// </summary>
+    public float GetMaxCarryWeightKg(CharacterSaveData? character = null, ComputedCharacterStats? statsOverride = null)
+    {
+        CharacterSaveData? target = character ?? ActiveCharacter;
+        if (target is null)
+        {
+            return BaseCarryWeightKg;
+        }
+
+        ComputedCharacterStats s = statsOverride ?? (target == ActiveCharacter ? Stats : StatCalculator.Recalculate(target));
+        float strBonus = MathF.Max(0f, (s.Strength - 10f) * 0.35f);
+        return MathF.Round(BaseCarryWeightKg + strBonus, 1);
+    }
+
+    /// <summary>
+    /// Checks whether the active character has both free backpack slot space (<c>&lt; 20</c> items)
+    /// and carry-weight capacity to hold <paramref name="item"/>.
+    /// </summary>
+    public bool CanCarryAdditionalItem(ItemData item, out string reason)
+    {
+        if (ActiveCharacter is null || item is null)
+        {
+            reason = "No active hero.";
+            return false;
+        }
+
+        if (ActiveCharacter.InventoryItems.Count >= MaxInventoryCapacity)
+        {
+            reason = $"Backpack full ({ActiveCharacter.InventoryItems.Count}/{MaxInventoryCapacity} items)! Store or dismantle gear in Rovakylä.";
+            return false;
+        }
+
+        float curWeight = GetCurrentBagWeightKg(ActiveCharacter);
+        float maxWeight = GetMaxCarryWeightKg(ActiveCharacter);
+        if (curWeight + item.WeightKg > maxWeight + 0.05f)
+        {
+            reason = $"Carry weight limit reached ({curWeight:0.0} + {item.WeightKg:0.0} > {maxWeight:0.0} kg)! Store or dismantle gear in Rovakylä.";
+            return false;
+        }
+
+        reason = string.Empty;
+        return true;
+    }
+
+    /// <summary>
+    /// Places a looted item into the active character's backpack inventory if within the 20-item &amp; carry-weight limits.
     /// </summary>
     public bool TryPickupItem(ItemData item)
     {
@@ -593,16 +686,47 @@ public partial class GameSession : Node
             return false;
         }
 
-        if (ActiveCharacter.InventoryItems.Count >= MaxInventoryCapacity)
+        if (!CanCarryAdditionalItem(item, out string reason))
         {
-            PostNotification("Inventory is full!");
+            PostNotification(reason);
             return false;
         }
 
         ActiveCharacter.InventoryItems.Add(item);
         InventoryOrEquipmentChanged?.Invoke();
-        PostNotification($"Picked up {item.DisplayName}");
+        PostNotification($"Picked up {item.DisplayName} ({item.WeightKg:0.0} kg)");
         return true;
+    }
+
+    /// <summary>
+    /// Delivers a quest-reward or newly forged item to the backpack if space/weight permits,
+    /// or safely deposits it into the Rovakylä Class Storage Strongbox so rewards are never lost.
+    /// </summary>
+    public bool DeliverItemToBagOrStash(ItemData item, out bool sentToStash)
+    {
+        sentToStash = false;
+        if (ActiveCharacter is null || item is null)
+        {
+            return false;
+        }
+
+        if (CanCarryAdditionalItem(item, out _))
+        {
+            ActiveCharacter.InventoryItems.Add(item);
+            InventoryOrEquipmentChanged?.Invoke();
+            return true;
+        }
+
+        if (DepositItemDirectlyToClassStash(item, allowEmergencyTabUnlock: true))
+        {
+            sentToStash = true;
+            SaveActiveClassStash();
+            StashChanged?.Invoke();
+            PostNotification($"📦 Pack full — {item.DisplayName} sent safely to Rovakylä Town Storage [B]!");
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -705,9 +829,9 @@ public partial class GameSession : Node
             return false;
         }
 
-        if (ActiveCharacter.InventoryItems.Count >= MaxInventoryCapacity)
+        if (!CanCarryAdditionalItem(equippedItem, out string unequipReason))
         {
-            PostNotification("Inventory is full!");
+            PostNotification(unequipReason);
             return false;
         }
 
@@ -809,6 +933,223 @@ public partial class GameSession : Node
         }
 
         SaveManager.Instance?.SaveCharacter(ActiveCharacter);
+    }
+
+    /// <summary>
+    /// Persists the class-shared Rovakylä Town Storage Strongbox via <see cref="SaveManager.Instance"/>.
+    /// </summary>
+    public void SaveActiveClassStash()
+    {
+        if (ActiveClassStash is null)
+        {
+            return;
+        }
+
+        SaveManager.Instance?.SaveTownStash(ActiveClassStash);
+    }
+
+    /// <summary>
+    /// Spends Gold on the active character to unlock the next tab (<c>2..10</c>) in the class-shared Town Storage Strongbox.
+    /// </summary>
+    public bool TryUnlockNextStashTab(out string message)
+    {
+        if (ActiveCharacter is null || ActiveClassStash is null)
+        {
+            message = "No active hero or strongbox loaded.";
+            return false;
+        }
+
+        ActiveClassStash.Normalize();
+        if (ActiveClassStash.UnlockedTabCount >= TownStashSaveData.MaxTabCount)
+        {
+            message = "All 10 Strongbox tabs are already unlocked!";
+            return false;
+        }
+
+        int nextTabIndex = ActiveClassStash.UnlockedTabCount;
+        long cost = TownStashSaveData.GetTabUnlockGoldCost(nextTabIndex);
+        if (ActiveCharacter.Gold < cost)
+        {
+            message = $"Requires {cost:N0} Gold to unlock {TownStashSaveData.GetDefaultTabTitle(nextTabIndex)} (Owned: {ActiveCharacter.Gold:N0}).";
+            return false;
+        }
+
+        ActiveCharacter.Gold -= cost;
+        ActiveClassStash.UnlockedTabCount++;
+        SaveActiveCharacter();
+        SaveActiveClassStash();
+
+        NordicAudioService.Play(NordicSfxKind.GoldCoinChime);
+        message = $"🔓 Unlocked {TownStashSaveData.GetDefaultTabTitle(nextTabIndex)} (+{TownStashSaveData.SlotsPerTab} slots) for all {ActiveCharacter.ClassType} heroes!";
+        PostNotification(message);
+        StatsOrVitalsChanged?.Invoke();
+        StashChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Moves an item from the character's backpack into the specified unlocked Town Storage tab (1 item per slot).
+    /// </summary>
+    public bool TryStoreInventoryItemInStash(Guid inventoryItemId, int targetTabIndex, out string message)
+    {
+        if (ActiveCharacter is null || ActiveClassStash is null)
+        {
+            message = "No active hero.";
+            return false;
+        }
+
+        ActiveClassStash.Normalize();
+        int bagIdx = ActiveCharacter.InventoryItems.FindIndex(i => i.InstanceId == inventoryItemId);
+        if (bagIdx < 0)
+        {
+            message = "Item not found in backpack.";
+            return false;
+        }
+
+        int chosenTab = Math.Clamp(targetTabIndex, 0, ActiveClassStash.UnlockedTabCount - 1);
+        int freeSlot = ActiveClassStash.FindFirstFreeSlotInTab(chosenTab);
+        if (freeSlot < 0)
+        {
+            for (int t = 0; t < ActiveClassStash.UnlockedTabCount; t++)
+            {
+                int altSlot = ActiveClassStash.FindFirstFreeSlotInTab(t);
+                if (altSlot >= 0)
+                {
+                    chosenTab = t;
+                    freeSlot = altSlot;
+                    break;
+                }
+            }
+        }
+
+        if (freeSlot < 0)
+        {
+            message = ActiveClassStash.UnlockedTabCount < TownStashSaveData.MaxTabCount
+                ? "Unlocked Strongbox tabs are full! Unlock a new tab with Gold to expand storage."
+                : "All 10 Strongbox tabs (240/240 slots) are full!";
+            PostNotification(message);
+            return false;
+        }
+
+        ItemData item = ActiveCharacter.InventoryItems[bagIdx];
+        ActiveCharacter.InventoryItems.RemoveAt(bagIdx);
+        ActiveClassStash.Tabs[chosenTab].OccupiedSlots.Add(new TownStashSlotEntry
+        {
+            SlotIndex = freeSlot,
+            Item = item
+        });
+        ActiveClassStash.Tabs[chosenTab].OccupiedSlots.Sort(static (a, b) => a.SlotIndex.CompareTo(b.SlotIndex));
+
+        SaveActiveCharacter();
+        SaveActiveClassStash();
+        NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.8f);
+        message = $"Stored {item.DisplayName} in {TownStashSaveData.GetDefaultTabTitle(chosenTab)} (Slot #{freeSlot + 1}).";
+        InventoryOrEquipmentChanged?.Invoke();
+        StashChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Withdraws a stored item from <paramref name="tabIndex"/> / <paramref name="slotIndex"/> into the character's backpack,
+    /// respecting the 20-item &amp; personal carry weight limits.
+    /// </summary>
+    public bool TryWithdrawStashItemToBag(int tabIndex, int slotIndex, out string message)
+    {
+        if (ActiveCharacter is null || ActiveClassStash is null)
+        {
+            message = "No active hero.";
+            return false;
+        }
+
+        ActiveClassStash.Normalize();
+        if (tabIndex < 0 || tabIndex >= ActiveClassStash.UnlockedTabCount)
+        {
+            message = "That Strongbox tab is locked.";
+            return false;
+        }
+
+        TownStashTabData tab = ActiveClassStash.Tabs[tabIndex];
+        int entryIdx = tab.OccupiedSlots.FindIndex(e => e.SlotIndex == slotIndex && e.Item is not null);
+        if (entryIdx < 0 || tab.OccupiedSlots[entryIdx].Item is not { } item)
+        {
+            message = "Selected Strongbox slot is empty.";
+            return false;
+        }
+
+        if (!CanCarryAdditionalItem(item, out string carryReason))
+        {
+            message = carryReason;
+            PostNotification(carryReason);
+            return false;
+        }
+
+        tab.OccupiedSlots.RemoveAt(entryIdx);
+        ActiveCharacter.InventoryItems.Add(item);
+
+        SaveActiveCharacter();
+        SaveActiveClassStash();
+        NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.85f);
+        message = $"Withdrew {item.DisplayName} to backpack.";
+        InventoryOrEquipmentChanged?.Invoke();
+        StashChanged?.Invoke();
+        return true;
+    }
+
+    private bool DepositItemDirectlyToClassStash(ItemData item, bool allowEmergencyTabUnlock)
+    {
+        if (ActiveClassStash is null)
+        {
+            return false;
+        }
+
+        ActiveClassStash.Normalize();
+        for (int t = 0; t < ActiveClassStash.UnlockedTabCount; t++)
+        {
+            int slot = ActiveClassStash.FindFirstFreeSlotInTab(t);
+            if (slot >= 0)
+            {
+                ActiveClassStash.Tabs[t].OccupiedSlots.Add(new TownStashSlotEntry { SlotIndex = slot, Item = item });
+                ActiveClassStash.Tabs[t].OccupiedSlots.Sort(static (a, b) => a.SlotIndex.CompareTo(b.SlotIndex));
+                return true;
+            }
+        }
+
+        if (allowEmergencyTabUnlock && ActiveClassStash.UnlockedTabCount < TownStashSaveData.MaxTabCount)
+        {
+            int newTab = ActiveClassStash.UnlockedTabCount;
+            ActiveClassStash.UnlockedTabCount++;
+            ActiveClassStash.Tabs[newTab].OccupiedSlots.Add(new TownStashSlotEntry { SlotIndex = 0, Item = item });
+            return true;
+        }
+
+        return false;
+    }
+
+    private int MigrateLegacyBagOverflowToStash(CharacterSaveData character, TownStashSaveData stash)
+    {
+        int moved = 0;
+        float maxWeight = GetMaxCarryWeightKg(character, Stats);
+
+        while (character.InventoryItems.Count > MaxInventoryCapacity ||
+               GetCurrentBagWeightKg(character) > maxWeight + 0.05f)
+        {
+            if (character.InventoryItems.Count == 0)
+            {
+                break;
+            }
+
+            int lastIdx = character.InventoryItems.Count - 1;
+            ItemData overflow = character.InventoryItems[lastIdx];
+            if (!DepositItemDirectlyToClassStash(overflow, allowEmergencyTabUnlock: true))
+            {
+                break;
+            }
+
+            character.InventoryItems.RemoveAt(lastIdx);
+            moved++;
+        }
+
+        return moved;
     }
 
     /// <summary>

@@ -129,6 +129,11 @@ public class CharacterSaveData
     public List<string> CompletedCairnIds { get; set; } = new();
 
     /// <summary>
+    /// Persistent IDs of Blacksmith Smithing Diagrams (<em>Taontakaavat</em>) unlocked via quests or frontier discoveries.
+    /// </summary>
+    public List<string> UnlockedCraftingRecipeIds { get; set; } = new();
+
+    /// <summary>
     /// True once the celebratory Act I Completion Herald has been shown upon crossing north through the Routamuuri Gate.
     /// </summary>
     public bool BeyondTheWallHeraldShown { get; set; }

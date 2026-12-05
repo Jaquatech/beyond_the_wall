@@ -102,6 +102,11 @@ public partial class RunicCache3D : Node3D
             character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialIronScraps, 0) + scraps;
         character.CraftingMaterials[CraftingService.MaterialRuneDust] =
             character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialRuneDust, 0) + dust;
+        character.CraftingMaterials[CraftingService.MaterialSilverGold] =
+            character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSilverGold, 0) + 1 + (AreaLevel / 7);
+        string gemMat = (AreaLevel % 2 == 0) ? CraftingService.MaterialFrostQuartz : CraftingService.MaterialStormAmber;
+        character.CraftingMaterials[gemMat] =
+            character.CraftingMaterials.GetValueOrDefault(gemMat, 0) + 1;
         if (flint > 0)
         {
             character.CraftingMaterials[CraftingService.MaterialThunderFlint] =

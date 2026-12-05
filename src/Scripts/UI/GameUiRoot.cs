@@ -26,6 +26,7 @@ public partial class GameUiRoot : CanvasLayer
     private CharacterInventoryPanel _characterPanel = null!;
     private SkillTreePanel _skillTreePanel = null!;
     private ForgeCraftingPanel _forgePanel = null!;
+    private TownStashPanel _townStashPanel = null!;
     private WorldMapPanel _worldMapPanel = null!;
     private QuestJournalPanel _questJournalPanel = null!;
     private NpcDialoguePanel _npcDialoguePanel = null!;
@@ -100,6 +101,7 @@ public partial class GameUiRoot : CanvasLayer
         _characterPanel.Visible = false;
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
+        _townStashPanel.Visible = false;
         _worldMapPanel.Visible = false;
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
@@ -179,7 +181,7 @@ public partial class GameUiRoot : CanvasLayer
                 return;
             }
 
-            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _victoryOverlay.Visible)
+            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _townStashPanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _victoryOverlay.Visible)
             {
                 CloseAllModals();
             }
@@ -208,6 +210,13 @@ public partial class GameUiRoot : CanvasLayer
                 return;
             }
 
+            if (keyEvent.Keycode == Key.B)
+            {
+                ToggleTownStashPanel();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (keyEvent.Keycode == Key.J)
             {
                 ToggleQuestJournalPanel();
@@ -222,6 +231,13 @@ public partial class GameUiRoot : CanvasLayer
                     if (world.FindNearestNpc(player.GlobalPosition) is { } nearbyNpc)
                     {
                         OpenNpcDialogue(nearbyNpc.Definition);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
+                    if (world.IsPlayerNearTownStash(player.GlobalPosition))
+                    {
+                        ToggleTownStashPanel();
                         GetViewport().SetInputAsHandled();
                         return;
                     }
@@ -409,6 +425,46 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
+    /// Toggles the Rovakylä Class-Shared Town Storage Strongbox (<c>[B]</c>, available only in Rovakylä Village).
+    /// </summary>
+    public void ToggleTownStashPanel()
+    {
+        if (!_townStashPanel.Visible && !IsPlayerInTownForForge())
+        {
+            GameSession.Instance?.PostNotification(
+                "🗄 Your Class Storage Strongbox is located in Rovakylä Village — return to town via a Roadside Signpost [E]!");
+            return;
+        }
+
+        bool nextState = !_townStashPanel.Visible;
+        CloseAllModalsInternal();
+        _townStashPanel.Visible = nextState;
+        if (nextState)
+        {
+            _townStashPanel.Refresh();
+        }
+        SyncModalAndMouseState();
+    }
+
+    /// <summary>
+    /// Opens the Rovakylä Town Storage Strongbox with a backpack item preselected for storage (town only).
+    /// </summary>
+    public void OpenTownStashForItem(Guid? itemId)
+    {
+        if (!IsPlayerInTownForForge())
+        {
+            GameSession.Instance?.PostNotification(
+                "🗄 Return to Rovakylä Village to store items in your Class Strongbox!");
+            return;
+        }
+
+        CloseAllModalsInternal();
+        _townStashPanel.Visible = true;
+        _townStashPanel.PreselectBagItem(itemId);
+        SyncModalAndMouseState();
+    }
+
+    /// <summary>
     /// Toggles the Escape System / Pause / Exit menu modal panel.
     /// </summary>
     public void ToggleSystemMenu()
@@ -515,6 +571,9 @@ public partial class GameUiRoot : CanvasLayer
         _forgePanel = new ForgeCraftingPanel { Name = "ForgeCraftingPanel" };
         AddChild(_forgePanel);
 
+        _townStashPanel = new TownStashPanel { Name = "TownStashPanel" };
+        AddChild(_townStashPanel);
+
         _worldMapPanel = new WorldMapPanel { Name = "WorldMapPanel" };
         AddChild(_worldMapPanel);
 
@@ -544,17 +603,21 @@ public partial class GameUiRoot : CanvasLayer
     {
         _hudOverlay.SkillsButtonPressed += ToggleSkillTreePanel;
         _hudOverlay.ForgeButtonPressed += ToggleForgePanel;
+        _hudOverlay.StashButtonPressed += ToggleTownStashPanel;
         _hudOverlay.MapButtonPressed += ToggleWorldMapPanel;
         _hudOverlay.QuestsButtonPressed += ToggleQuestJournalPanel;
         _hudOverlay.NpcInteractPressed += OpenNpcDialogue;
 
         _characterPanel.CloseRequested += CloseAllModals;
         _characterPanel.OpenForgeRequested += OpenForgeForItem;
+        _characterPanel.OpenStashRequested += OpenTownStashForItem;
 
         _skillTreePanel.CloseRequested += CloseAllModals;
 
         _forgePanel.CloseRequested += CloseAllModals;
         _forgePanel.GearModified += OnForgeGearModified;
+
+        _townStashPanel.CloseRequested += CloseAllModals;
 
         _worldMapPanel.CloseRequested += CloseAllModals;
         _questJournalPanel.CloseRequested += CloseAllModals;
@@ -640,6 +703,7 @@ public partial class GameUiRoot : CanvasLayer
         _characterPanel.Visible = false;
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
+        _townStashPanel.Visible = false;
         _worldMapPanel.Visible = false;
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
@@ -654,6 +718,7 @@ public partial class GameUiRoot : CanvasLayer
         return _characterPanel.Visible
             || _skillTreePanel.Visible
             || _forgePanel.Visible
+            || _townStashPanel.Visible
             || _worldMapPanel.Visible
             || _questJournalPanel.Visible
             || _npcDialoguePanel.Visible

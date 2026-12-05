@@ -126,6 +126,29 @@ public class ItemData
     }
 
     /// <summary>
+    /// Carry weight of this item in kilograms based on equipment slot class.
+    /// </summary>
+    public float WeightKg => GetSlotWeightKg(Slot);
+
+    /// <summary>
+    /// Returns the canonical carry weight in kilograms for an item in <paramref name="slot"/>.
+    /// </summary>
+    public static float GetSlotWeightKg(EquipmentSlot slot) => slot switch
+    {
+        EquipmentSlot.Chest => 5.0f,
+        EquipmentSlot.MainHand => 4.2f,
+        EquipmentSlot.Pants => 3.6f,
+        EquipmentSlot.Helm => 2.8f,
+        EquipmentSlot.OffHand => 2.5f,
+        EquipmentSlot.Boots => 2.2f,
+        EquipmentSlot.Gloves => 1.6f,
+        EquipmentSlot.Relic => 1.4f,
+        EquipmentSlot.Amulet => 0.6f,
+        EquipmentSlot.Ring1 or EquipmentSlot.Ring2 => 0.4f,
+        _ => 2.5f
+    };
+
+    /// <summary>
     /// True once this item has used its single permanent Blacksmith temper slot (<c>1/1</c>).
     /// </summary>
     public bool IsTempered => GetTemperedAffix() is not null;

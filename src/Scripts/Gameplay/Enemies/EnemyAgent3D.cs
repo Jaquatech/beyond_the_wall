@@ -1262,6 +1262,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 hero.GateTrialCompleted = true;
                 hero.CraftingMaterials[CraftingService.MaterialHeartOfPohjola] =
                     hero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialHeartOfPohjola, 0) + 2;
+                hero.CraftingMaterials[CraftingService.MaterialSampoShard] =
+                    hero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSampoShard, 0) + 2;
                 hero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
                     hero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 5;
                 session.SaveActiveCharacter();
@@ -1291,10 +1293,22 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker)
         {
-            if (Archetype == EnemyArchetype.RimeSwornGeneral && session?.ActiveCharacter is { } genHero)
+            if (session?.ActiveCharacter is { } genHero)
             {
-                genHero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
-                    genHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 1;
+                if (Archetype == EnemyArchetype.RimeSwornGeneral)
+                {
+                    genHero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
+                        genHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 1;
+                    string gemId = Random.Shared.Next(2) == 0 ? CraftingService.MaterialFrostQuartz : CraftingService.MaterialStormAmber;
+                    genHero.CraftingMaterials[gemId] = genHero.CraftingMaterials.GetValueOrDefault(gemId, 0) + 1;
+                }
+                else
+                {
+                    genHero.CraftingMaterials[CraftingService.MaterialSilverGold] =
+                        genHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSilverGold, 0) + 2;
+                    genHero.CraftingMaterials[CraftingService.MaterialIronScraps] =
+                        genHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialIronScraps, 0) + 2;
+                }
             }
 
             long eliteGold = (long)MathF.Round(Random.Shared.Next(85, 145) * (hoardSightActive ? 1.65f : 1.0f));
@@ -1323,14 +1337,30 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         long mobGold = (long)MathF.Round((Random.Shared.Next(12, 26) + EnemyLevel * 4) * (isChamp ? 2 : 1) * (hoardSightActive ? 1.65f : 1.0f));
         LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), mobGold);
 
-        if (isChamp && session?.ActiveCharacter is { } champHero)
+        if (session?.ActiveCharacter is { } matHero && (isChamp || Random.Shared.NextSingle() < 0.36f))
         {
-            string bonusMat = EnemyLevel >= 9 && Random.Shared.NextSingle() < 0.45f
-                ? CraftingService.MaterialThunderFlint
-                : ChampionAffix == ChampionAffixKind.Frostbound
-                    ? CraftingService.MaterialRuneDust
-                    : CraftingService.MaterialIronScraps;
-            champHero.CraftingMaterials[bonusMat] = champHero.CraftingMaterials.GetValueOrDefault(bonusMat, 0) + 1;
+            string familyMat = Archetype switch
+            {
+                EnemyArchetype.RabidTimberWolf or EnemyArchetype.KontioBear or EnemyArchetype.AhmaWolverine =>
+                    CraftingService.MaterialReindeerHide,
+                EnemyArchetype.VikingRaider =>
+                    Random.Shared.Next(2) == 0 ? CraftingService.MaterialSilverGold : CraftingService.MaterialIronScraps,
+                EnemyArchetype.OutlawHighwayman =>
+                    Random.Shared.Next(3) == 0 ? CraftingService.MaterialSilverGold : CraftingService.MaterialCurlyBirch,
+                EnemyArchetype.LouhiCultist =>
+                    Random.Shared.Next(2) == 0 ? CraftingService.MaterialFrostQuartz : CraftingService.MaterialStormAmber,
+                _ => CraftingService.MaterialIronScraps
+            };
+            int qty = isChamp ? 2 : 1;
+            matHero.CraftingMaterials[familyMat] = matHero.CraftingMaterials.GetValueOrDefault(familyMat, 0) + qty;
+
+            if (isChamp && EnemyLevel >= 9 && Random.Shared.NextSingle() < 0.45f)
+            {
+                string rareBonus = EnemyLevel >= 13 && Random.Shared.NextSingle() < 0.35f
+                    ? CraftingService.MaterialSampoShard
+                    : CraftingService.MaterialThunderFlint;
+                matHero.CraftingMaterials[rareBonus] = matHero.CraftingMaterials.GetValueOrDefault(rareBonus, 0) + 1;
+            }
         }
 
         if (Random.Shared.NextSingle() < (isChamp ? 0.55f : 0.24f))

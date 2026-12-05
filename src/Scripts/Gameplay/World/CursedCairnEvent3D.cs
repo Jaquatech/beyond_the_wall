@@ -225,6 +225,10 @@ public partial class CursedCairnEvent3D : Node3D
                 character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialIronScraps, 0) + scraps;
             character.CraftingMaterials[CraftingService.MaterialRuneDust] =
                 character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialRuneDust, 0) + dust;
+            character.CraftingMaterials[CraftingService.MaterialSilverGold] =
+                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSilverGold, 0) + 2;
+            character.CraftingMaterials[CraftingService.MaterialSampoShard] =
+                character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialSampoShard, 0) + 1;
             if (flint > 0)
             {
                 character.CraftingMaterials[CraftingService.MaterialThunderFlint] =

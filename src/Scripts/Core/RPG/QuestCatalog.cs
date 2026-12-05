@@ -152,8 +152,8 @@ public static class QuestCatalog
             RewardGold = 2500,
             RewardPotions = 5,
             RewardSkillPoints = 2,
-            RewardMaterials = new Dictionary<string, int> { ["heart_of_pohjola"] = 1, ["thunder_flint"] = 3 },
-            RewardItemSummary = "Unique Relic: Seal of the Routamuuri Watch"
+            RewardMaterials = new Dictionary<string, int> { ["heart_of_pohjola"] = 1, ["sampo_shard"] = 2, ["thunder_flint"] = 3 },
+            RewardItemSummary = "Unique Relic: Seal of the Routamuuri Watch + 📜 Diagram: Pohjola Sampo-Forged Weapon"
         },
         new()
         {
@@ -175,8 +175,8 @@ public static class QuestCatalog
             RewardXp = 360,
             RewardGold = 180,
             RewardPotions = 2,
-            RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 5, ["rune_dust"] = 2 },
-            RewardItemSummary = "Ilmari's Tempered Weapon (Class-Fitted Magic Main-Hand)"
+            RewardMaterials = new Dictionary<string, int> { ["reindeer_hide"] = 5, ["iron_scraps"] = 4, ["rune_dust"] = 2 },
+            RewardItemSummary = "Ilmari's Tempered Weapon + 📜 Diagram: Ruska Wolf-Pelt Gloves"
         },
         new()
         {
@@ -198,8 +198,8 @@ public static class QuestCatalog
             RewardXp = 440,
             RewardGold = 210,
             RewardPotions = 2,
-            RewardMaterials = new Dictionary<string, int> { ["rune_dust"] = 3, ["iron_scraps"] = 3 },
-            RewardItemSummary = "🦌 Permanent Mount: Valkko the Lapland Reindeer ([Z] to Ride!) + Korvatunturi Sleigh-Bell Charm"
+            RewardMaterials = new Dictionary<string, int> { ["silver_gold_ore"] = 3, ["ukko_amber"] = 2, ["pakkanen_quartz"] = 1 },
+            RewardItemSummary = "🦌 Valkko Reindeer Mount ([Z]) + Sleigh-Bell Charm + 📜 Diagram: Storm-Amber Amulet"
         },
         new()
         {
@@ -221,8 +221,8 @@ public static class QuestCatalog
             RewardXp = 580,
             RewardGold = 260,
             RewardPotions = 2,
-            RewardMaterials = new Dictionary<string, int> { ["rune_dust"] = 3, ["iron_scraps"] = 3 },
-            RewardItemSummary = "Aino's Frost-Silver Band (Magic Ring with Cold Resist)"
+            RewardMaterials = new Dictionary<string, int> { ["silver_gold_ore"] = 4, ["pakkanen_quartz"] = 2, ["curly_birch"] = 3 },
+            RewardItemSummary = "Aino's Frost-Silver Band + 📜 Diagram: Inarinlampi Twin-Gem Ring"
         },
         new()
         {
@@ -244,8 +244,8 @@ public static class QuestCatalog
             RewardXp = 920,
             RewardGold = 380,
             RewardPotions = 2,
-            RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 5, ["rune_dust"] = 4, ["thunder_flint"] = 1 },
-            RewardItemSummary = "Legendary Main-Hand: Jarl Hrafn's Dane-Axe / Fjord-Seidr Stave"
+            RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 6, ["silver_gold_ore"] = 3, ["reindeer_hide"] = 4, ["thunder_flint"] = 1 },
+            RewardItemSummary = "Jarl Hrafn's Weapon + 📜 Diagram: Fjord-Jarl's Greaves"
         },
         new()
         {
@@ -268,8 +268,8 @@ public static class QuestCatalog
             RewardXp = 1450,
             RewardGold = 480,
             RewardPotions = 3,
-            RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 6, ["thunder_flint"] = 2 },
-            RewardItemSummary = "Legendary Chest Armor: Kainuu Vanguard Harness"
+            RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 8, ["reindeer_hide"] = 4, ["thunder_flint"] = 2 },
+            RewardItemSummary = "Kainuu Vanguard Harness + 📜 Diagram: Kainuu Warden's Brigandine"
         },
         new()
         {
@@ -291,8 +291,8 @@ public static class QuestCatalog
             RewardXp = 2200,
             RewardGold = 650,
             RewardSkillPoints = 1,
-            RewardMaterials = new Dictionary<string, int> { ["thunder_flint"] = 2, ["rune_dust"] = 4 },
-            RewardItemSummary = "Legendary Gloves + 1 Bonus Skill Point"
+            RewardMaterials = new Dictionary<string, int> { ["reindeer_hide"] = 6, ["thunder_flint"] = 2, ["pakkanen_quartz"] = 2 },
+            RewardItemSummary = "Kontio Gloves + 1 Skill Point + 📜 Diagram: Otava Greathelm"
         },
         new()
         {
@@ -316,8 +316,8 @@ public static class QuestCatalog
             RewardXp = 4600,
             RewardGold = 1300,
             RewardSkillPoints = 1,
-            RewardMaterials = new Dictionary<string, int> { ["thunder_flint"] = 4, ["rune_dust"] = 6 },
-            RewardItemSummary = "Unique Amulet: Väinämö's Seita Ward + 1 Bonus Skill Point"
+            RewardMaterials = new Dictionary<string, int> { ["sampo_shard"] = 2, ["curly_birch"] = 6, ["pakkanen_quartz"] = 2, ["ukko_amber"] = 2 },
+            RewardItemSummary = "Unique Amulet: Väinämö's Seita Ward + 1 Skill Point + 📜 Diagram: Sampo Off-Hand"
         }
     };
 

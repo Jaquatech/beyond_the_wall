@@ -305,6 +305,7 @@ public partial class HudOverlay : Control
 
     public event Action? SkillsButtonPressed;
     public event Action? ForgeButtonPressed;
+    public event Action? StashButtonPressed;
     public event Action? MapButtonPressed;
     public event Action? QuestsButtonPressed;
     public event Action<NpcDefinition>? NpcInteractPressed;
@@ -358,6 +359,8 @@ public partial class HudOverlay : Control
     private bool _questDetailsVisible = true;
     private PanelContainer _forgePromptPanel = null!;
     private Button _forgePromptButton = null!;
+    private PanelContainer _stashPromptPanel = null!;
+    private Button _stashPromptButton = null!;
     private PanelContainer _npcPromptPanel = null!;
     private Button _npcPromptButton = null!;
     private NpcDefinition? _nearbyNpc;
@@ -1334,6 +1337,24 @@ public partial class HudOverlay : Control
         _forgePromptButton.Pressed += () => ForgeButtonPressed?.Invoke();
         _forgePromptPanel.AddChild(_forgePromptButton);
 
+        _stashPromptPanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        _stashPromptPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 2, 4, 14, 6));
+        promptRow.AddChild(_stashPromptPanel);
+
+        _stashPromptButton = new Button
+        {
+            Text = "🗄 Press [E] / [B] — Open Class Storage Strongbox"
+        };
+        UiThemeHelper.ApplyButtonTheme(_stashPromptButton, isPrimary: true, fontSize: 15);
+        _stashPromptButton.Pressed += () => StashButtonPressed?.Invoke();
+        _stashPromptPanel.AddChild(_stashPromptButton);
+
         _shrineBuffPanel = new PanelContainer
         {
             Visible = false,
@@ -1816,6 +1837,11 @@ public partial class HudOverlay : Control
             && world is not null
             && world.IsPlayerNearForge(player.GlobalPosition);
         _forgePromptPanel.Visible = nearForge;
+
+        bool nearStash = player is not null
+            && world is not null
+            && world.IsPlayerNearTownStash(player.GlobalPosition);
+        _stashPromptPanel.Visible = nearStash;
 
         if (player is { ActiveShrineRemainingSeconds: > 0f, ActiveShrineBlessing: not SeitaBlessingKind.None })
         {

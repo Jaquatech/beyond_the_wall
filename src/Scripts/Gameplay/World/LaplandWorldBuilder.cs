@@ -76,6 +76,9 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>World position of the Rovakylä Blacksmith Forge &amp; Anvil.</summary>
     public Vector3 ForgeWorldPosition { get; private set; }
 
+    /// <summary>World position of the Rovakylä Class-Shared Town Storage Strongbox.</summary>
+    public Vector3 StashWorldPosition { get; private set; }
+
     /// <summary>World position of the Routamuuri Iron Gate at Z = -725.</summary>
     public Vector3 GateWorldPosition { get; private set; }
 
@@ -87,6 +90,7 @@ public partial class LaplandWorldBuilder : Node3D
     {
         TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 2f) + 0.1f, 2f);
         ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
+        StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
     }
 
@@ -102,6 +106,7 @@ public partial class LaplandWorldBuilder : Node3D
         Instance = this;
         TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 2f) + 0.1f, 2f);
         ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
+        StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
 
         bool hasGpu = RenderingServer.GetRenderingDevice() != null;
@@ -200,6 +205,17 @@ public partial class LaplandWorldBuilder : Node3D
         float dz = playerPos.Z - ForgeWorldPosition.Z;
         float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
         return horizontalDist <= radius && MathF.Abs(playerPos.Y - ForgeWorldPosition.Y) <= 3.0f;
+    }
+
+    /// <summary>
+    /// Returns true when the player position is within interaction distance of the Rovakylä Town Storage Strongbox.
+    /// </summary>
+    public bool IsPlayerNearTownStash(Vector3 playerPos, float radius = 4.2f)
+    {
+        float dx = playerPos.X - StashWorldPosition.X;
+        float dz = playerPos.Z - StashWorldPosition.Z;
+        float horizontalDist = MathF.Sqrt(dx * dx + dz * dz);
+        return horizontalDist <= radius && MathF.Abs(playerPos.Y - StashWorldPosition.Y) <= 3.0f;
     }
 
     /// <summary>
@@ -1252,6 +1268,50 @@ public partial class LaplandWorldBuilder : Node3D
             Position = new Vector3(0f, 1.35f, 0f)
         });
         SpawnFireAndEmbersVfx(campfire, new Vector3(0f, 0.24f, 0f), scale: 1.15f);
+
+        // Class-Shared Town Storage Strongbox near the central campfire at StashWorldPosition.
+        Node3D stashNode = new Node3D
+        {
+            Name = "RovakylaClassStrongbox",
+            Position = StashWorldPosition,
+            Rotation = new Vector3(0f, 0.45f, 0f)
+        };
+        campRoot.AddChild(stashNode);
+        StandardMaterial3D brassMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.84f, 0.66f, 0.28f),
+            Metallic = 0.88f,
+            Roughness = 0.28f,
+            EmissionEnabled = true,
+            Emission = new Color(0.95f, 0.72f, 0.24f),
+            EmissionEnergyMultiplier = 0.45f
+        };
+        AddStaticBoxOrMesh(stashNode, new BoxMesh { Size = new Vector3(1.85f, 0.90f, 1.25f) }, stoneMat, new Vector3(0f, -0.32f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(stashNode, new BoxMesh { Size = new Vector3(1.62f, 0.86f, 1.04f) }, timberMat, new Vector3(0f, 0.56f, 0f), withCollider: true);
+        AddStaticBoxOrMesh(stashNode, new BoxMesh { Size = new Vector3(1.68f, 0.24f, 1.08f) }, roofMat, new Vector3(0f, 1.06f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(stashNode, new BoxMesh { Size = new Vector3(0.14f, 1.06f, 1.10f) }, ironMat, new Vector3(-0.54f, 0.66f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(stashNode, new BoxMesh { Size = new Vector3(0.14f, 1.06f, 1.10f) }, ironMat, new Vector3(0.54f, 0.66f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(stashNode, new BoxMesh { Size = new Vector3(0.28f, 0.30f, 0.10f) }, brassMat, new Vector3(0f, 0.88f, 0.54f), withCollider: false);
+        stashNode.AddChild(new OmniLight3D
+        {
+            Name = "StrongboxLanternGlow",
+            LightColor = new Color(1.0f, 0.80f, 0.38f),
+            LightEnergy = 1.6f,
+            OmniRange = 6.5f,
+            Position = new Vector3(0f, 1.45f, 0.45f)
+        });
+        stashNode.AddChild(new Label3D
+        {
+            Name = "StrongboxLabel3D",
+            Text = "🗄 Class Storage Strongbox\n<Press [E] or [B]>",
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FontSize = 24,
+            OutlineSize = 7,
+            PixelSize = 0.007f,
+            Modulate = new Color(0.98f, 0.86f, 0.46f),
+            OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
+            Position = new Vector3(0f, 1.72f, 0f)
+        });
 
         // Town Blacksmith Forge & Anvil at ForgeWorldPosition.
         Node3D forgeNode = new Node3D { Name = "RovakylaBlacksmithForge", Position = ForgeWorldPosition };

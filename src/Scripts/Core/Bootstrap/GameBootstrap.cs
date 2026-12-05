@@ -581,7 +581,59 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("GambleMysteryCurio did not roll a valid Magic+ level-scaled curio.");
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
+				// 22. Verify 20-Item Carry Weight Limit, 10-Tab Class-Shared Town Strongbox, Slot Dismantling & Quest Diagrams
+				if (GameSession.MaxInventoryCapacity != 20 || !world.IsPlayerNearTownStash(world.StashWorldPosition + new Vector3(0.5f, 0f, 0.5f)))
+				{
+					throw new InvalidOperationException("20-item carry cap or Town Stash proximity check failed.");
+				}
+				sorcerer.Gold += 2000;
+				var stashItem = new ItemData
+				{
+					InstanceId = Guid.NewGuid(),
+					DisplayName = "Shared Seer's Heirloom Ring",
+					Rarity = ItemRarity.Legendary,
+					RequiredLevel = 3,
+					Slot = EquipmentSlot.Ring1,
+					ItemPower = 90,
+					BaseStatValue = 12f,
+					Affixes = new List<ItemAffix> { new() { StatId = "cold_resist", Value = 0.14f, Tier = 2 } }
+				};
+				session.DeliverItemToBagOrStash(stashItem, out _);
+				if (!session.TryUnlockNextStashTab(out string tabMsg) || session.ActiveClassStash?.UnlockedTabCount != 2)
+				{
+					throw new InvalidOperationException($"Failed to unlock Strongbox Tab II with Gold: {tabMsg}");
+				}
+				if (!session.TryStoreInventoryItemInStash(stashItem.InstanceId, 1, out string storeMsg))
+				{
+					throw new InvalidOperationException($"Failed to store item in Strongbox Tab II: {storeMsg}");
+				}
+				// Create a second Sorcerer and verify class-shared Strongbox persistence!
+				CharacterSaveData altSorcerer = saveManager.CreateNewCharacter("AltSorcererBuild", CharacterClassType.Sorcerer);
+				session.StartWithCharacter(altSorcerer);
+				if (session.ActiveClassStash?.UnlockedTabCount != 2 || session.ActiveClassStash.GetItemAt(1, 0)?.DisplayName != "Shared Seer's Heirloom Ring")
+				{
+					throw new InvalidOperationException("Second Sorcerer did not inherit the class-shared Town Strongbox items and unlocked tabs!");
+				}
+				if (!session.TryWithdrawStashItemToBag(1, 0, out string withdrawMsg))
+				{
+					throw new InvalidOperationException($"Failed to withdraw shared item on second Sorcerer: {withdrawMsg}");
+				}
+				var dismantleYield = CraftingService.SalvageItem(altSorcerer, stashItem.InstanceId);
+				if (!dismantleYield.ContainsKey(CraftingService.MaterialSilverGold) || !dismantleYield.ContainsKey(CraftingService.MaterialFrostQuartz))
+				{
+					throw new InvalidOperationException("Dismantling a Cold-Resist Ring did not yield Silver/Gold + Routakide Frost-Quartz gem!");
+				}
+				altSorcerer.Gold += 500;
+				altSorcerer.CraftingMaterials[CraftingService.MaterialSilverGold] = 10;
+				altSorcerer.CraftingMaterials[CraftingService.MaterialFrostQuartz] = 5;
+				altSorcerer.CraftingMaterials[CraftingService.MaterialRuneDust] = 5;
+				SmithingDiagramDefinition frostRingDiag = CraftingService.GetAllDiagrams().First(d => d.DiagramId == "diag_inari_frost_ring");
+				if (!CraftingService.TryForgeDiagram(altSorcerer, frostRingDiag, out ItemData? forgedRing, out string forgeDiagMsg) || forgedRing is null)
+				{
+					throw new InvalidOperationException($"Failed to forge from Smithing Diagram: {forgeDiagMsg}");
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

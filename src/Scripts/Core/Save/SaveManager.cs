@@ -16,6 +16,7 @@ namespace BeyondTheWall.Core.Save;
 public partial class SaveManager : Node
 {
     private const string SaveFilePrefix = "character_";
+    private const string StashFilePrefix = "stash_";
     private const string PrimaryExtension = ".json";
     private const string BackupExtension = ".bak";
     private const string TempExtension = ".tmp";
@@ -239,6 +240,87 @@ public partial class SaveManager : Node
     }
 
     /// <summary>
+    /// Loads the class-shared Rovakylä Town Storage Strongbox (<c>stash_warrior.json</c> or <c>stash_sorcerer.json</c>),
+    /// creating a normalized default 10-tab strongbox (with Tab 1 unlocked) if none exists on disk yet.
+    /// </summary>
+    public TownStashSaveData LoadTownStash(CharacterClassType classType)
+    {
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            string jsonPath = BuildStashFilePath(directory, classType, PrimaryExtension);
+            string backupPath = BuildStashFilePath(directory, classType, BackupExtension);
+
+            if (TryReadStashFile(jsonPath, out TownStashSaveData? primaryStash) && primaryStash is not null)
+            {
+                primaryStash.ClassType = classType;
+                primaryStash.Normalize();
+                return primaryStash;
+            }
+
+            if (TryReadStashFile(backupPath, out TownStashSaveData? backupStash) && backupStash is not null)
+            {
+                backupStash.ClassType = classType;
+                backupStash.Normalize();
+                return backupStash;
+            }
+
+            var fresh = new TownStashSaveData
+            {
+                ClassType = classType,
+                UnlockedTabCount = 1
+            };
+            fresh.Normalize();
+            return fresh;
+        }
+    }
+
+    /// <summary>
+    /// Atomically persists the class-shared Rovakylä Town Storage Strongbox using a <c>.tmp</c> -&gt; <c>.bak</c> -&gt; <c>.json</c> swap.
+    /// </summary>
+    public void SaveTownStash(TownStashSaveData stash)
+    {
+        ArgumentNullException.ThrowIfNull(stash);
+        stash.Normalize();
+        stash.LastSavedUtc = DateTime.UtcNow;
+
+        string json = JsonSerializer.Serialize(stash, SerializerOptions);
+
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            Directory.CreateDirectory(directory);
+
+            string jsonPath = BuildStashFilePath(directory, stash.ClassType, PrimaryExtension);
+            string backupPath = BuildStashFilePath(directory, stash.ClassType, BackupExtension);
+            string tempPath = BuildStashFilePath(directory, stash.ClassType, TempExtension);
+
+            try
+            {
+                using (var stream = new FileStream(tempPath, FileMode.Create, System.IO.FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(stream))
+                {
+                    writer.Write(json);
+                    writer.Flush();
+                    stream.Flush(flushToDisk: true);
+                }
+
+                if (File.Exists(jsonPath))
+                {
+                    File.Move(jsonPath, backupPath, overwrite: true);
+                }
+
+                File.Move(tempPath, jsonPath, overwrite: true);
+            }
+            catch
+            {
+                TryDeleteFile(tempPath);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
     /// Creates and persists a new Level 1 character with starter zone access, 3 potions,
     /// empty skill/material dictionaries, and a Common starter weapon equipped in <see cref="EquipmentSlot.MainHand"/>.
     /// </summary>
@@ -294,6 +376,7 @@ public partial class SaveManager : Node
         data.CraftingMaterials ??= new Dictionary<string, int>();
         data.EquippedItems ??= new Dictionary<EquipmentSlot, ItemData>();
         data.InventoryItems ??= new List<ItemData>();
+        data.UnlockedCraftingRecipeIds ??= new List<string>();
 
         if (data.SchemaVersion < 1)
         {
@@ -364,6 +447,44 @@ public partial class SaveManager : Node
     private static string BuildSaveFilePath(string directory, Guid id, string extension)
     {
         return Path.Combine(directory, $"{SaveFilePrefix}{id}{extension}");
+    }
+
+    private static string BuildStashFilePath(string directory, CharacterClassType classType, string extension)
+    {
+        string key = classType == CharacterClassType.Warrior ? "warrior" : "sorcerer";
+        return Path.Combine(directory, $"{StashFilePrefix}{key}{extension}");
+    }
+
+    private static bool TryReadStashFile(string path, out TownStashSaveData? stash)
+    {
+        stash = null;
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return false;
+            }
+
+            TownStashSaveData? parsed = JsonSerializer.Deserialize<TownStashSaveData>(json, SerializerOptions);
+            if (parsed is null)
+            {
+                return false;
+            }
+
+            stash = parsed;
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning($"[SaveManager] Failed to read stash file '{path}': {ex.Message}");
+            return false;
+        }
     }
 
     private static void CollectIdsFromPattern(string directory, string searchPattern, HashSet<Guid> target)

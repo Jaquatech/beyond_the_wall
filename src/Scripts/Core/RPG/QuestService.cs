@@ -193,7 +193,13 @@ public static class QuestService
 		awardedItem = CreateBespokeQuestRewardItem(quest.QuestId, character.ClassType, Math.Max(character.Level, quest.RecommendedLevel));
 		if (awardedItem is not null)
 		{
-			session.TryPickupItem(awardedItem);
+			session.DeliverItemToBagOrStash(awardedItem, out _);
+		}
+
+		List<SmithingDiagramDefinition> newDiagrams = CraftingService.UnlockDiagramsForQuest(character, quest.QuestId);
+		foreach (SmithingDiagramDefinition diag in newDiagrams)
+		{
+			session.PostNotification($"📜 Smithing Diagram Learned: {diag.GetDisplayNameForClass(character.ClassType)} — Craft at Rovakylä Forge [F]!");
 		}
 
 		if (quest.QuestId == "q_joulupukki_reindeer")
