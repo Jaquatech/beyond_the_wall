@@ -102,8 +102,8 @@ public static class QuestCatalog
         new(
             "npc_joulupukki",
             "Ukko Joulupukki",
-            "Yule-Father of Korvatunturi",
-            "Ho there, wanderer! Wolves and highwaymen ambushed my winter sleigh on the northwest trail and scattered my brass Korvatunturi sleigh-bells—help an old fell-traveler, and my swiftest white reindeer Valkko is yours to ride!",
+            "Fell-Trapper of Korvatunturi",
+            "Don't give me that look, southerner—I don't make wooden toys. Somebody has to keep the horned things on Korvatunturi locked in iron cages, and last night wolves wrecked my trap-sleigh and ran off with my warning-bells.",
             new Vector2(13.5f, -11.2f),
             NpcVisualStyle.YuleFather),
         new(
@@ -187,9 +187,9 @@ public static class QuestCatalog
             MinimumAcceptLevel = 1,
             GiverNpcId = "npc_joulupukki",
             TurnInNpcId = "npc_joulupukki",
-            OfferStoryText = "I was hauling winter provisions down from Korvatunturi Fell when starving wolves and highwaymen spooked my team along the northwest trail! My spare sleigh lies overturned in the snowdrifts with its brass harness-bells still strapped inside. Recover my sleigh-bells and clear the raiders, and I will gift you Valkko—a pure-white Lapland reindeer trained to carry heroes swiftly across the fells!",
+            OfferStoryText = "Up on Korvatunturi Fell, brass bells aren't for holiday cheer—we hang them on the pit-traps so you hear a ten-foot Pukki chewing through the chains before it reaches your porch. Starving wolves and highwaymen tipped my spare sleigh into a northwest drift. Fetch my bells and clear the scavengers, and you can have Valkko—the meanest white bull-reindeer in Lapland.",
             InProgressReminderText = "Search Joulupukki's Overturned Sleigh off the northwest trail (-44, -92) and drive off 4 Wolves or Outlaw Highwaymen.",
-            TurnInCompletionText = "Aha, the silver chime of Korvatunturi rings true again! As promised, Valkko is yours, friend—press [Z] whenever you travel the Lapland fells to summon your reindeer steed, and hold [Shift] to spur him into a snow-gallop!",
+            TurnInCompletionText = "Still got all ten fingers? Impressive. Those brass bells go straight back on the Korvatunturi cages tonight. Take Valkko's reins—press [Z] whenever your boots get tired, hold [Shift] to gallop, and try not to annoy him.",
             Objectives = new List<QuestObjectiveDefinition>
             {
                 new(QuestObjectiveKind.ReachLocation, "Recover Bells at Joulupukki's Overturned Sleigh", 1, "joulupukki_sleigh", new Vector2(-44f, -92f), 26f),

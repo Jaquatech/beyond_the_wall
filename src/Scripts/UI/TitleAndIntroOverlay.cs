@@ -452,10 +452,19 @@ public partial class TitleAndIntroOverlay : Control
         prologueLabel.AddThemeFontSizeOverride("normal_font_size", 15);
         prologueLabel.AddThemeFontSizeOverride("italics_font_size", 15);
         prologueLabel.Text =
-            "[color=#e2ddd2][i]In the age before iron rusted, the northern sky cracked over Pohjola when the Sampo—the world-mill of endless fortune—was shattered in greed and blood. Where its cursed shards fell upon the Arctic fells, death itself forgot how to sleep. Beasts grew iron teeth; drowned warriors rose from frozen bogs with eyes like pale winter stars.[/i]\n\n" +
-            "[i]The last Tietäjät and Warrior-Kings raised the [b][color=#dfb455]Routamuuri[/color][/b] across the throat of Lapland, binding its gates with runes of blood and thunder. No soul may pass north until proven against the Warden of the Gate—for every weakling who dies Beyond the Wall rises again to march against the living.[/i][/color]\n\n" +
-            "[color=#96948c]Reach Level 20 south of the wall in the Lapland Frontier, forge your gear at Rovakylä, and challenge [color=#f0dcad]Vorna, the Iron-Antlered Warden[/color].[/color]";
+            "[color=#e2ddd2][i]Long ago, overconfident smiths in Pohjola forged the Sampo—a world-mill of free grain and gold—immediately fought over it, and dropped it onto an Arctic fell. Where its cursed shards punched into the permafrost, the dead forgot how to stay dead, and things buried under six meters of ice and spruce-sawdust started scratching from below.[/i]\n\n" +
+            "[i]Instead of moving somewhere warm, our stubborn ancestors built a forty-meter wall of granite and blood-runes—the [b][color=#dfb455]Routamuuri[/color][/b]—and settled right next door in Rovakylä to complain about the draft.[/i][/color]\n\n" +
+            "[color=#96948c]Survive the Lapland Frontier (Lv 1–20), temper honest bog-iron at Rovakylä, and put down [color=#f0dcad]Vorna, the Iron-Antlered Warden[/color] at the Gate.[/color]";
         scroll.AddChild(prologueLabel);
+
+        var watchStoryBtn = new Button
+        {
+            Text = "📖 View Illustrated Routamuuri Storyboard",
+            CustomMinimumSize = new Vector2(0f, 38f)
+        };
+        UiThemeHelper.ApplyButtonTheme(watchStoryBtn, isPrimary: false, fontSize: 13);
+        watchStoryBtn.Pressed += () => GameUiRoot.Instance?.OpenStoryScreen(NordicStoryCatalog.PrologueStoryId);
+        vbox.AddChild(watchStoryBtn);
 
         var controlsCard = new PanelContainer();
         controlsCard.AddThemeStyleboxOverride(
@@ -539,6 +548,7 @@ public partial class TitleAndIntroOverlay : Control
 
         CharacterSaveData created = SaveManager.Instance.CreateNewCharacter(trimmedName, _selectedClass);
         StartGameWithCharacter(created);
+        GameUiRoot.Instance?.OpenStoryScreen(NordicStoryCatalog.PrologueStoryId);
     }
 
     private void StartGameWithCharacter(CharacterSaveData character)

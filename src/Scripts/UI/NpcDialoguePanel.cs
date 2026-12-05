@@ -336,6 +336,11 @@ public partial class NpcDialoguePanel : Control
                     {
                         WorldMapService.SetCustomWaypoint(targetXZ);
                     }
+                    if (NordicStoryCatalog.GetStoryForQuest(qid) is { } sideStory)
+                    {
+                        GameUiRoot.Instance?.OpenStoryScreen(sideStory.StoryId);
+                        return;
+                    }
                     Refresh();
                 }
             };

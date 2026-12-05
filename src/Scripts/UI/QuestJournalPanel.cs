@@ -88,6 +88,24 @@ public partial class QuestJournalPanel : Control
             }
         }
 
+        AddSectionLabel("📖 ILLUSTRATED FRONTIER TALES");
+        foreach (NordicStoryDefinition story in NordicStoryCatalog.Stories)
+        {
+            var storyBtn = new Button
+            {
+                Text = $"📖 {story.Title}",
+                Alignment = HorizontalAlignment.Left,
+                CustomMinimumSize = new Vector2(0f, 36f),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
+            };
+            UiThemeHelper.ApplyCardButtonTheme(storyBtn, UiThemeHelper.CraftedCyan, isSelected: false, paddingH: 10, paddingV: 5);
+            storyBtn.AddThemeColorOverride("font_color", UiThemeHelper.PaleGoldText);
+            storyBtn.AddThemeFontSizeOverride("font_size", 12);
+            string sid = story.StoryId;
+            storyBtn.Pressed += () => GameUiRoot.Instance?.OpenStoryScreen(sid);
+            _questListContainer.AddChild(storyBtn);
+        }
+
         RefreshDetailView(character);
     }
 

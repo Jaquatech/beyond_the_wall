@@ -30,6 +30,7 @@ public partial class GameUiRoot : CanvasLayer
     private QuestJournalPanel _questJournalPanel = null!;
     private NpcDialoguePanel _npcDialoguePanel = null!;
     private SystemPausePanel _systemPausePanel = null!;
+    private StoryScreenOverlay _storyOverlay = null!;
     private ActOneVictoryOverlay _victoryOverlay = null!;
     private DeathRecapOverlay _deathRecapOverlay = null!;
 
@@ -103,6 +104,7 @@ public partial class GameUiRoot : CanvasLayer
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _storyOverlay.Visible = false;
         _victoryOverlay.Visible = false;
         _deathRecapOverlay.Visible = false;
 
@@ -170,6 +172,18 @@ public partial class GameUiRoot : CanvasLayer
 
         if (isEscOrStart)
         {
+            if (_storyOverlay.Visible)
+            {
+                _storyOverlay.Visible = false;
+                SyncModalAndMouseState();
+                if (!_titleOverlay.Visible && !_focusLostPaused)
+                {
+                    FocusGameWindow();
+                }
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _victoryOverlay.Visible)
             {
                 CloseAllModals();
@@ -438,6 +452,31 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
+    /// Opens an illustrated static Nordic Storyboard tale by ID (safe no-op in <c>--self-test</c> / headless).
+    /// </summary>
+    public void OpenStoryScreen(string storyId)
+    {
+        if (_isSelfTest || _isHeadless)
+        {
+            return;
+        }
+
+        NordicStoryDefinition? story = NordicStoryCatalog.GetStory(storyId);
+        if (story is null)
+        {
+            return;
+        }
+
+        if (!_titleOverlay.Visible)
+        {
+            CloseAllModalsInternal();
+        }
+        _storyOverlay.OpenStory(story);
+        _storyOverlay.Visible = true;
+        SyncModalAndMouseState();
+    }
+
+    /// <summary>
     /// Opens the celebratory Act I Completion Herald card when crossing Beyond the Wall.
     /// </summary>
     public void ShowActOneVictoryHerald()
@@ -482,6 +521,9 @@ public partial class GameUiRoot : CanvasLayer
         _victoryOverlay = new ActOneVictoryOverlay { Name = "ActOneVictoryOverlay" };
         AddChild(_victoryOverlay);
 
+        _storyOverlay = new StoryScreenOverlay { Name = "StoryScreenOverlay" };
+        AddChild(_storyOverlay);
+
         _deathRecapOverlay = new DeathRecapOverlay { Name = "DeathRecapOverlay" };
         AddChild(_deathRecapOverlay);
 
@@ -509,6 +551,15 @@ public partial class GameUiRoot : CanvasLayer
         _questJournalPanel.CloseRequested += CloseAllModals;
         _npcDialoguePanel.CloseRequested += CloseAllModals;
         _victoryOverlay.ContinueAdventureRequested += CloseAllModals;
+        _storyOverlay.Closed += () =>
+        {
+            _storyOverlay.Visible = false;
+            SyncModalAndMouseState();
+            if (!_titleOverlay.Visible && !_focusLostPaused)
+            {
+                FocusGameWindow();
+            }
+        };
 
         _systemPausePanel.ResumeRequested += CloseAllModals;
         _systemPausePanel.ReturnToCharacterSelectRequested += OnReturnToCharacterSelect;
@@ -584,6 +635,7 @@ public partial class GameUiRoot : CanvasLayer
         _questJournalPanel.Visible = false;
         _npcDialoguePanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _storyOverlay.Visible = false;
         _victoryOverlay.Visible = false;
         _deathRecapOverlay.Visible = false;
     }
@@ -597,6 +649,7 @@ public partial class GameUiRoot : CanvasLayer
             || _questJournalPanel.Visible
             || _npcDialoguePanel.Visible
             || _systemPausePanel.Visible
+            || _storyOverlay.Visible
             || _victoryOverlay.Visible;
     }
 
