@@ -14,6 +14,7 @@ public partial class QuestJournalPanel : Control
     public event Action? CloseRequested;
 
     private VBoxContainer _questListContainer = null!;
+    private RichTextLabel _chronicleBannerText = null!;
     private RichTextLabel _detailText = null!;
     private Button _trackAndPinButton = null!;
     private string? _selectedQuestId = "q_trial_of_routamuuri";
@@ -50,12 +51,17 @@ public partial class QuestJournalPanel : Control
 
         if (character is null)
         {
+            if (_chronicleBannerText is not null)
+            {
+                _chronicleBannerText.Text = "";
+            }
             _detailText.Text = "[color=#96948c]No active character loaded.[/color]";
             _trackAndPinButton.Disabled = true;
             return;
         }
 
         QuestService.EnsureInitialized(character);
+        RefreshChronicleBanner(character);
 
         AddSectionLabel("ACTIVE QUESTS");
         foreach (QuestDefinition q in QuestCatalog.Quests)
@@ -151,6 +157,23 @@ public partial class QuestJournalPanel : Control
 
         rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
 
+        var chroniclePanel = new PanelContainer();
+        chroniclePanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 8));
+        rootVBox.AddChild(chroniclePanel);
+
+        _chronicleBannerText = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        _chronicleBannerText.AddThemeFontSizeOverride("normal_font_size", 13);
+        _chronicleBannerText.AddThemeFontSizeOverride("bold_font_size", 13);
+        chroniclePanel.AddChild(_chronicleBannerText);
+
         var split = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         split.AddThemeConstantOverride("separation", 18);
         rootVBox.AddChild(split);
@@ -220,6 +243,30 @@ public partial class QuestJournalPanel : Control
         UiThemeHelper.ApplyButtonTheme(_trackAndPinButton, isPrimary: true, fontSize: 15);
         _trackAndPinButton.Pressed += OnTrackOrLocatePressed;
         rightVBox.AddChild(_trackAndPinButton);
+    }
+
+    private void RefreshChronicleBanner(CharacterSaveData character)
+    {
+        if (_chronicleBannerText is null)
+        {
+            return;
+        }
+
+        int mapPct = WorldMapService.GetExploredPercentage();
+        int doneQuests = character.CompletedQuestIds?.Count ?? 0;
+        int totalQuests = QuestCatalog.Quests.Count;
+        int openedCaches = character.OpenedCacheIds?.Count ?? 0;
+        int purifiedCairns = character.CompletedCairnIds?.Count ?? 0;
+        string mountTag = character.ReindeerUnlocked ? "[color=#5ee27a]✓ Valkko Unlocked[/color]" : "[color=#96948c]🔒 Valkko Mount[/color]";
+        string gateTag = character.GateTrialCompleted ? "[color=#5ee27a]✓ Gate Unsealed[/color]" : "[color=#ffd65c]⚔ Vorna Undefeated[/color]";
+
+        _chronicleBannerText.Text =
+            $"[b][color=#d8b455]ACT I FRONTIER CHRONICLE:[/color][/b]   " +
+            $"[color=#e2ddd2]🗺 Explored:[/color] [b][color=#7de8ff]{mapPct}%[/color][/b]   •   " +
+            $"[color=#e2ddd2]📜 Quests:[/color] [b]{doneQuests}/{totalQuests}[/b]   •   " +
+            $"[color=#e2ddd2]📦 Runic Caches:[/color] [b]{openedCaches}/8[/b]   •   " +
+            $"[color=#e2ddd2]☠ Cursed Cairns:[/color] [b]{purifiedCairns}/4[/b]   •   " +
+            $"{mountTag}   •   {gateTag}";
     }
 
     private void AddSectionLabel(string text)

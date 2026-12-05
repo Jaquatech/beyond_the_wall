@@ -15,7 +15,7 @@ namespace BeyondTheWall.Core.RPG;
 public partial class GameSession : Node
 {
     private const int MaxCharacterLevel = 60;
-    private const int MaxInventoryCapacity = 48;
+    public const int MaxInventoryCapacity = 48;
     private const int MaxDamageLogEntries = 5;
     private const float WarriorStartingFury = 25f;
     private const float PotionHealFraction = 0.45f;

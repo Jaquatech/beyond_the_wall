@@ -148,6 +148,68 @@ public static class LootGenerator
     }
 
     /// <summary>
+    /// Gold cost to gamble a level-scaled Mystery Korvatunturi Spoils item in Rovakylä Town.
+    /// </summary>
+    public static long ComputeCurioGambleCost(int characterLevel)
+    {
+        int clamped = Math.Clamp(characterLevel, 1, 60);
+        return 140L + (clamped * 28L);
+    }
+
+    /// <summary>
+    /// Gambles a level-scaled Mystery Frontier item with heightened Magic / Legendary / Unique odds (64% Magic, 30% Legendary, 6% Unique).
+    /// </summary>
+    public static ItemData GambleMysteryCurio(
+        int characterLevel,
+        CharacterClassType preferredClass,
+        bool weaponsAndRelicsFocus,
+        Random? rng = null)
+    {
+        Random random = rng ?? Random.Shared;
+        int clampedLevel = Math.Clamp(characterLevel, 1, 60);
+        double roll = random.NextDouble();
+
+        if (roll >= 0.94)
+        {
+            return CreateUniqueItem(clampedLevel, random);
+        }
+
+        ItemRarity rarity = roll >= 0.64 ? ItemRarity.Legendary : ItemRarity.Magic;
+        EquipmentSlot[] weaponPool = { EquipmentSlot.MainHand, EquipmentSlot.MainHand, EquipmentSlot.OffHand, EquipmentSlot.Relic };
+        EquipmentSlot[] armorPool =
+        {
+            EquipmentSlot.Helm, EquipmentSlot.Chest, EquipmentSlot.Gloves,
+            EquipmentSlot.Pants, EquipmentSlot.Boots, EquipmentSlot.Amulet,
+            EquipmentSlot.Ring1, EquipmentSlot.Ring2
+        };
+        EquipmentSlot slot = weaponsAndRelicsFocus
+            ? weaponPool[random.Next(weaponPool.Length)]
+            : armorPool[random.Next(armorPool.Length)];
+
+        int itemPower = ComputeItemPower(clampedLevel, rarity);
+        float baseStatValue = ComputeBaseStatValue(slot, clampedLevel, rarity);
+        int affixCount = rarity == ItemRarity.Legendary ? random.Next(3, 5) : random.Next(1, 3);
+        List<ItemAffix> affixes = RollAffixes(clampedLevel, preferredClass, rarity, affixCount, random);
+        string displayName = BuildProceduralName(slot, preferredClass, rarity, random);
+
+        return new ItemData
+        {
+            InstanceId = Guid.NewGuid(),
+            TemplateId = $"gamble_{rarity.ToString().ToLowerInvariant()}_{slot.ToString().ToLowerInvariant()}_{clampedLevel}",
+            DisplayName = displayName,
+            Rarity = rarity,
+            RequiredLevel = clampedLevel,
+            Slot = slot,
+            ItemPower = itemPower,
+            BaseStatValue = baseStatValue,
+            Affixes = affixes,
+            MythicLoreText = rarity == ItemRarity.Legendary
+                ? "Pulled from an unmarked Korvatunturi spoils crate in Rovakylä—fortune favors the stubborn."
+                : null
+        };
+    }
+
+    /// <summary>
     /// Instantiates one of the bespoke endgame Mythic artifacts scaled to <paramref name="areaLevel"/>.
     /// </summary>
     public static ItemData CreateMythicItem(string templateId, int areaLevel)

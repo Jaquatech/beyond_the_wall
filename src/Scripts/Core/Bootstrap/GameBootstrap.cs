@@ -570,6 +570,11 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException("CursedCairnEvent3D failed to mark purification on completion.");
 				}
+				ItemData gambledItem = LootGenerator.GambleMysteryCurio(12, CharacterClassType.Warrior, weaponsAndRelicsFocus: true, new Random(42));
+				if (gambledItem.Rarity < ItemRarity.Magic || gambledItem.RequiredLevel != 12)
+				{
+					throw new InvalidOperationException("GambleMysteryCurio did not roll a valid Magic+ level-scaled curio.");
+				}
 
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, Reindeer mount, Fog-of-War, Signpost Travel, 1-Temper + 20% Upgrades, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");

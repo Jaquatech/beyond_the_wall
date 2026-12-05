@@ -20,6 +20,8 @@ public partial class NpcDialoguePanel : Control
     private Label _greetingLabel = null!;
     private VBoxContainer _questCardsContainer = null!;
     private string? _activeNpcId;
+    private string _lastGambleResultText = string.Empty;
+    private Color _lastGambleResultColor = UiThemeHelper.PaleGoldText;
 
     /// <inheritdoc />
     public override void _Ready()
@@ -33,6 +35,7 @@ public partial class NpcDialoguePanel : Control
     public void OpenForNpc(NpcDefinition npc)
     {
         _activeNpcId = npc.NpcId;
+        _lastGambleResultText = string.Empty;
         Refresh();
     }
 
@@ -106,11 +109,97 @@ public partial class NpcDialoguePanel : Control
             _questCardsContainer.AddChild(doneLbl);
         }
 
-        // Rovakylä Townsfolk Supply Merchant Strip (buy Healing Potions with Gold!)
+        // Rovakylä Townsfolk Supply Merchant Strip (buy Healing Potions & gamble Mystery Curios with Gold!)
         if (npc.NpcId is "npc_aino" or "npc_ilmari" or "npc_joulupukki")
         {
             _questCardsContainer.AddChild(BuildPotionMerchantCard(character));
+            _questCardsContainer.AddChild(BuildCurioGamblerCard(character));
         }
+    }
+
+    private Control BuildCurioGamblerCard(CharacterSaveData character)
+    {
+        long cost = LootGenerator.ComputeCurioGambleCost(character.Level);
+        bool hasSpace = character.InventoryItems.Count < GameSession.MaxInventoryCapacity;
+        bool canAfford = character.Gold >= cost && hasSpace;
+
+        var panel = new PanelContainer();
+        panel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.BronzeBorder, 1, 5, 16, 12));
+
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 8);
+        panel.AddChild(vbox);
+
+        vbox.AddChild(UiThemeHelper.CreateStyledLabel(
+            $"🎲 KORVATUNTURI MYSTERY SPOILS  •  Lv {character.Level} Gear  (64% Magic • 30% Legendary • 6% Unique)",
+            UiThemeHelper.PaleGoldText,
+            13,
+            wrap: true));
+
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        vbox.AddChild(row);
+
+        var wepBtn = new Button
+        {
+            Text = hasSpace ? $"🎲 Gamble Weapon / Relic ({cost:N0}g)" : "Backpack Full (48/48)",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f),
+            Disabled = !canAfford
+        };
+        UiThemeHelper.ApplyButtonTheme(wepBtn, isPrimary: canAfford, fontSize: 13);
+        wepBtn.Pressed += () => GambleCurio(weaponsAndRelicsFocus: true);
+        row.AddChild(wepBtn);
+
+        var armBtn = new Button
+        {
+            Text = hasSpace ? $"🎲 Gamble Armor / Jewelry ({cost:N0}g)" : "Backpack Full (48/48)",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f),
+            Disabled = !canAfford
+        };
+        UiThemeHelper.ApplyButtonTheme(armBtn, isPrimary: false, fontSize: 13);
+        armBtn.Pressed += () => GambleCurio(weaponsAndRelicsFocus: false);
+        row.AddChild(armBtn);
+
+        if (!string.IsNullOrWhiteSpace(_lastGambleResultText))
+        {
+            vbox.AddChild(UiThemeHelper.CreateStyledLabel(_lastGambleResultText, _lastGambleResultColor, 13, wrap: true));
+        }
+
+        return panel;
+    }
+
+    private void GambleCurio(bool weaponsAndRelicsFocus)
+    {
+        GameSession? session = GameSession.Instance;
+        CharacterSaveData? character = session?.ActiveCharacter;
+        if (session is null || character is null)
+        {
+            return;
+        }
+
+        long cost = LootGenerator.ComputeCurioGambleCost(character.Level);
+        if (character.Gold < cost || character.InventoryItems.Count >= GameSession.MaxInventoryCapacity)
+        {
+            return;
+        }
+
+        character.Gold -= cost;
+        ItemData rolled = LootGenerator.GambleMysteryCurio(character.Level, character.ClassType, weaponsAndRelicsFocus);
+        session.TryPickupItem(rolled);
+
+        _lastGambleResultColor = UiThemeHelper.GetRarityColor(rolled.Rarity);
+        _lastGambleResultText = $"★ Unpacked [{rolled.Rarity}] {rolled.DisplayName} (IP {rolled.ItemPower}, {rolled.Slot})!";
+
+        NordicAudioService.Play(rolled.Rarity >= ItemRarity.Legendary
+            ? NordicSfxKind.LevelUpHorn
+            : NordicSfxKind.LootDropPing);
+        session.PostNotification($"🎲 Mystery Spoils: [{rolled.Rarity}] {rolled.DisplayName}!");
+        session.SaveActiveCharacter();
+        Refresh();
     }
 
     private Control BuildPotionMerchantCard(CharacterSaveData character)
