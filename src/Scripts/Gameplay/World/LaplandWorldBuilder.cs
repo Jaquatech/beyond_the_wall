@@ -2524,6 +2524,27 @@ public partial class LaplandWorldBuilder : Node3D
             new Vector3(pierCenterX - 5.2f, 1.25f, pierZ + 1.1f), withCollider: true);
         AddStaticBoxOrMesh(tarnRoot, new SphereMesh { Radius = 0.22f }, lanternMat,
             new Vector3(pierCenterX - 5.2f, 2.35f, pierZ + 1.1f), withCollider: false);
+        // Pier mooring bollards, stacked brine barrels & rope coil
+        foreach (float bzOff in new[] { -1.15f, 1.15f })
+        {
+            AddStaticBoxOrMesh(tarnRoot, new CylinderMesh { TopRadius = 0.13f, BottomRadius = 0.15f, Height = 0.72f }, NordicPbrLibrary.DarkRoofTimber,
+                new Vector3(pierCenterX + 4.8f, 0.54f, pierZ + bzOff), withCollider: false);
+        }
+        AddStaticBoxOrMesh(tarnRoot, new CylinderMesh { TopRadius = 0.30f, BottomRadius = 0.28f, Height = 0.80f, RadialSegments = 10 }, pierWoodMat,
+            new Vector3(pierCenterX - 2.6f, 0.68f, pierZ - 0.95f), withCollider: true);
+        AddStaticBoxOrMesh(tarnRoot, new BoxMesh { Size = new Vector3(0.75f, 0.58f, 0.65f) }, pierWoodMat,
+            new Vector3(pierCenterX - 1.6f, 0.58f, pierZ - 0.95f), withCollider: true);
+
+        // Fractured Jagged Pale-Blue Pressure Ice Ridges across the frozen lake surface
+        for (int ir = 0; ir < 11; ir++)
+        {
+            float iAng = (ir * 1.18f) + 0.4f;
+            float iRad = 6.5f + ((ir % 4) * 3.8f);
+            float ix = FrozenTarnCenter.X + MathF.Cos(iAng) * iRad;
+            float iz = FrozenTarnCenter.Y + MathF.Sin(iAng) * iRad;
+            AddStaticBoxOrMesh(tarnRoot, new BoxMesh { Size = new Vector3(2.4f, 0.26f, 1.1f) }, iceSheetMat,
+                new Vector3(ix, -0.20f, iz), new Vector3(0.18f, iAng + 0.4f, -0.22f), withCollider: false);
+        }
 
         // Lakeside cabin & two poacher campfires along the shore.
         StandardMaterial3D roofMat = NordicPbrLibrary.DarkRoofTimber;
@@ -2599,21 +2620,43 @@ public partial class LaplandWorldBuilder : Node3D
         tarnRoot.AddChild(drakkar);
 
         var shieldRedMat = new StandardMaterial3D { AlbedoColor = new Color(0.58f, 0.14f, 0.14f), Roughness = 0.72f };
+        var sailClothMat = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.65f, 0.58f), Roughness = 0.92f };
         AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(2.4f, 1.15f, 10.5f) }, roofMat, new Vector3(0f, 0.45f, 0f), withCollider: true);
-        // Curved dragon-prow stempost rising from the bow
+        // Deck cross-thwart beams + high stern-post
+        for (int tw = -3; tw <= 3; tw++)
+        {
+            AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(2.35f, 0.14f, 0.26f) }, pierWoodMat,
+                new Vector3(0f, 1.04f, tw * 1.25f), withCollider: false);
+        }
+        AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.22f, Height = 2.6f }, roofMat,
+            new Vector3(0f, 1.65f, 5.1f), new Vector3(0.28f, 0f, 0f), withCollider: false);
+        // Carved dragon-prow stempost, snapping jaws & crest fins rising from the bow
         AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.26f, Height = 3.4f }, roofMat,
             new Vector3(0f, 2.0f, -5.2f), new Vector3(-0.35f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(0.32f, 0.48f, 0.75f) }, roofMat,
             new Vector3(0f, 3.55f, -5.85f), withCollider: false);
-        // Broken mast + row of round red Viking shields hung along the gunwales
+        AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(0.24f, 0.18f, 0.58f) }, roofMat,
+            new Vector3(0f, 3.36f, -6.25f), new Vector3(0.28f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(0.10f, 0.34f, 0.52f) }, roofMat,
+            new Vector3(0f, 3.88f, -5.58f), new Vector3(-0.35f, 0f, 0f), withCollider: false);
+        // Broken mast + skewed sail yardarm + furled frost-stiffened canvas + frozen oars
         AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.16f, Height = 4.6f }, pierWoodMat,
             new Vector3(0f, 2.5f, 0.2f), new Vector3(0.18f, 0f, 0.12f), withCollider: false);
+        AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.08f, Height = 4.2f }, pierWoodMat,
+            new Vector3(-0.25f, 3.75f, 0.55f), new Vector3(0f, 0.38f, Mathf.Pi * 0.5f + 0.16f), withCollider: false);
+        AddStaticBoxOrMesh(drakkar, new BoxMesh { Size = new Vector3(3.4f, 1.35f, 0.10f) }, sailClothMat,
+            new Vector3(-0.22f, 3.10f, 0.52f), new Vector3(0.18f, 0.38f, 0.16f), withCollider: false);
         for (int sh = -3; sh <= 3; sh += 2)
         {
             AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.42f, BottomRadius = 0.42f, Height = 0.08f, RadialSegments = 14 }, shieldRedMat,
                 new Vector3(-1.24f, 0.92f, sh * 1.15f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
             AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.42f, BottomRadius = 0.42f, Height = 0.08f, RadialSegments = 14 }, shieldRedMat,
                 new Vector3(1.24f, 0.92f, sh * 1.15f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            // Frozen protruding rowing oars angled down into the tarn ice
+            AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.04f, Height = 2.6f }, pierWoodMat,
+                new Vector3(-1.95f, 0.48f, (sh * 1.15f) + 0.52f), new Vector3(0f, 0f, 0.92f), withCollider: false);
+            AddStaticBoxOrMesh(drakkar, new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.04f, Height = 2.6f }, pierWoodMat,
+                new Vector3(1.95f, 0.48f, (sh * 1.15f) + 0.52f), new Vector3(0f, 0f, -0.92f), withCollider: false);
         }
     }
 
@@ -2649,7 +2692,20 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.9f, 6.0f, 4.2f) }, stoneMat, new Vector3(-2.6f, 1.6f, 0f), withCollider: true);
         AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.9f, 4.5f, 4.2f) }, stoneMat, new Vector3(2.6f, 0.85f, 0f), withCollider: true);
 
-        // Broken upper timber platform beams & courtyard brazier.
+        // Broken upper timber platform beams, crenellated corner merlons, outlaw banners, gate lintel & barricades.
+        var outlawBannerMat = new StandardMaterial3D { AlbedoColor = new Color(0.52f, 0.12f, 0.14f), Roughness = 0.85f };
+        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 0.95f, 0.95f) }, stoneMat, new Vector3(-2.6f, 8.65f, -2.6f), withCollider: false);
+        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 0.85f, 0.95f) }, stoneMat, new Vector3(2.6f, 7.25f, -2.6f), withCollider: false);
+        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(2.8f, 0.72f, 1.05f) }, stoneMat, new Vector3(0f, 3.65f, 2.6f), withCollider: false);
+        foreach (float bxSide in new[] { -1f, 1f })
+        {
+            // Hanging crimson outlaw war-banners on upper tower walls
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 2.45f, 0.08f) }, outlawBannerMat,
+                new Vector3(bxSide * 2.6f, 3.6f, 3.46f), withCollider: false);
+            // Spiked timber defensive barricades flanking the ruin entrance
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(3.2f, 1.1f, 0.36f) }, timberMat,
+                new Vector3(bxSide * 4.8f, 0.45f, 5.2f), new Vector3(0f, bxSide * -0.42f, 0f), withCollider: true);
+        }
         AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.5f, -1.2f), new Vector3(0f, 0.08f, 0.06f), withCollider: false);
         AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.6f, 1.0f), new Vector3(0f, -0.10f, -0.04f), withCollider: false);
         float brazierGroundY = SampleLaplandHeight(WatchtowerCenter.X, WatchtowerCenter.Y + 4.6f) - towerY;
@@ -2683,6 +2739,8 @@ public partial class LaplandWorldBuilder : Node3D
             BearWoodsCenter + new Vector2(-4f, -4f),
             BearWoodsCenter + new Vector2(14f, 9f)
         };
+        // Kontio Bear Cave Mouths + Warning Antler/Bone Totem Poles
+        var antlerBoneMat = new StandardMaterial3D { AlbedoColor = new Color(0.84f, 0.80f, 0.70f), Roughness = 0.76f };
         foreach (Vector2 cc in caveCenters)
         {
             float cy = SampleLaplandHeight(cc.X, cc.Y);
@@ -2692,6 +2750,11 @@ public partial class LaplandWorldBuilder : Node3D
             AddStaticBoxOrMesh(cave, new BoxMesh { Size = new Vector3(5.4f, 3.4f, 4.6f) }, mossyStoneMat, new Vector3(2.9f, 1.6f, 0.3f), new Vector3(-0.1f, -0.2f, -0.2f), withCollider: true);
             AddStaticBoxOrMesh(cave, new BoxMesh { Size = new Vector3(7.4f, 2.1f, 5.2f) }, mossyStoneMat, new Vector3(0f, 3.3f, -0.3f), withCollider: true);
             AddStaticBoxOrMesh(cave, new BoxMesh { Size = new Vector3(3.8f, 2.5f, 2.4f) }, caveDarkMat, new Vector3(0f, 1.25f, -0.9f), withCollider: true);
+            // Skull & antler warning totem staked outside the bear cave entrance
+            AddStaticBoxOrMesh(cave, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.09f, Height = 2.15f }, timberMat, new Vector3(-3.4f, 1.05f, 2.9f), withCollider: false);
+            AddStaticBoxOrMesh(cave, new SphereMesh { Radius = 0.18f, Height = 0.34f }, antlerBoneMat, new Vector3(-3.4f, 2.18f, 2.9f), withCollider: false);
+            AddStaticBoxOrMesh(cave, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.04f, Height = 0.62f }, antlerBoneMat, new Vector3(-3.65f, 2.38f, 2.9f), new Vector3(0f, 0f, 0.58f), withCollider: false);
+            AddStaticBoxOrMesh(cave, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.04f, Height = 0.62f }, antlerBoneMat, new Vector3(-3.15f, 2.38f, 2.9f), new Vector3(0f, 0f, -0.58f), withCollider: false);
         }
 
         // Fallen mossy logs in Bear Woods.
@@ -2756,7 +2819,21 @@ public partial class LaplandWorldBuilder : Node3D
                 new Vector3(MireBoardwalkCenter.X - 1.0f, mireY - 0.75f, MireBoardwalkCenter.Y + p), withCollider: false);
             AddStaticBoxOrMesh(fenRoot, new CylinderMesh { TopRadius = 0.11f, BottomRadius = 0.14f, Height = 2.8f }, plankMat,
                 new Vector3(MireBoardwalkCenter.X + 1.0f, mireY - 0.75f, MireBoardwalkCenter.Y + p), withCollider: false);
+            // Handrail guide posts + Virvatuli blue fen-lanterns along the boardwalk
+            if (Math.Abs(p) % 8 == 2)
+            {
+                float sideX = p > 0 ? 1.08f : -1.08f;
+                AddStaticBoxOrMesh(fenRoot, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.08f, Height = 1.45f }, NordicPbrLibrary.DarkRoofTimber,
+                    new Vector3(MireBoardwalkCenter.X + sideX, mireY + 1.25f, MireBoardwalkCenter.Y + p), withCollider: false);
+                AddStaticBoxOrMesh(fenRoot, new SphereMesh { Radius = 0.13f, Height = 0.26f }, wispMat,
+                    new Vector3(MireBoardwalkCenter.X + sideX, mireY + 2.02f, MireBoardwalkCenter.Y + p), withCollider: false);
+            }
         }
+        // Horizontal mire boardwalk handrail beams
+        AddStaticBoxOrMesh(fenRoot, new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.035f, Height = 32f }, plankMat,
+            new Vector3(MireBoardwalkCenter.X - 1.08f, mireY + 1.52f, MireBoardwalkCenter.Y), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(fenRoot, new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.035f, Height = 32f }, plankMat,
+            new Vector3(MireBoardwalkCenter.X + 1.08f, mireY + 1.52f, MireBoardwalkCenter.Y), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
 
         // Eerie blue Virvatuli corpse-lights drifting over the mire.
         Random wispRng = new Random(1944);
@@ -2801,11 +2878,21 @@ public partial class LaplandWorldBuilder : Node3D
                 new Vector3(sx, height * 0.52f, sz), rot, withCollider: false);
         }
 
-        // Central sacred Seita altar stone with rune beacon.
+        // Central sacred Seita altar stone with rune beacon, stepped granite plinth & antler offerings.
+        var boneOfferingMat = new StandardMaterial3D { AlbedoColor = new Color(0.84f, 0.80f, 0.72f), Roughness = 0.78f };
+        AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 2.35f, BottomRadius = 2.65f, Height = 0.42f }, seitaStoneMat,
+            new Vector3(0f, 0.21f, 0f), withCollider: true);
         AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 1.45f, BottomRadius = 1.85f, Height = 1.1f }, seitaStoneMat,
-            new Vector3(0f, 0.55f, 0f), withCollider: true);
+            new Vector3(0f, 0.65f, 0f), withCollider: true);
         AddStaticBoxOrMesh(seitaNode, new SphereMesh { Radius = 0.42f }, seitaRuneMat,
-            new Vector3(0f, 1.35f, 0f), withCollider: false);
+            new Vector3(0f, 1.48f, 0f), withCollider: false);
+        // Capstone lintels spanning pairs of monoliths + antler sacrifices at altar edge
+        AddStaticBoxOrMesh(seitaNode, new BoxMesh { Size = new Vector3(2.8f, 0.65f, 1.2f) }, seitaStoneMat,
+            new Vector3(MathF.Cos(0.45f) * ringRadius, 4.45f, MathF.Sin(0.45f) * ringRadius), new Vector3(0f, -0.45f, 0f), withCollider: false);
+        AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.05f, Height = 0.95f }, boneOfferingMat,
+            new Vector3(-0.95f, 0.92f, 0.95f), new Vector3(0.45f, 0.3f, 0.35f), withCollider: false);
+        AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.05f, Height = 0.95f }, boneOfferingMat,
+            new Vector3(0.95f, 0.92f, 0.95f), new Vector3(0.45f, -0.3f, -0.35f), withCollider: false);
         seitaNode.AddChild(new OmniLight3D
         {
             LightColor = new Color(0.32f, 0.88f, 1.0f),
@@ -4034,6 +4121,38 @@ void sky() {
         AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(496.4f, 1.5f, 7.4f) }, frostCapMat, new Vector3(-253.2f, gateGroundY + 24.4f, RoutamuuriWallZ), withCollider: false);
         AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(496.4f, 1.5f, 7.4f) }, frostCapMat, new Vector3(253.2f, gateGroundY + 24.4f, RoutamuuriWallZ), withCollider: false);
 
+        // Battered Black Granite Buttress Ribs, Parapet Battlements & Hanging Permafrost Icicles along the 960m Routamuuri Wall
+        var wallIcicleMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.68f, 0.88f, 1.0f, 0.82f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            Roughness = 0.12f,
+            RimEnabled = true,
+            Rim = 0.35f
+        };
+        for (int b = 1; b <= 9; b++)
+        {
+            float bx = 24f + ((b - 1) * 48f);
+            foreach (float sideSign in new[] { -1f, 1f })
+            {
+                float wx = sideSign * bx;
+                AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(3.4f, 22.0f, 3.6f) }, blackStoneMat,
+                    new Vector3(wx, gateGroundY + 10.5f, RoutamuuriWallZ + 4.4f), new Vector3(0.10f, 0f, 0f), withCollider: true);
+                AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(3.8f, 1.4f, 4.0f) }, frostCapMat,
+                    new Vector3(wx, gateGroundY + 21.8f, RoutamuuriWallZ + 3.8f), withCollider: false);
+                if (bx <= 180f)
+                {
+                    // Parapet stone merlons & huge permafrost icicle spears framing the Gate approach
+                    AddStaticBoxOrMesh(wallRoot, new BoxMesh { Size = new Vector3(3.2f, 2.2f, 1.4f) }, blackStoneMat,
+                        new Vector3(wx, gateGroundY + 25.4f, RoutamuuriWallZ + 2.8f), withCollider: false);
+                    AddStaticBoxOrMesh(wallRoot, new CylinderMesh { TopRadius = 0.45f, BottomRadius = 0.04f, Height = 5.4f, RadialSegments = 7 }, wallIcicleMat,
+                        new Vector3(wx - 4.5f, gateGroundY + 21.2f, RoutamuuriWallZ + 3.8f), withCollider: false);
+                    AddStaticBoxOrMesh(wallRoot, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.04f, Height = 4.2f, RadialSegments = 7 }, wallIcicleMat,
+                        new Vector3(wx + 4.5f, gateGroundY + 21.8f, RoutamuuriWallZ + 3.8f), withCollider: false);
+                }
+            }
+        }
+
         foreach (int side in new[] { -1, 1 })
         {
             float tx = side * 6.8f;
@@ -4095,6 +4214,14 @@ void sky() {
         AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(4.65f, 9.4f, 0.55f) }, ironMat, new Vector3(centerX, 4.7f, 0f), withCollider: false);
         AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(4.7f, 0.45f, 0.75f) }, ironMat, new Vector3(centerX, 2.2f, 0f), withCollider: false);
         AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(4.7f, 0.45f, 0.75f) }, ironMat, new Vector3(centerX, 6.8f, 0f), withCollider: false);
+        // Vertical iron portcullis ribs & forged gate ring pull
+        foreach (float ribOff in new[] { -1.35f, 1.35f })
+        {
+            AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(0.26f, 9.2f, 0.72f) }, ironMat,
+                new Vector3(centerX + ribOff, 4.7f, 0f), withCollider: false);
+        }
+        AddStaticBoxOrMesh(pivot, new TorusMesh { InnerRadius = 0.28f, OuterRadius = 0.40f, Rings = 14, RingSegments = 6 }, ironMat,
+            new Vector3(centerX + (offsetDir * 1.45f), 2.5f, 0.46f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(pivot, new BoxMesh { Size = new Vector3(0.45f, 4.2f, 0.82f) }, runeMat, new Vector3(centerX, 4.6f, 0f), withCollider: false);
     }
 
