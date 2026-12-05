@@ -47,6 +47,9 @@ public partial class CharacterInventoryPanel : Control
         EquipmentSlot.OffHand
     };
 
+    private static readonly Vector2 SingleInspectArtSize = new(196f, 196f);
+    private static readonly Vector2 CompareInspectArtSize = new(168f, 168f);
+
     public event Action? CloseRequested;
     public event Action<Guid?>? OpenForgeRequested;
     public event Action<Guid?>? OpenStashRequested;
@@ -401,7 +404,7 @@ public partial class CharacterInventoryPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 148f)
+            CustomMinimumSize = new Vector2(0f, 168f)
         };
         UiThemeHelper.ApplyCardButtonTheme(button, UiThemeHelper.GoldAccent, isSelected: false, paddingH: 8, paddingV: 6);
         button.Pressed += () => OnEquippedSlotClicked(EquipmentSlot.MainHand);
@@ -440,7 +443,7 @@ public partial class CharacterInventoryPanel : Control
         var showcase = new ItemArtworkShowcaseControl
         {
             Name = "MainHandArt",
-            CustomMinimumSize = new Vector2(92f, 92f),
+            CustomMinimumSize = new Vector2(116f, 116f),
             ShowArchetypeCaption = false
         };
         centerIconWrap.AddChild(showcase);
@@ -460,7 +463,7 @@ public partial class CharacterInventoryPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 62f)
+            CustomMinimumSize = new Vector2(0f, 70f)
         };
         UiThemeHelper.ApplyCardButtonTheme(button, UiThemeHelper.IronBorder, isSelected: false, paddingH: 8, paddingV: 5);
         button.Pressed += () => OnEquippedSlotClicked(slot);
@@ -480,7 +483,7 @@ public partial class CharacterInventoryPanel : Control
         var icon = new ItemSlotIconControl
         {
             Name = "SlotIcon",
-            CustomMinimumSize = new Vector2(44f, 44f),
+            CustomMinimumSize = new Vector2(56f, 56f),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
         icon.Configure(slot, null);
@@ -607,7 +610,8 @@ public partial class CharacterInventoryPanel : Control
         _inspectionPanel = new PanelContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 1.0f
         };
         _inspectionPanel.AddThemeStyleboxOverride(
             "panel",
@@ -624,7 +628,8 @@ public partial class CharacterInventoryPanel : Control
 
         _inspectionShowcase = new ItemArtworkShowcaseControl
         {
-            CustomMinimumSize = new Vector2(182f, 182f),
+            CustomMinimumSize = CompareInspectArtSize,
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             Visible = false
         };
@@ -645,6 +650,7 @@ public partial class CharacterInventoryPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 1.0f,
             Visible = false
         };
         _comparePanel.AddThemeStyleboxOverride(
@@ -675,14 +681,15 @@ public partial class CharacterInventoryPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        compareContentHBox.AddThemeConstantOverride("separation", 10);
+        compareContentHBox.AddThemeConstantOverride("separation", 14);
         compareVBox.AddChild(compareContentHBox);
 
         _compareShowcase = new ItemArtworkShowcaseControl
         {
-            CustomMinimumSize = new Vector2(114f, 114f),
+            CustomMinimumSize = CompareInspectArtSize,
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
-            ShowArchetypeCaption = false,
+            ShowArchetypeCaption = true,
             Visible = false
         };
         compareContentHBox.AddChild(_compareShowcase);
@@ -1083,7 +1090,7 @@ public partial class CharacterInventoryPanel : Control
             var btn = new Button
             {
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(0f, 74f)
+                CustomMinimumSize = new Vector2(0f, 82f)
             };
             Color borderColor = UiThemeHelper.GetRarityBorderColor(item.Rarity);
             UiThemeHelper.ApplyCardButtonTheme(btn, borderColor, isSelected: isSelected, paddingH: 7, paddingV: 5);
@@ -1099,12 +1106,12 @@ public partial class CharacterInventoryPanel : Control
             btn.AddChild(margin);
 
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-            row.AddThemeConstantOverride("separation", 8);
+            row.AddThemeConstantOverride("separation", 10);
             margin.AddChild(row);
 
             var icon = new ItemSlotIconControl
             {
-                CustomMinimumSize = new Vector2(48f, 48f),
+                CustomMinimumSize = new Vector2(66f, 66f),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter
             };
             icon.Configure(item, item.Slot);
@@ -1258,7 +1265,9 @@ public partial class CharacterInventoryPanel : Control
 
         ItemData? compareTarget = isEquipped ? null : GetComparisonEquippedItem(character, item);
 
-        // Large illuminated 182x182 Norse item painting next to the item stats & lore text!
+        // Large fixed square Norse item painting (matching compare showcase size whenever comparing side-by-side)
+        _inspectionShowcase.CustomMinimumSize = isEquipped ? SingleInspectArtSize : CompareInspectArtSize;
+        _compareShowcase.CustomMinimumSize = CompareInspectArtSize;
         _inspectionShowcase.SetItem(item, item.Slot);
         _inspectionShowcase.Visible = true;
 

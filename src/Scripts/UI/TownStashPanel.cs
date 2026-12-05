@@ -55,6 +55,7 @@ public partial class TownStashPanel : Control
     private ItemArtworkShowcaseControl _inspectShowcase = null!;
     private RichTextLabel _inspectText = null!;
     private PanelContainer _comparePanel = null!;
+    private ItemArtworkShowcaseControl _compareShowcase = null!;
     private RichTextLabel _compareText = null!;
     private Label _statusLabel = null!;
     private Button _transferActionButton = null!;
@@ -414,7 +415,7 @@ public partial class TownStashPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.05f
+            SizeFlagsStretchRatio = 1.0f
         };
         _inspectPanel.AddThemeStyleboxOverride(
             "panel",
@@ -431,7 +432,8 @@ public partial class TownStashPanel : Control
 
         _inspectShowcase = new ItemArtworkShowcaseControl
         {
-            CustomMinimumSize = new Vector2(124f, 124f),
+            CustomMinimumSize = new Vector2(136f, 136f),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             Visible = false
         };
@@ -452,7 +454,7 @@ public partial class TownStashPanel : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.85f,
+            SizeFlagsStretchRatio = 1.0f,
             Visible = false
         };
         _comparePanel.AddThemeStyleboxOverride(
@@ -460,13 +462,30 @@ public partial class TownStashPanel : Control
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 10, 8));
         vbox.AddChild(_comparePanel);
 
+        var compareHBox = new HBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        compareHBox.AddThemeConstantOverride("separation", 12);
+        _comparePanel.AddChild(compareHBox);
+
+        _compareShowcase = new ItemArtworkShowcaseControl
+        {
+            CustomMinimumSize = new Vector2(136f, 136f),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            Visible = false
+        };
+        compareHBox.AddChild(_compareShowcase);
+
         var compareScroll = new ScrollContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        _comparePanel.AddChild(compareScroll);
+        compareHBox.AddChild(compareScroll);
 
         _compareText = CreateRichBox();
         compareScroll.AddChild(_compareText);
@@ -669,7 +688,7 @@ public partial class TownStashPanel : Control
         var btn = new Button
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 68f)
+            CustomMinimumSize = new Vector2(0f, 76f)
         };
 
         if (item is null)
@@ -750,7 +769,7 @@ public partial class TownStashPanel : Control
 
         var icon = new ItemSlotIconControl
         {
-            CustomMinimumSize = new Vector2(44f, 44f),
+            CustomMinimumSize = new Vector2(54f, 54f),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
         icon.Configure(item, item.Slot);
@@ -817,7 +836,7 @@ public partial class TownStashPanel : Control
             var btn = new Button
             {
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(0f, 66f)
+                CustomMinimumSize = new Vector2(0f, 74f)
             };
             UiThemeHelper.ApplyCardButtonTheme(btn, UiThemeHelper.GetRarityBorderColor(item.Rarity), isSelected: isSelected, paddingH: 6, paddingV: 4);
             btn.ButtonMask = MouseButtonMask.Left | MouseButtonMask.Right;
@@ -883,7 +902,7 @@ public partial class TownStashPanel : Control
 
             var icon = new ItemSlotIconControl
             {
-                CustomMinimumSize = new Vector2(42f, 42f),
+                CustomMinimumSize = new Vector2(54f, 54f),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter
             };
             icon.Configure(item, item.Slot);
@@ -968,6 +987,7 @@ public partial class TownStashPanel : Control
         if (selectedItem is null)
         {
             _inspectShowcase.Visible = false;
+            _compareShowcase.Visible = false;
             _inspectPanel.AddThemeStyleboxOverride(
                 "panel",
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.BronzeBorder, 1, 4, 10, 8));
@@ -1002,6 +1022,8 @@ public partial class TownStashPanel : Control
         _comparePanel.Visible = true;
         if (equippedCompare is not null)
         {
+            _compareShowcase.SetItem(equippedCompare, cmpSlot);
+            _compareShowcase.Visible = true;
             _comparePanel.AddThemeStyleboxOverride(
                 "panel",
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GetRarityBorderColor(equippedCompare.Rarity), 1, 4, 10, 8));
@@ -1011,6 +1033,7 @@ public partial class TownStashPanel : Control
         }
         else
         {
+            _compareShowcase.Visible = false;
             _comparePanel.AddThemeStyleboxOverride(
                 "panel",
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 10, 8));

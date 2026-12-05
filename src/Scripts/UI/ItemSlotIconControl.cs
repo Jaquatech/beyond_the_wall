@@ -418,6 +418,8 @@ public partial class ItemArtworkShowcaseControl : Control
     public ItemArtworkShowcaseControl()
     {
         CustomMinimumSize = new Vector2(172f, 172f);
+        SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        SizeFlagsVertical = SizeFlags.ShrinkCenter;
         MouseFilter = MouseFilterEnum.Ignore;
     }
 
@@ -441,11 +443,13 @@ public partial class ItemArtworkShowcaseControl : Control
     /// <inheritdoc />
     public override void _Draw()
     {
-        Rect2 rect = new(Vector2.Zero, Size);
-        if (rect.Size.X < 16f || rect.Size.Y < 16f)
+        float side = MathF.Min(Size.X, Size.Y);
+        if (side < 16f)
         {
             return;
         }
+
+        Rect2 rect = new((Size.X - side) * 0.5f, (Size.Y - side) * 0.5f, side, side);
 
         Color bg = new(0.035f, 0.04f, 0.055f, 0.98f);
         DrawRect(rect, bg, filled: true);
@@ -453,8 +457,8 @@ public partial class ItemArtworkShowcaseControl : Control
         if (_item is null)
         {
             DrawRect(rect, UiThemeHelper.IronBorder, filled: false, width: 1.6f);
-            Vector2 c = rect.Size * 0.5f;
-            float s = MathF.Min(rect.Size.X, rect.Size.Y) * 0.26f;
+            Vector2 c = rect.Position + rect.Size * 0.5f;
+            float s = side * 0.26f;
             ItemSlotIconControl.DrawVectorFallbackGlyph(
                 this,
                 _fallbackSlot,
@@ -477,26 +481,26 @@ public partial class ItemArtworkShowcaseControl : Control
         }
         else
         {
-            Vector2 c = rect.Size * 0.5f;
-            DrawCircle(c, MathF.Min(rect.Size.X, rect.Size.Y) * 0.38f, new Color(rarityCol.R, rarityCol.G, rarityCol.B, 0.18f));
-            ItemSlotIconControl.DrawVectorFallbackGlyph(this, _item.Slot, c, MathF.Min(rect.Size.X, rect.Size.Y) * 0.30f, rarityCol, UiThemeHelper.PaleGoldText, bg);
+            Vector2 c = rect.Position + rect.Size * 0.5f;
+            DrawCircle(c, side * 0.38f, new Color(rarityCol.R, rarityCol.G, rarityCol.B, 0.18f));
+            ItemSlotIconControl.DrawVectorFallbackGlyph(this, _item.Slot, c, side * 0.30f, rarityCol, UiThemeHelper.PaleGoldText, bg);
         }
 
         Font? font = ThemeDB.FallbackFont;
         if (_showArchetypeCaption && font is not null && rect.Size.Y >= 96f)
         {
-            Rect2 captionScrim = new(4f, rect.Size.Y - 26f, rect.Size.X - 8f, 22f);
+            Rect2 captionScrim = new(rect.Position.X + 4f, rect.End.Y - 26f, rect.Size.X - 8f, 22f);
             DrawRect(captionScrim, new Color(0.02f, 0.025f, 0.038f, 0.86f), filled: true);
             DrawLine(
-                new Vector2(6f, captionScrim.Position.Y),
-                new Vector2(rect.Size.X - 6f, captionScrim.Position.Y),
+                new Vector2(rect.Position.X + 6f, captionScrim.Position.Y),
+                new Vector2(rect.End.X - 6f, captionScrim.Position.Y),
                 new Color(borderCol.R, borderCol.G, borderCol.B, 0.55f),
                 1.0f);
 
             int fs = rect.Size.X >= 150f ? 10 : 9;
             DrawString(
                 font,
-                new Vector2(6f, rect.Size.Y - 10f),
+                new Vector2(rect.Position.X + 6f, rect.End.Y - 10f),
                 archetypeLabel,
                 HorizontalAlignment.Center,
                 rect.Size.X - 12f,
@@ -511,7 +515,7 @@ public partial class ItemArtworkShowcaseControl : Control
                 ? (_item.IsTempered ? $"+{_item.UpgradeRank} ★" : $"+{_item.UpgradeRank}")
                 : "★ TEMPERED";
             Vector2 ts = font.GetStringSize(badge, HorizontalAlignment.Left, -1f, 11);
-            Rect2 pill = new(rect.Size.X - ts.X - 14f, 6f, ts.X + 8f, 18f);
+            Rect2 pill = new(rect.End.X - ts.X - 14f, rect.Position.Y + 6f, ts.X + 8f, 18f);
             DrawRect(pill, new Color(0.03f, 0.04f, 0.06f, 0.90f), filled: true);
             DrawRect(pill, UiThemeHelper.GoldAccent, filled: false, width: 1.0f);
             DrawString(font, new Vector2(pill.Position.X + 4f, pill.Position.Y + 13f), badge, HorizontalAlignment.Left, -1f, 11, UiThemeHelper.GoldAccent);
@@ -522,9 +526,9 @@ public partial class ItemArtworkShowcaseControl : Control
         DrawRect(rect, borderCol, filled: false, width: 2.4f);
 
         float r = 2.2f;
-        DrawCircle(new Vector2(5.5f, 5.5f), r, UiThemeHelper.PaleGoldText);
-        DrawCircle(new Vector2(rect.Size.X - 5.5f, 5.5f), r, UiThemeHelper.PaleGoldText);
-        DrawCircle(new Vector2(5.5f, rect.Size.Y - 5.5f), r, UiThemeHelper.PaleGoldText);
-        DrawCircle(new Vector2(rect.Size.X - 5.5f, rect.Size.Y - 5.5f), r, UiThemeHelper.PaleGoldText);
+        DrawCircle(new Vector2(rect.Position.X + 5.5f, rect.Position.Y + 5.5f), r, UiThemeHelper.PaleGoldText);
+        DrawCircle(new Vector2(rect.End.X - 5.5f, rect.Position.Y + 5.5f), r, UiThemeHelper.PaleGoldText);
+        DrawCircle(new Vector2(rect.Position.X + 5.5f, rect.End.Y - 5.5f), r, UiThemeHelper.PaleGoldText);
+        DrawCircle(new Vector2(rect.End.X - 5.5f, rect.End.Y - 5.5f), r, UiThemeHelper.PaleGoldText);
     }
 }
