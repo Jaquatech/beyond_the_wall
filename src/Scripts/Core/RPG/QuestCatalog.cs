@@ -90,21 +90,21 @@ public static class QuestCatalog
             "Seppä Ilmari",
             "Master Blacksmith of Rovakylä",
             "My anvil hasn't cooled in three nights, traveler. Between starving wolves in the birch groves and deserters raiding our bog-iron sleds, Rovakylä barely holds together.",
-            new Vector2(5.2f, -1.2f),
+            new Vector2(11.2f, -3.4f),
             NpcVisualStyle.Blacksmith),
         new(
             "npc_aino",
             "Kalastaja Aino",
             "Refugee Fisherwoman of Inarinlampi",
             "Have you seen the western tarn? Black winter froze my nets in a single night, and armed poachers drove me from my lakeside cabin!",
-            new Vector2(-7.5f, 3.8f),
+            new Vector2(-15.2f, 8.8f),
             NpcVisualStyle.VillagerFisher),
         new(
             "npc_joulupukki",
             "Ukko Joulupukki",
             "Fell-Trapper of Korvatunturi",
             "Don't give me that look, southerner—I don't make wooden toys. Somebody has to keep the horned things on Korvatunturi locked in iron cages, and last night wolves wrecked my trap-sleigh and ran off with my warning-bells.",
-            new Vector2(13.5f, -11.2f),
+            new Vector2(23.5f, -18.5f),
             NpcVisualStyle.YuleFather),
         new(
             "npc_kauko",
@@ -132,7 +132,7 @@ public static class QuestCatalog
             "Kylänvanhin Otso",
             "Rovakylä Town Elder & Rift Lore-Master",
             "Sit by the hearth-embers, Wanderer. Every night the aurora whispers of hidden Lapland hollows—give me 1,000 gold in rune-salt and I will tear open a Challenge Rift tailored to your chosen level.",
-            new Vector2(-7.8f, -8.8f),
+            new Vector2(-16.2f, -13.0f),
             NpcVisualStyle.RunicSeer)
     };
 

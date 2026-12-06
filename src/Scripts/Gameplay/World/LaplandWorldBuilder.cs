@@ -53,11 +53,11 @@ public partial class LaplandWorldBuilder : Node3D
         (new Vector2(0f, 0f), new Vector2(0f, -240f)),
         (new Vector2(0f, -240f), new Vector2(0f, -480f)),
         (new Vector2(0f, -480f), new Vector2(0f, CrucibleCenterZ)),
-        (new Vector2(0f, -18f), BirchGroveCenter),
+        (new Vector2(0f, -34f), BirchGroveCenter),
         (BirchGroveCenter, WatchtowerCenter),
         (WatchtowerCenter, SeitaCircleCenter),
         (SeitaCircleCenter, new Vector2(0f, -640f)),
-        (new Vector2(0f, -18f), new Vector2(-95f, -135f)),
+        (new Vector2(0f, -34f), new Vector2(-95f, -135f)),
         (new Vector2(-95f, -135f), BearWoodsCenter),
         (BearWoodsCenter, MireBoardwalkCenter),
         (MireBoardwalkCenter, new Vector2(0f, -640f)),
@@ -148,11 +148,11 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>Initializes key world coordinates deterministically even prior to entering the scene tree.</summary>
     public LaplandWorldBuilder()
     {
-        TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 2f) + 0.1f, 2f);
-        ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
-        StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
-        PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -10.8f), -10.8f);
-        ElderPortalWorldPosition = new Vector3(-10.6f, SampleLaplandHeight(-10.6f, -8.8f), -8.8f);
+        TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 5f) + 0.1f, 5f);
+        ForgeWorldPosition = new Vector3(15.5f, SampleLaplandHeight(15.5f, -6.2f), -6.2f);
+        StashWorldPosition = new Vector3(-8.5f, SampleLaplandHeight(-8.5f, -5.5f), -5.5f);
+        PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -21.5f), -21.5f);
+        ElderPortalWorldPosition = new Vector3(-21.5f, SampleLaplandHeight(-21.5f, -15.5f), -15.5f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
     }
 
@@ -166,11 +166,11 @@ public partial class LaplandWorldBuilder : Node3D
     public override void _Ready()
     {
         Instance = this;
-        TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 2f) + 0.1f, 2f);
-        ForgeWorldPosition = new Vector3(7.5f, SampleLaplandHeight(7.5f, -3.5f), -3.5f);
-        StashWorldPosition = new Vector3(-3.8f, SampleLaplandHeight(-3.8f, -3.6f), -3.6f);
-        PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -10.8f), -10.8f);
-        ElderPortalWorldPosition = new Vector3(-10.6f, SampleLaplandHeight(-10.6f, -8.8f), -8.8f);
+        TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 5f) + 0.1f, 5f);
+        ForgeWorldPosition = new Vector3(15.5f, SampleLaplandHeight(15.5f, -6.2f), -6.2f);
+        StashWorldPosition = new Vector3(-8.5f, SampleLaplandHeight(-8.5f, -5.5f), -5.5f);
+        PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -21.5f), -21.5f);
+        ElderPortalWorldPosition = new Vector3(-21.5f, SampleLaplandHeight(-21.5f, -15.5f), -15.5f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
 
         bool hasGpu = RenderingServer.GetRenderingDevice() != null;
@@ -302,7 +302,7 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>
     /// Safe hub radius around Rovakylä Village where Seppä Ilmari's Blacksmith Forge can be accessed.
     /// </summary>
-    public const float RovakylaTownForgeRadius = 28.0f;
+    public const float RovakylaTownForgeRadius = 54.0f;
 
     /// <summary>
     /// Returns true when the player is inside Rovakylä Village safe hub.
@@ -404,6 +404,20 @@ public partial class LaplandWorldBuilder : Node3D
         if (MathF.Sqrt(dx * dx + dz * dz) <= radius && MathF.Abs(playerPos.Y - StashWorldPosition.Y) <= 3.0f)
         {
             return true;
+        }
+
+        if (ChallengeDungeonService.IsPlayerInsideDungeon &&
+            ChallengeDungeonService.IsVictoryReturnReady &&
+            ChallengeDungeonService.ActiveArena is { } riftArena &&
+            IsInstanceValid(riftArena))
+        {
+            Vector3 vp = riftArena.VictoryStashWorldPosition;
+            float vdx = playerPos.X - vp.X;
+            float vdz = playerPos.Z - vp.Z;
+            if (MathF.Sqrt(vdx * vdx + vdz * vdz) <= radius + 0.8f && MathF.Abs(playerPos.Y - vp.Y) <= 3.5f)
+            {
+                return true;
+            }
         }
 
         foreach (OccupiedStronghold3D camp in _occupiedStrongholds)
@@ -981,9 +995,9 @@ public partial class LaplandWorldBuilder : Node3D
             rawHeight = Mathf.Lerp(rawHeight, smoothedBase, pathBlend);
         }
 
-        // POI 1: Flat Rovakylä Timber Village plateau around (0, 0).
+        // POI 1: Flat Rovakylä Timber Village plateau around (0, 0) (expanded spacious village clearing).
         float campDist = MathF.Sqrt(x * x + z * z);
-        float campBlend = 1.0f - SmoothStep(21f, 35f, campDist);
+        float campBlend = 1.0f - SmoothStep(40f, 58f, campDist);
         rawHeight = Mathf.Lerp(rawHeight, 0.0f, campBlend);
 
         // POI 2: Eastern Ruska Birch Grove knoll around (+115, -95).
@@ -1630,14 +1644,18 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         // Rovakylä Village & Outpost Camp dark wet charcoal-slate cobble courtyards (firelight contrasts warmly!).
-        float campDist = MathF.Min(
-            pos2D.DistanceTo(VillageCenter),
-            MathF.Min(
-                pos2D.DistanceTo(KemijokiCampCenter),
-                MathF.Min(pos2D.DistanceTo(TornioCampCenter), pos2D.DistanceTo(PohjanmaaCampCenter))));
-        if (campDist < 24f)
+        float townDist = pos2D.DistanceTo(VillageCenter);
+        float outpostDist = MathF.Min(
+            pos2D.DistanceTo(KemijokiCampCenter),
+            MathF.Min(pos2D.DistanceTo(TornioCampCenter), pos2D.DistanceTo(PohjanmaaCampCenter)));
+        if (townDist < 44f)
         {
-            float plazaBlend = 1.0f - SmoothStep(13f, 24f, campDist);
+            float townPlazaBlend = 1.0f - SmoothStep(26f, 44f, townDist);
+            groundColor = groundColor.Lerp(new Color(0.38f, 0.41f, 0.47f), townPlazaBlend * 0.90f);
+        }
+        else if (outpostDist < 24f)
+        {
+            float plazaBlend = 1.0f - SmoothStep(13f, 24f, outpostDist);
             groundColor = groundColor.Lerp(new Color(0.38f, 0.41f, 0.47f), plazaBlend * 0.90f);
         }
 
@@ -1656,9 +1674,13 @@ public partial class LaplandWorldBuilder : Node3D
         float drift = MathF.Sin(x * 0.048f + 0.7f) * MathF.Cos(z * 0.044f - 0.5f) * 0.5f + 0.5f;
         float snowFactor = Mathf.Clamp((height - 3.8f) / 4.8f, 0f, 1f);
         snowFactor = MathF.Max(snowFactor, SmoothStep(50f, -310f, z) * 0.80f + drift * 0.36f - 0.04f);
-        if (campDist < 21f)
+        if (townDist < 40f)
         {
-            snowFactor *= SmoothStep(9.5f, 21f, campDist) * 0.72f;
+            snowFactor *= SmoothStep(20f, 40f, townDist) * 0.72f;
+        }
+        else if (outpostDist < 21f)
+        {
+            snowFactor *= SmoothStep(9.5f, 21f, outpostDist) * 0.72f;
         }
         snowFactor = Mathf.Clamp(snowFactor, 0f, 0.96f);
 
@@ -1690,9 +1712,9 @@ public partial class LaplandWorldBuilder : Node3D
             EmissionEnergyMultiplier = 3.2f
         };
 
-        // Central Campfire at (0, h, -4.5).
-        float fireY = SampleLaplandHeight(0f, -4.5f);
-        Node3D campfire = new Node3D { Name = "Campfire", Position = new Vector3(0f, fireY, -4.5f) };
+        // Central Campfire at (0, h, -6.5).
+        float fireY = SampleLaplandHeight(0f, -6.5f);
+        Node3D campfire = new Node3D { Name = "Campfire", Position = new Vector3(0f, fireY, -6.5f) };
         campRoot.AddChild(campfire);
 
         for (int i = 0; i < 8; i++)
@@ -1957,13 +1979,13 @@ public partial class LaplandWorldBuilder : Node3D
         forgeNode.AddChild(forgeLabel);
 
         // Log Homestead Cabins with pitched roofs & warm lit windows.
-        BuildLogCabin(campRoot, new Vector3(-14.5f, SampleLaplandHeight(-14.5f, -10.5f), -10.5f), yawRadians: 0.42f, timberMat, roofMat, stoneMat, windowGlowMat);
-        BuildLogCabin(campRoot, new Vector3(-15.5f, SampleLaplandHeight(-15.5f, 9.0f), 9.0f), yawRadians: -0.55f, timberMat, roofMat, stoneMat, windowGlowMat);
-        BuildLogCabin(campRoot, new Vector3(14.0f, SampleLaplandHeight(14.0f, 8.0f), 8.0f), yawRadians: 2.55f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-28.0f, SampleLaplandHeight(-28.0f, -20.0f), -20.0f), yawRadians: 0.42f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-30.0f, SampleLaplandHeight(-30.0f, 17.0f), 17.0f), yawRadians: -0.55f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(28.0f, SampleLaplandHeight(28.0f, 15.0f), 15.0f), yawRadians: 2.55f, timberMat, roofMat, stoneMat, windowGlowMat);
 
-        // Village Well at (-4.8, h, 7.2) with timber axle crank & hanging water bucket.
-        float wellY = SampleLaplandHeight(-4.8f, 7.2f);
-        Node3D well = new Node3D { Name = "RovakylaVillageWell", Position = new Vector3(-4.8f, wellY, 7.2f) };
+        // Village Well at (-10.5, h, 13.5) with timber axle crank & hanging water bucket.
+        float wellY = SampleLaplandHeight(-10.5f, 13.5f);
+        Node3D well = new Node3D { Name = "RovakylaVillageWell", Position = new Vector3(-10.5f, wellY, 13.5f) };
         campRoot.AddChild(well);
         AddStaticBoxOrMesh(well, new CylinderMesh { TopRadius = 1.05f, BottomRadius = 1.20f, Height = 2.15f }, stoneMat, new Vector3(0f, -0.12f, 0f), withCollider: true);
         AddStaticBoxOrMesh(well, new TorusMesh { InnerRadius = 0.86f, OuterRadius = 1.12f, Rings = 14, RingSegments = 8 }, stoneMat,
@@ -1984,15 +2006,15 @@ public partial class LaplandWorldBuilder : Node3D
         // Build detailed granite flagstone walkways, log benches, barrels, pelt rack & hand-cart inside Rovakylä
         BuildRovakylaVillageDetails(campRoot, timberMat, roofMat, stoneMat, ironMat);
 
-        // Low rustic wooden homestead fences with wide exits North, East, West & South.
+        // Low rustic wooden homestead fences with wide exits North, East, West & South (~2x spacious perimeter).
         (float x1, float z1, float x2, float z2)[] fenceSpans =
         {
-            (-19f, -16f, -7f, -18f),
-            (7f, -18f, 19f, -15f),
-            (-20f, -4f, -19f, 5f),
-            (19f, -4f, 19f, 5f),
-            (-17f, 15f, -6f, 17f),
-            (6f, 17f, 17f, 14f)
+            (-36f, -32f, -11f, -35f),
+            (11f, -35f, 36f, -30f),
+            (-38f, -8f, -36f, 10f),
+            (36f, -8f, 36f, 10f),
+            (-34f, 29f, -10f, 33f),
+            (10f, 33f, 34f, 28f)
         };
         foreach ((float fx1, float fz1, float fx2, float fz2) in fenceSpans)
         {
@@ -2002,10 +2024,10 @@ public partial class LaplandWorldBuilder : Node3D
         // Hanging Forged-Iron Village Gate Lanterns illuminating Rovakylä's four trail exits
         (float lx, float lz, float lyaw)[] gateLanterns =
         {
-            (-6.2f, -16.8f, 0f),
-            (6.2f, -16.8f, Mathf.Pi),
-            (-18.2f, -3.2f, Mathf.Pi * 0.5f),
-            (18.2f, -3.2f, -Mathf.Pi * 0.5f)
+            (-10.5f, -32.0f, 0f),
+            (10.5f, -32.0f, Mathf.Pi),
+            (-34.5f, -6.0f, Mathf.Pi * 0.5f),
+            (34.5f, -6.0f, -Mathf.Pi * 0.5f)
         };
         foreach ((float lx, float lz, float lyaw) in gateLanterns)
         {
@@ -2028,16 +2050,16 @@ public partial class LaplandWorldBuilder : Node3D
         // plus his ambushed overturned sleigh out in the northwest snowdrifts at (-44, -92).
         BuildJoulupukkiPaddockAndAmbushedSleigh(campRoot, timberMat, ironMat);
 
-        // Wind-packed perimeter snowdrifts framing Rovakylä's cabins, fences & well against the dark slate courtyard.
+        // Wind-packed perimeter snowdrifts framing Rovakylä's expanded cabins, fences & well.
         (float sx, float sz, float rx, float rz, float ry)[] townSnowdrifts =
         {
-            (-16.2f, -15.4f, 3.8f, 2.2f, 0.35f),
-            (13.2f, -15.8f, 4.0f, 2.3f, -0.25f),
-            (-18.6f, 2.8f, 3.2f, 4.1f, 0.20f),
-            (18.2f, 1.8f, 3.0f, 3.8f, -0.40f),
-            (-11.8f, 14.8f, 3.6f, 2.1f, 0.15f),
-            (11.6f, 13.8f, 3.5f, 2.0f, -0.30f),
-            (-9.6f, -10.8f, 2.5f, 1.8f, 0.42f)
+            (-32.0f, -30.0f, 5.2f, 3.0f, 0.35f),
+            (27.0f, -31.0f, 5.4f, 3.1f, -0.25f),
+            (-35.5f, 5.0f, 4.4f, 5.5f, 0.20f),
+            (35.0f, 4.0f, 4.2f, 5.2f, -0.40f),
+            (-23.0f, 29.0f, 4.8f, 2.8f, 0.15f),
+            (23.0f, 27.5f, 4.6f, 2.6f, -0.30f),
+            (-19.5f, -21.0f, 3.4f, 2.5f, 0.42f)
         };
         foreach ((float sx, float sz, float rx, float rz, float ry) in townSnowdrifts)
         {
@@ -2070,11 +2092,11 @@ public partial class LaplandWorldBuilder : Node3D
         var antlerMat = new StandardMaterial3D { AlbedoColor = new Color(0.84f, 0.78f, 0.66f), Roughness = 0.72f };
 
         // 1. Town Sleigh & Valkko Reindeer beside Ukko Joulupukki in Rovakylä
-        float paddockY = SampleLaplandHeight(16.6f, -11.8f);
+        float paddockY = SampleLaplandHeight(28.5f, -19.8f);
         Node3D sleighNode = new Node3D
         {
             Name = "JoulupukkiTownSleigh",
-            Position = new Vector3(16.6f, paddockY, -11.8f),
+            Position = new Vector3(28.5f, paddockY, -19.8f),
             Rotation = new Vector3(0f, -0.45f, 0f)
         };
         parent.AddChild(sleighNode);
@@ -2309,17 +2331,17 @@ public partial class LaplandWorldBuilder : Node3D
         // 1. 3D Granite Flagstone Walkways radiating across the central village square
         Vector2[] rayTargets =
         {
-            new(0f, -11.5f),   // North toward Waystone Portal
-            new(7.2f, -3.5f),  // East toward Blacksmith Smithy
-            new(-3.8f, -3.6f), // West toward Town Strongbox
-            new(-4.8f, 7.2f),  // South-west toward Well
-            new(0f, 12.0f)     // South gate approach
+            new(0f, -21.5f),   // North toward Waystone Portal
+            new(15.2f, -6.2f), // East toward Blacksmith Smithy
+            new(-8.5f, -5.5f), // West toward Town Strongbox
+            new(-10.5f, 13.5f),// South-west toward Well
+            new(0f, 24.0f)     // South gate approach
         };
         var rng = new Random(918273);
         foreach (Vector2 target in rayTargets)
         {
-            Vector2 start = new(0f, -2.5f);
-            int stepCount = Math.Max(4, Mathf.RoundToInt(start.DistanceTo(target) / 1.55f));
+            Vector2 start = new(0f, -4.0f);
+            int stepCount = Math.Max(4, Mathf.RoundToInt(start.DistanceTo(target) / 1.85f));
             for (int s = 1; s <= stepCount; s++)
             {
                 float t = s / (float)stepCount;
@@ -2336,12 +2358,12 @@ public partial class LaplandWorldBuilder : Node3D
             }
         }
 
-        // 2. Hewn Timber Benches ring around the Central Campfire (0, -4.5)
-        (float angle, float radius)[] benchSpecs = { (0.65f, 2.75f), (2.75f, 2.75f), (4.85f, 2.75f) };
+        // 2. Hewn Timber Benches ring around the Central Campfire (0, -6.5)
+        (float angle, float radius)[] benchSpecs = { (0.65f, 4.2f), (2.75f, 4.2f), (4.85f, 4.2f) };
         foreach ((float ang, float rad) in benchSpecs)
         {
             float bx = MathF.Cos(ang) * rad;
-            float bz = -4.5f + (MathF.Sin(ang) * rad);
+            float bz = -6.5f + (MathF.Sin(ang) * rad);
             float by = SampleLaplandHeight(bx, bz);
             Node3D bench = new() { Position = new Vector3(bx, by, bz), Rotation = new Vector3(0f, -ang + (Mathf.Pi * 0.5f), 0f) };
             detailsRoot.AddChild(bench);
@@ -2354,8 +2376,8 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         // 3. Chopping Block Stump + Embedded Iron Axe beside the Forge Yard
-        float chopX = 4.6f;
-        float chopZ = -0.8f;
+        float chopX = 11.4f;
+        float chopZ = -2.2f;
         float chopY = SampleLaplandHeight(chopX, chopZ);
         Node3D chopBlock = new() { Position = new Vector3(chopX, chopY, chopZ) };
         detailsRoot.AddChild(chopBlock);
@@ -2369,13 +2391,13 @@ public partial class LaplandWorldBuilder : Node3D
         // 4. Iron-Hooped Provision Barrels & Supply Crates tucked near the cabins & trading post
         (float cx, float cz, bool isCrate)[] storageProps =
         {
-            (-8.8f, -6.2f, false),
-            (-9.4f, -5.4f, true),
-            (-10.2f, 4.4f, false),
-            (-9.6f, 5.1f, false),
-            (10.8f, 3.2f, true),
-            (11.5f, 3.8f, false),
-            (5.4f, -8.8f, true)
+            (-18.2f, -11.8f, false),
+            (-19.4f, -10.2f, true),
+            (-21.2f, 9.6f, false),
+            (-20.0f, 11.0f, false),
+            (22.4f, 7.2f, true),
+            (23.8f, 8.4f, false),
+            (11.6f, -16.8f, true)
         };
         foreach ((float px, float pz, bool isCrate) in storageProps)
         {
@@ -2397,8 +2419,8 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         // 5. Trapper's Wolf-Pelt Drying Frame near the western cabin
-        float rackX = -10.8f;
-        float rackZ = 2.4f;
+        float rackX = -22.5f;
+        float rackZ = 5.4f;
         float rackY = SampleLaplandHeight(rackX, rackZ);
         Node3D peltRack = new() { Position = new Vector3(rackX, rackY, rackZ), Rotation = new Vector3(0f, 0.55f, 0f) };
         detailsRoot.AddChild(peltRack);
@@ -2410,8 +2432,8 @@ public partial class LaplandWorldBuilder : Node3D
             new Vector3(0f, 1.24f, 0f), withCollider: false);
 
         // 6. Timber Supply Hand-Cart parked near Rovakylä Crossroad
-        float cartX = 3.2f;
-        float cartZ = -11.4f;
+        float cartX = 6.8f;
+        float cartZ = -22.5f;
         float cartY = SampleLaplandHeight(cartX, cartZ);
         Node3D cart = new() { Position = new Vector3(cartX, cartY, cartZ), Rotation = new Vector3(0f, -0.52f, 0f) };
         detailsRoot.AddChild(cart);
@@ -2463,9 +2485,9 @@ public partial class LaplandWorldBuilder : Node3D
         // Wilderness signposts double as Roadside Waystones ([E] to travel back to Rovakylä Town!).
         (string id, float x, float z, float yaw, string shortTitle, string zoneSummary, string artResPath, string text, Color tint, bool isTownCrossroad)[] signposts =
         {
-            ("sign_rovakyla_crossroad", -5.0f, -13.5f, 0.28f, "Rovakylä Crossroad", "Rovakylä Village Hub", "res://Assets/Storyboards/story_rovakyla_village.jpg", "Rovakylä Crossroad\n<- West: Inarinlampi Tarn (Lv 2–5)\n^ North: Fells & Routamuuri\nEast: Ruska Birch Grove (Lv 1–4) ->", new Color(0.98f, 0.92f, 68f / 100f), true),
+            ("sign_rovakyla_crossroad", -8.8f, -25.5f, 0.28f, "Rovakylä Crossroad", "Rovakylä Village Hub", "res://Assets/Storyboards/story_rovakyla_village.jpg", "Rovakylä Crossroad\n<- West: Inarinlampi Tarn (Lv 2–5)\n^ North: Fells & Routamuuri\nEast: Ruska Birch Grove (Lv 1–4) ->", new Color(0.98f, 0.92f, 68f / 100f), true),
             ("sign_ruska_birch", 90.5f, -72.0f, -0.58f, "Ruska Birch Signpost", "Lv 1–4  •  Eastern Autumn Birch Woods & Wolf Den", "res://Assets/Storyboards/story_ruska_wolves.jpg", "Eastern Ruska Birch Grove (Lv 1–4)\nWolf Den & Autumn Birch Woods\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.82f, 0.42f), false),
-            ("sign_inarinlampi", -78.0f, -122.0f, 0.58f, "Inarinlampi Signpost", "Lv 2–5  •  Frozen Lake & Viking Longship", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires\n[Press E — Waystone Map & Portal]", new Color(0.68f, 0.92f, 1.0f), false),
+            ("sign_inarinlampi", -77.0f, -124.0f, 0.58f, "Inarinlampi Signpost", "Lv 2–5  •  Frozen Lake & Viking Longship", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Inarinlampi Frozen Tarn (Lv 2–5)\nFrozen Lake & Poacher Campfires\n[Press E — Waystone Map & Portal]", new Color(0.68f, 0.92f, 1.0f), false),
             ("sign_kainuu_tower", 118.2f, -252.0f, -0.25f, "Kainuu Watchtower Signpost", "Lv 5–8  •  Eastern Bandit Crest", "res://Assets/Storyboards/story_kainuu_watchtower.jpg", "Kainuu Fell Watchtower Ruin (Lv 5–8)\nBandit Stronghold on the East Crest\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.78f, 0.40f), false),
             ("sign_kontio_woods", -121.8f, -263.0f, 0.28f, "Kontio Bear Woods Signpost", "Lv 7–9  •  Western Grizzly Forest", "res://Assets/Storyboards/story_kontio_bear_woods.jpg", "Western Kontio Bear Woods (Lv 7–9)\nAncient Grizzly Caves\n[Press E — Waystone Map & Portal]", new Color(0.76f, 0.96f, 0.68f), false),
             ("sign_mustaneva_mire", -98.0f, -423.0f, 0.25f, "Mustaneva Mire Signpost", "Lv 10–15  •  Sunken Boardwalks & Wolverines", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Mustaneva Mire Boardwalks (Lv 10–15)\nWolverines, Cultists & Virvatuli\n[Press E — Waystone Map & Portal]", new Color(0.62f, 0.90f, 1.0f), false),
@@ -3270,7 +3292,7 @@ void fragment() {
             float gz = Mathf.Lerp(-565f, 55f, (float)rng.NextDouble());
 
             Vector2 p2 = new(gx, gz);
-            if (p2.DistanceTo(VillageCenter) < 16f ||
+            if (p2.DistanceTo(VillageCenter) < 35f ||
                 p2.DistanceTo(KemijokiCampCenter) < 26f ||
                 p2.DistanceTo(TornioCampCenter) < 26f ||
                 p2.DistanceTo(PohjanmaaCampCenter) < 26f ||
@@ -4453,10 +4475,10 @@ void sky() {
         AddChild(enemiesRoot);
 
         // Safe Camp Training Dummy inside Rovakylä Homestead.
-        SpawnEnemyAt(enemiesRoot, EnemyArchetype.TrainingDummy, 1, -7.2f, -4.8f, canRespawn: true);
+        SpawnEnemyAt(enemiesRoot, EnemyArchetype.TrainingDummy, 1, -15.5f, -3.2f, canRespawn: true);
 
         // --- Region 1 & 2: Rovakylä Outskirts & Eastern Ruska Birch Grove (Lv 1–4) ---
-        SpawnEnemyPack(enemiesRoot, new Vector2(16f, -54f), 8.0f, seed: 101,
+        SpawnEnemyPack(enemiesRoot, new Vector2(22f, -68f), 8.0f, seed: 101,
             (EnemyArchetype.RabidTimberWolf, 1),
             (EnemyArchetype.RabidTimberWolf, 2),
             (EnemyArchetype.RabidTimberWolf, 2));
@@ -4805,7 +4827,7 @@ void sky() {
     {
         Vector2 pos = new(x, z);
 
-        if (pos.DistanceTo(VillageCenter) < 25.0f)
+        if (pos.DistanceTo(VillageCenter) < 46.0f)
         {
             return true;
         }

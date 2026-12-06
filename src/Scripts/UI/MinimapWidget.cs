@@ -228,7 +228,7 @@ public partial class MinimapWidget : PanelContainer
             if (inDungeon && activeArena is not null)
             {
                 Vector2 halfRadar = rect.Size * 0.5f - new Vector2(9f, 9f);
-                if (activeArena.IsBossAlive)
+                if (activeArena.IsBossAlive && activeArena.BossSanctumDiscovered)
                 {
                     Vector2 bossXZ = new(activeArena.BossSanctumWorldPosition.X, activeArena.BossSanctumWorldPosition.Z);
                     Vector2 bp = ClampToRadarEdge(centerPx, (bossXZ - playerXZ) * pxPerMeter, halfRadar);
@@ -242,6 +242,11 @@ public partial class MinimapWidget : PanelContainer
                     DrawCircle(ep, 6.0f, new Color(0.05f, 0.10f, 0.08f, 0.96f));
                     DrawArc(ep, 6.0f, 0f, Mathf.Tau, 16, UiThemeHelper.GoldAccent, 2.0f);
                     DrawCircle(ep, 2.5f, UiThemeHelper.CraftedCyan);
+
+                    Vector2 stashXZ = new(activeArena.VictoryStashWorldPosition.X, activeArena.VictoryStashWorldPosition.Z);
+                    Vector2 sp = ClampToRadarEdge(centerPx, (stashXZ - playerXZ) * pxPerMeter, halfRadar);
+                    DrawRect(new Rect2(sp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), new Color(0.06f, 0.05f, 0.03f, 0.95f), true);
+                    DrawRect(new Rect2(sp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), UiThemeHelper.GoldAccent, false, 1.6f);
                 }
             }
 
@@ -348,7 +353,7 @@ public partial class MinimapWidget : PanelContainer
                 {
                     if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero)
                     {
-                        if (inDungeon && !activeArena!.IsInsideBounds(cache.GlobalPosition)) continue;
+                        if (inDungeon && (!activeArena!.IsInsideBounds(cache.GlobalPosition) || !activeArena.IsWorldPosExplored(cache.GlobalPosition))) continue;
                         Vector2 cacheXZ = new(cache.GlobalPosition.X, cache.GlobalPosition.Z);
                         if (!inDungeon && !WorldMapService.IsWorldXZExplored(cacheXZ))
                         {
@@ -363,25 +368,26 @@ public partial class MinimapWidget : PanelContainer
                     }
                 }
 
-                if (!inDungeon)
+                foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
                 {
-                    foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
+                    if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady)
                     {
-                        if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady)
+                        if (inDungeon && (!activeArena!.IsInsideBounds(shrine.GlobalPosition) || !activeArena.IsWorldPosExplored(shrine.GlobalPosition))) continue;
+                        Vector2 shrineXZ = new(shrine.GlobalPosition.X, shrine.GlobalPosition.Z);
+                        if (!inDungeon && !WorldMapService.IsWorldXZExplored(shrineXZ))
                         {
-                            Vector2 shrineXZ = new(shrine.GlobalPosition.X, shrine.GlobalPosition.Z);
-                            if (!WorldMapService.IsWorldXZExplored(shrineXZ))
-                            {
-                                continue;
-                            }
-                            Vector2 sp = centerPx + (shrineXZ - playerXZ) * pxPerMeter;
-                            if (rect.Grow(-4f).HasPoint(sp))
-                            {
-                                WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, SeitaShrine3D.GetBlessingAccentColor(shrine.Kind), 4.4f);
-                            }
+                            continue;
+                        }
+                        Vector2 sp = centerPx + (shrineXZ - playerXZ) * pxPerMeter;
+                        if (rect.Grow(-4f).HasPoint(sp))
+                        {
+                            WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, SeitaShrine3D.GetBlessingAccentColor(shrine.Kind), 4.4f);
                         }
                     }
+                }
 
+                if (!inDungeon)
+                {
                     foreach (Node n in tree.GetNodesInGroup("cursed_cairns"))
                     {
                         if (n is CursedCairnEvent3D cairn && IsInstanceValid(cairn) && !cairn.IsPurifiedForActiveHero)
@@ -404,7 +410,7 @@ public partial class MinimapWidget : PanelContainer
                 {
                     if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop))
                     {
-                        if (inDungeon && !activeArena!.IsInsideBounds(drop.GlobalPosition)) continue;
+                        if (inDungeon && (!activeArena!.IsInsideBounds(drop.GlobalPosition) || !activeArena.IsWorldPosExplored(drop.GlobalPosition))) continue;
                         Vector2 p = centerPx + (new Vector2(drop.GlobalPosition.X, drop.GlobalPosition.Z) - playerXZ) * pxPerMeter;
                         if (rect.Grow(-3f).HasPoint(p))
                         {
@@ -414,7 +420,7 @@ public partial class MinimapWidget : PanelContainer
                     }
                 }
 
-                // 4. Live Enemy Radar Dots (strictly within 50m detection radius, or scoped to active dungeon!)
+                // 4. Live Enemy Radar Dots (strictly within 50m detection radius & fog-explored inside rifts!)
                 int playerLvl = GameSession.Instance?.ActiveCharacter?.Level ?? 1;
                 float radarSq = WorldMapService.EnemyRadarRadiusMeters * WorldMapService.EnemyRadarRadiusMeters;
                 foreach (Node n in tree.GetNodesInGroup("damageable_enemies"))
@@ -431,6 +437,18 @@ public partial class MinimapWidget : PanelContainer
                         }
 
                         bool isDungeonBoss = enemy.HasMeta("challenge_dungeon_boss");
+                        if (inDungeon)
+                        {
+                            if (isDungeonBoss && !activeArena!.BossSanctumDiscovered)
+                            {
+                                continue;
+                            }
+                            if (!isDungeonBoss && !activeArena!.IsWorldPosExplored(enemy.GlobalPosition))
+                            {
+                                continue;
+                            }
+                        }
+
                         Vector2 enemyXZ = new(enemy.GlobalPosition.X, enemy.GlobalPosition.Z);
                         if (!isDungeonBoss && enemyXZ.DistanceSquaredTo(playerXZ) > radarSq)
                         {
@@ -478,7 +496,8 @@ public partial class MinimapWidget : PanelContainer
                 DrawCircle(p, 3.8f, new Color(0.40f, 0.92f, 1.0f));
             }
 
-            if (!inDungeon && WorldMapService.CustomWaypointXZ is { } wp)
+            if (WorldMapService.CustomWaypointXZ is { } wp &&
+                (!inDungeon || (activeArena is not null && activeArena.IsInsideBounds(new Vector3(wp.X, 0f, wp.Y)))))
             {
                 Vector2 p = ClampToRadarEdge(centerPx, (wp - playerXZ) * pxPerMeter, rect.Size * 0.5f - new Vector2(8f, 8f));
                 DrawDashedLine(centerPx, p, new Color(1.0f, 0.84f, 0.28f, 0.80f), 1.8f, 5.0f);

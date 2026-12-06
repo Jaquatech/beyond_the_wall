@@ -238,6 +238,13 @@ public partial class GameUiRoot : CanvasLayer
             {
                 if (PlayerController3D.Instance is { } player && LaplandWorldBuilder.Instance is { } world)
                 {
+                    if (world.IsPlayerNearTownStash(player.GlobalPosition))
+                    {
+                        ToggleTownStashPanel();
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
                     if (world.IsPlayerNearVictoryExitPortal(player.GlobalPosition))
                     {
                         TryReturnFromChallengeDungeon();
@@ -255,13 +262,6 @@ public partial class GameUiRoot : CanvasLayer
                     if (world.IsPlayerNearElderPortal(player.GlobalPosition))
                     {
                         OpenElderDungeonPanel();
-                        GetViewport().SetInputAsHandled();
-                        return;
-                    }
-
-                    if (world.IsPlayerNearTownStash(player.GlobalPosition))
-                    {
-                        ToggleTownStashPanel();
                         GetViewport().SetInputAsHandled();
                         return;
                     }
@@ -397,6 +397,20 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
+    /// Returns true when the active hero can open the Class-Shared Storage Strongbox
+    /// (in Rovakylä Village, any Liberated Outpost Camp, or beside a defeated Challenge Rift Boss Strongbox).
+    /// </summary>
+    public static bool IsPlayerAbleToUseStash()
+    {
+        if (ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            return ChallengeDungeonService.IsVictoryReturnReady;
+        }
+
+        return IsPlayerInTownForForge();
+    }
+
+    /// <summary>
     /// Toggles the Blacksmith Forge modal panel (available in Rovakylä Village or any Liberated Outpost Camp).
     /// </summary>
     public void ToggleForgePanel()
@@ -509,13 +523,19 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <summary>
-    /// Toggles the Class-Shared Storage Strongbox (<c>[B]</c>, available in Rovakylä Village or any Liberated Outpost Camp).
+    /// Toggles the Class-Shared Storage Strongbox (<c>[B]</c>, available in Rovakylä Village,
+    /// any Liberated Outpost Camp, or beside the Victory Strongbox in a cleared Challenge Rift).
     /// </summary>
     public void ToggleTownStashPanel()
     {
-        if (!_townStashPanel.Visible && !IsPlayerInTownForForge())
+        if (!_townStashPanel.Visible && !IsPlayerAbleToUseStash())
         {
-            if (PlayerController3D.Instance is { } p &&
+            if (ChallengeDungeonService.IsPlayerInsideDungeon)
+            {
+                GameSession.Instance?.PostNotification(
+                    "⚔ Slay the Rift Overlord first to summon your Personal Storage Strongbox!");
+            }
+            else if (PlayerController3D.Instance is { } p &&
                 LaplandWorldBuilder.Instance?.FindContainingOccupiedStronghold(p.GlobalPosition) is { } occ)
             {
                 GameSession.Instance?.PostNotification(
@@ -544,10 +564,12 @@ public partial class GameUiRoot : CanvasLayer
     /// </summary>
     public void OpenTownStashForItem(Guid? itemId)
     {
-        if (!IsPlayerInTownForForge())
+        if (!IsPlayerAbleToUseStash())
         {
             GameSession.Instance?.PostNotification(
-                "❖ Return to Rovakylä Village to store items in your Class Strongbox!");
+                ChallengeDungeonService.IsPlayerInsideDungeon
+                    ? "⚔ Slay the Rift Overlord first to summon your Personal Storage Strongbox!"
+                    : "❖ Return to Rovakylä Village to store items in your Class Strongbox!");
             return;
         }
 

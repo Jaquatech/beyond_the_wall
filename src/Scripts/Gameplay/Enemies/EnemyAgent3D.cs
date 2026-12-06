@@ -341,12 +341,17 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             float dz = hero.GlobalPosition.Z - GlobalPosition.Z;
             float distSq = (dx * dx) + (dz * dz);
 
-            float sightLimit = Archetype == EnemyArchetype.VornaGateWarden ? 210f : MaxMonsterMeshSightMeters;
+            bool isChallengeBoss = HasMeta("challenge_dungeon_boss");
+            float sightLimit = Archetype == EnemyArchetype.VornaGateWarden
+                ? 210f
+                : (isChallengeBoss && !_isAggroed ? 38.0f : MaxMonsterMeshSightMeters);
             showMesh = distSq <= (sightLimit * sightLimit);
 
-            float barLimit = (_isAggroed || CurrentHealth < MaxHealth * 0.995f || Archetype == EnemyArchetype.VornaGateWarden)
-                ? AggroedOverheadHealthBarMeters
-                : MaxOverheadHealthBarMeters;
+            float barLimit = isChallengeBoss && !_isAggroed
+                ? 32.0f
+                : ((_isAggroed || CurrentHealth < MaxHealth * 0.995f || Archetype == EnemyArchetype.VornaGateWarden)
+                    ? AggroedOverheadHealthBarMeters
+                    : MaxOverheadHealthBarMeters);
             showHud = showMesh && distSq <= (barLimit * barLimit);
         }
 

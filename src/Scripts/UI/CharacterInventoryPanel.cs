@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.UI;
@@ -80,6 +81,7 @@ public partial class CharacterInventoryPanel : Control
     private Label _actionHintLabel = null!;
     private Button _equipUnequipButton = null!;
     private Button _equipRing2Button = null!;
+    private Button _dropItemButton = null!;
     private Button _sendToStashButton = null!;
     private Button _sendToForgeButton = null!;
 
@@ -733,6 +735,16 @@ public partial class CharacterInventoryPanel : Control
         _equipRing2Button.Pressed += () => OnEquipOrUnequipPressed(EquipmentSlot.Ring2);
         actionRow.AddChild(_equipRing2Button);
 
+        _dropItemButton = new Button
+        {
+            Text = "Drop",
+            Disabled = true,
+            TooltipText = "Drop the selected bag item onto the ground beside your hero (clears bag space cleanly)."
+        };
+        UiThemeHelper.ApplyButtonTheme(_dropItemButton, fontSize: 13);
+        _dropItemButton.Pressed += OnDropSelectedItemPressed;
+        actionRow.AddChild(_dropItemButton);
+
         _sendToStashButton = new Button
         {
             Text = "❖ Town Stash [B]",
@@ -1234,11 +1246,14 @@ public partial class CharacterInventoryPanel : Control
         ItemData? item = ResolveSelectedItem(character, out bool isEquipped);
 
         bool inTownForForge = GameUiRoot.IsPlayerInTownForForge();
-        _sendToStashButton.Text = inTownForForge ? "❖ Stash [B]" : "❖ Stash (Town)";
-        _sendToStashButton.TooltipText = inTownForForge
-            ? "Open Rovakylä Class-Shared Town Storage Strongbox."
-            : "Return to Rovakylä Village to store gear in your Class Strongbox.";
-        _sendToStashButton.Disabled = !inTownForForge;
+        bool canUseStash = GameUiRoot.IsPlayerAbleToUseStash();
+        _sendToStashButton.Text = canUseStash ? "❖ Stash [B]" : "❖ Stash (Town)";
+        _sendToStashButton.TooltipText = canUseStash
+            ? (ChallengeDungeonService.IsPlayerInsideDungeon
+                ? "Open your Victory Personal Strongbox inside the cleared Challenge Rift."
+                : "Open Rovakylä Class-Shared Town Storage Strongbox.")
+            : "Return to Rovakylä Village (or slay the Challenge Rift Boss) to store gear in your Class Strongbox.";
+        _sendToStashButton.Disabled = !canUseStash;
 
         _sendToForgeButton.Text = inTownForForge ? "Forge Mod →" : "Forge (Town Only)";
         _sendToForgeButton.TooltipText = inTownForForge
@@ -1258,6 +1273,7 @@ public partial class CharacterInventoryPanel : Control
             _equipUnequipButton.Text = "Equip";
             _equipUnequipButton.Disabled = true;
             _equipRing2Button.Visible = false;
+            _dropItemButton.Disabled = true;
             _sendToForgeButton.Disabled = true;
             _actionHintLabel.Visible = false;
             return;
@@ -1294,9 +1310,12 @@ public partial class CharacterInventoryPanel : Control
             UiThemeHelper.ApplyButtonTheme(_equipUnequipButton, isPrimary: true, fontSize: 15);
             _equipUnequipButton.Disabled = false;
             _equipRing2Button.Visible = false;
+            _dropItemButton.Disabled = true;
             _actionHintLabel.Visible = false;
             return;
         }
+
+        _dropItemButton.Disabled = false;
 
         // Side-by-side comparison card for Bag items!
         _comparePanel.Visible = true;
@@ -1538,6 +1557,28 @@ public partial class CharacterInventoryPanel : Control
 
         ItemData? item = ResolveSelectedItem(character, out bool isEquipped);
         OpenStashRequested?.Invoke(isEquipped ? null : item?.InstanceId);
+    }
+
+    private void OnDropSelectedItemPressed()
+    {
+        CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+        GameSession? session = GameSession.Instance;
+        if (character is null || session is null)
+        {
+            return;
+        }
+
+        ItemData? item = ResolveSelectedItem(character, out bool isEquipped);
+        if (item is null || isEquipped)
+        {
+            return;
+        }
+
+        if (session.TryDropInventoryItem(item.InstanceId, out _))
+        {
+            _selectedItemId = null;
+            Refresh();
+        }
     }
 
     private void SubscribeEvents()

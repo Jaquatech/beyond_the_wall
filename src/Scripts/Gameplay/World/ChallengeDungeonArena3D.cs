@@ -7,26 +7,44 @@ using Godot;
 namespace BeyondTheWall.Gameplay.World;
 
 /// <summary>
-/// Isolated seeded <c>220m × 220m</c> 3D pocket dungeon island generated at <c>(2400, *, -2400)</c>
-/// for Town Elder Challenge Rift portals. Contains its own Jolt trimesh heightfield, biome scenery,
-/// local <c>24 × 24</c> Fog-of-War &amp; minimap texture, randomized current-biome monster packs,
-/// and a single Yellow Rare Boss guarding the victory hoard and return portal.
+/// Isolated seeded <c>440m × 440m</c> uncharted pocket dungeon labyrinth generated at <c>(2400, *, -2400)</c>
+/// for Town Elder Challenge Rift portals. Carves multi-branch winding canyons separated by steep 18m granite
+/// ridges, shuffles the Boss Sanctum, Side-Vault Treasure Chests, and Seita Shrine across rotated wing alcoves,
+/// tracks <c>48 × 48</c> local Fog-of-War, and spawns the Hero's Personal Class Strongbox alongside the
+/// Golden Return Portal upon slaying the Yellow Overlord.
 /// </summary>
 public partial class ChallengeDungeonArena3D : Node3D
 {
     public const float ArenaCenterX = 2400f;
     public const float ArenaCenterZ = -2400f;
-    public const float ArenaHalfExtent = 110f; // 220m x 220m island: X in [2290..2510], Z in [-2510..-2290]
-    public const float PlayableRadius = 88f;
-    public const int FogGridSize = 24;
+    public const float ArenaHalfExtent = 220f; // 440m x 440m island: X in [2180..2620], Z in [-2620..-2180]
+    public const float PlayableRadius = 192f;
+    public const int FogGridSize = 48;
+
+    private readonly record struct DungeonRoom(Vector2 LocalCenter, float Radius, float FloorHeight);
+    private readonly record struct DungeonCorridor(Vector2 LocalA, Vector2 LocalB, float HalfWidth);
 
     private readonly List<EnemyAgent3D> _spawnedEnemies = new();
     private readonly List<Node3D> _extraNodes = new();
+    private readonly List<DungeonRoom> _rooms = new();
+    private readonly List<DungeonCorridor> _corridors = new();
+    private readonly List<Vector2> _packCentersLocal = new();
+    private readonly List<Vector2> _torchPositionsLocal = new();
     private readonly bool[,] _fogGrid = new bool[FogGridSize, FogGridSize];
+    private readonly bool[,] _walkableFogCell = new bool[FogGridSize, FogGridSize];
+
+    private Vector2 _entryLocal;
+    private Vector2 _bossLocal;
+    private Vector2 _vaultAlcove1Local;
+    private Vector2 _vaultAlcove2Local;
+    private Vector2 _shrineAlcoveLocal;
+    private float _rotAngle;
+    private bool _layoutBuilt;
 
     private EnemyAgent3D? _rareBoss;
     private RunicCache3D? _victoryCache;
     private Node3D? _exitPortalNode;
+    private Node3D? _victoryStrongboxNode;
     private ImageTexture? _minimapTexture;
     private Image? _fogImage;
     private ImageTexture? _fogTexture;
@@ -36,7 +54,9 @@ public partial class ChallengeDungeonArena3D : Node3D
     public Vector3 EntranceSpawnWorldPosition { get; private set; }
     public Vector3 BossSanctumWorldPosition { get; private set; }
     public Vector3 ExitPortalWorldPosition { get; private set; }
+    public Vector3 VictoryStashWorldPosition { get; private set; }
     public bool[,] FogGrid => _fogGrid;
+    public bool BossSanctumDiscovered { get; private set; }
     public bool IsBossAlive => _rareBoss is not null && IsInstanceValid(_rareBoss) && _rareBoss.IsAlive;
 
     public int AliveMobCount
@@ -67,72 +87,273 @@ public partial class ChallengeDungeonArena3D : Node3D
     /// <inheritdoc />
     public override void _Ready()
     {
-        EntranceSpawnWorldPosition = new Vector3(
-            ArenaCenterX,
-            SampleHeight(ArenaCenterX, ArenaCenterZ + 76f) + 0.25f,
-            ArenaCenterZ + 76f);
-        BossSanctumWorldPosition = new Vector3(
-            ArenaCenterX,
-            SampleHeight(ArenaCenterX, ArenaCenterZ - 70f),
-            ArenaCenterZ - 70f);
-        ExitPortalWorldPosition = new Vector3(
-            ArenaCenterX,
-            SampleHeight(ArenaCenterX, ArenaCenterZ - 60f),
-            ArenaCenterZ - 60f);
-
+        EnsureLayoutBuilt();
         BuildTerrainAndCollider();
         BuildBiomeScenery();
         SpawnDungeonEnemies();
         RevealFogAt(EntranceSpawnWorldPosition);
     }
 
+    private void EnsureLayoutBuilt()
+    {
+        if (_layoutBuilt)
+        {
+            return;
+        }
+
+        _layoutBuilt = true;
+        _rooms.Clear();
+        _corridors.Clear();
+        _packCentersLocal.Clear();
+        _torchPositionsLocal.Clear();
+
+        var rng = new Random(Plan.Seed ^ 0x4F2B);
+        _rotAngle = (rng.Next(4) * MathF.PI * 0.5f) + Mathf.Lerp(-0.22f, 0.22f, (float)rng.NextDouble());
+        float cosR = MathF.Cos(_rotAngle);
+        float sinR = MathF.Sin(_rotAngle);
+        Vector2 Rot(float x, float z) => new((x * cosR) - (z * sinR), (x * sinR) + (z * cosR));
+
+        float signA = rng.Next(2) == 0 ? 1f : -1f;
+        float signB = rng.Next(2) == 0 ? 1f : -1f;
+        float hubX = Mathf.Lerp(-14f, 14f, (float)rng.NextDouble());
+
+        Vector2 entry = Rot(0f, 168f);
+        Vector2 entryBend = Rot(signA * Mathf.Lerp(26f, 40f, (float)rng.NextDouble()), 112f);
+        Vector2 hub = Rot(hubX, 42f);
+
+        // West winding canyon branch
+        Vector2 wA1 = Rot(-68f, 32f);
+        Vector2 wA2 = Rot(-132f, -10f);
+        Vector2 wA3 = Rot(-156f, -84f);
+        Vector2 alcoveA = Rot(-146f, -152f);
+
+        // Deep central winding canyon branch
+        Vector2 wB1 = Rot(signB * 38f, -24f);
+        Vector2 wB2 = Rot(-signB * 40f, -92f);
+        Vector2 alcoveB = Rot(signB * 18f, -166f);
+
+        // East winding canyon branch
+        Vector2 wC1 = Rot(68f, 28f);
+        Vector2 wC2 = Rot(134f, -14f);
+        Vector2 wC3 = Rot(154f, -88f);
+        Vector2 alcoveC = Rot(144f, -154f);
+
+        // Southern lateral spur branching off Wing A or Wing C
+        bool spurLeft = rng.Next(2) == 0;
+        Vector2 spurOrigin = spurLeft ? wA1 : wC1;
+        Vector2 alcoveD = Rot(spurLeft ? -148f : 148f, 96f);
+
+        // Shuffle all 4 wing terminal alcoves so Boss Sanctum, 2 Side-Vaults, and Seita Shrine are truly unknown until explored!
+        Vector2[] alcoves = { alcoveA, alcoveB, alcoveC, alcoveD };
+        for (int i = alcoves.Length - 1; i > 0; i--)
+        {
+            int j = rng.Next(i + 1);
+            (alcoves[i], alcoves[j]) = (alcoves[j], alcoves[i]);
+        }
+
+        _entryLocal = entry;
+        _bossLocal = alcoves[0];
+        _vaultAlcove1Local = alcoves[1];
+        _vaultAlcove2Local = alcoves[2];
+        _shrineAlcoveLocal = alcoves[3];
+
+        float baseFloor = GetBiomeBaseFloor();
+        _rooms.Add(new DungeonRoom(entry, 20f, 2.0f));
+        _rooms.Add(new DungeonRoom(entryBend, 14f, baseFloor));
+        _rooms.Add(new DungeonRoom(hub, 23f, baseFloor + 0.2f));
+        _rooms.Add(new DungeonRoom(wA1, 14f, baseFloor));
+        _rooms.Add(new DungeonRoom(wA2, 14.5f, baseFloor + 0.3f));
+        _rooms.Add(new DungeonRoom(wA3, 14f, baseFloor + 0.4f));
+        _rooms.Add(new DungeonRoom(wB1, 14f, baseFloor + 0.2f));
+        _rooms.Add(new DungeonRoom(wB2, 14.5f, baseFloor + 0.4f));
+        _rooms.Add(new DungeonRoom(wC1, 14f, baseFloor));
+        _rooms.Add(new DungeonRoom(wC2, 14.5f, baseFloor + 0.3f));
+        _rooms.Add(new DungeonRoom(wC3, 14f, baseFloor + 0.4f));
+
+        // 4 End Alcoves (Boss Sanctum gets a wider 26m colosseum ring)
+        for (int i = 0; i < alcoves.Length; i++)
+        {
+            bool isBossAlcove = i == 0;
+            _rooms.Add(new DungeonRoom(alcoves[i], isBossAlcove ? 26f : 21f, isBossAlcove ? 2.8f : baseFloor + 0.4f));
+        }
+
+        // Carve winding corridors (10.5m half-width -> 21m clear canyon width)
+        _corridors.Add(new DungeonCorridor(entry, entryBend, 10.5f));
+        _corridors.Add(new DungeonCorridor(entryBend, hub, 10.5f));
+
+        _corridors.Add(new DungeonCorridor(hub, wA1, 10.5f));
+        _corridors.Add(new DungeonCorridor(wA1, wA2, 10.5f));
+        _corridors.Add(new DungeonCorridor(wA2, wA3, 10.5f));
+        _corridors.Add(new DungeonCorridor(wA3, alcoveA, 11.0f));
+
+        _corridors.Add(new DungeonCorridor(hub, wB1, 10.5f));
+        _corridors.Add(new DungeonCorridor(wB1, wB2, 10.5f));
+        _corridors.Add(new DungeonCorridor(wB2, alcoveB, 11.0f));
+
+        _corridors.Add(new DungeonCorridor(hub, wC1, 10.5f));
+        _corridors.Add(new DungeonCorridor(wC1, wC2, 10.5f));
+        _corridors.Add(new DungeonCorridor(wC2, wC3, 10.5f));
+        _corridors.Add(new DungeonCorridor(wC3, alcoveC, 11.0f));
+
+        _corridors.Add(new DungeonCorridor(spurOrigin, alcoveD, 10.0f));
+
+        // Add one random connecting canyon loop on 65% of seeds for organic D&D labyrinth navigation
+        int crossRoll = rng.Next(3);
+        if (crossRoll == 0)
+        {
+            _corridors.Add(new DungeonCorridor(wA2, wB1, 8.5f));
+        }
+        else if (crossRoll == 1)
+        {
+            _corridors.Add(new DungeonCorridor(wB1, wC2, 8.5f));
+        }
+
+        // Distributed monster encounter centers across every corridor junction & side alcove
+        _packCentersLocal.Add(entryBend);
+        _packCentersLocal.Add(hub);
+        _packCentersLocal.Add(wA1);
+        _packCentersLocal.Add(wA2);
+        _packCentersLocal.Add(wA3);
+        _packCentersLocal.Add(wB1);
+        _packCentersLocal.Add(wB2);
+        _packCentersLocal.Add(wC1);
+        _packCentersLocal.Add(wC2);
+        _packCentersLocal.Add(wC3);
+        _packCentersLocal.Add(_vaultAlcove1Local);
+        _packCentersLocal.Add(_vaultAlcove2Local);
+        _packCentersLocal.Add(_shrineAlcoveLocal);
+
+        // Place guiding canyon braziers along forks and corridors
+        _torchPositionsLocal.Add(entryBend + new Vector2(5.5f, 0f));
+        _torchPositionsLocal.Add(hub + new Vector2(-8f, 6f));
+        _torchPositionsLocal.Add(hub + new Vector2(8f, -6f));
+        _torchPositionsLocal.Add(wA1);
+        _torchPositionsLocal.Add(wA3);
+        _torchPositionsLocal.Add(wB1);
+        _torchPositionsLocal.Add(wB2);
+        _torchPositionsLocal.Add(wC1);
+        _torchPositionsLocal.Add(wC3);
+
+        // Compute walkable fog cell mask for accurate exploration percentage readout
+        float worldSpan = ArenaHalfExtent * 2f;
+        for (int r = 0; r < FogGridSize; r++)
+        {
+            float lz = -ArenaHalfExtent + ((r + 0.5f) / FogGridSize) * worldSpan;
+            for (int c = 0; c < FogGridSize; c++)
+            {
+                float lx = -ArenaHalfExtent + ((c + 0.5f) / FogGridSize) * worldSpan;
+                _walkableFogCell[c, r] = ComputeCarveSignedDistance(lx, lz) <= 3.0f;
+            }
+        }
+
+        // Ground Entry, Boss Sanctum, Exit Portal & Victory Personal Strongbox positions
+        Vector2 exitDirLocal = (hub - _bossLocal).Normalized();
+        Vector2 perpDirLocal = new(-exitDirLocal.Y, exitDirLocal.X);
+
+        float entX = ArenaCenterX + _entryLocal.X;
+        float entZ = ArenaCenterZ + _entryLocal.Y;
+        EntranceSpawnWorldPosition = new Vector3(entX, SampleHeight(entX, entZ) + 0.35f, entZ);
+
+        float bossX = ArenaCenterX + _bossLocal.X;
+        float bossZ = ArenaCenterZ + _bossLocal.Y;
+        BossSanctumWorldPosition = new Vector3(bossX, SampleHeight(bossX, bossZ), bossZ);
+
+        Vector2 exitLocal = _bossLocal + (exitDirLocal * 10.2f);
+        float exX = ArenaCenterX + exitLocal.X;
+        float exZ = ArenaCenterZ + exitLocal.Y;
+        ExitPortalWorldPosition = new Vector3(exX, SampleHeight(exX, exZ), exZ);
+
+        Vector2 stashLocal = _bossLocal + (perpDirLocal * 8.5f);
+        float stX = ArenaCenterX + stashLocal.X;
+        float stZ = ArenaCenterZ + stashLocal.Y;
+        VictoryStashWorldPosition = new Vector3(stX, SampleHeight(stX, stZ), stZ);
+    }
+
+    private float GetBiomeBaseFloor() => Plan.Biome switch
+    {
+        ChallengeBiomeKind.FrozenTarnBasin => 0.8f,
+        ChallengeBiomeKind.MustanevaBlightFen => 1.2f,
+        ChallengeBiomeKind.RoutamuuriFrostSanctum => 3.4f,
+        _ => 2.0f
+    };
+
+    private float ComputeCarveSignedDistance(float lx, float lz)
+    {
+        Vector2 pt = new(lx, lz);
+        float minSdf = float.MaxValue;
+
+        for (int i = 0; i < _rooms.Count; i++)
+        {
+            float d = pt.DistanceTo(_rooms[i].LocalCenter) - _rooms[i].Radius;
+            if (d < minSdf)
+            {
+                minSdf = d;
+            }
+        }
+
+        for (int i = 0; i < _corridors.Count; i++)
+        {
+            DungeonCorridor c = _corridors[i];
+            float d = DistancePointToSegment2D(pt, c.LocalA, c.LocalB) - c.HalfWidth;
+            if (d < minSdf)
+            {
+                minSdf = d;
+            }
+        }
+
+        return minSdf;
+    }
+
     /// <summary>
-    /// Deterministic seeded heightfield for the pocket challenge map.
+    /// Deterministic seeded heightfield for the 440m × 440m labyrinth pocket dungeon.
+    /// Carves flat winding canyon valleys bounded by steep 18m sight-blocking granite/frost ridges.
     /// </summary>
     public float SampleHeight(float worldX, float worldZ)
     {
+        EnsureLayoutBuilt();
+
         float lx = worldX - ArenaCenterX;
         float lz = worldZ - ArenaCenterZ;
-        float dist = MathF.Sqrt(lx * lx + lz * lz);
+        float dist = MathF.Sqrt((lx * lx) + (lz * lz));
 
         float phaseA = (Plan.Seed % 97) * 0.065f;
         float phaseB = ((Plan.Seed / 97) % 89) * 0.072f;
         float swells =
-            MathF.Sin(lx * 0.045f + phaseA) * MathF.Cos(lz * 0.042f - phaseB) * 2.1f +
-            MathF.Cos((lx + lz) * 0.075f - phaseA) * 0.85f;
+            MathF.Sin(lx * 0.042f + phaseA) * MathF.Cos(lz * 0.040f - phaseB) * 0.85f +
+            MathF.Cos((lx + lz) * 0.068f - phaseA) * 0.38f;
 
-        float baseH = Plan.Biome switch
-        {
-            ChallengeBiomeKind.FrozenTarnBasin => 0.4f + swells * 0.65f,
-            ChallengeBiomeKind.MustanevaBlightFen => 0.8f + swells * 0.55f,
-            ChallengeBiomeKind.RoutamuuriFrostSanctum => 4.2f + swells * 0.90f,
-            _ => 2.2f + swells * 0.85f
-        };
+        float baseH = GetBiomeBaseFloor() + swells;
 
-        // Flatten Southern Entry Clearing (0, +76)
-        float entryDist = new Vector2(lx, lz - 76f).Length();
-        if (entryDist < 22f)
+        // Flatten Entry & Boss alcoves gently so spawn and boss combat stay level
+        Vector2 pt = new(lx, lz);
+        float entryDist = pt.DistanceTo(_entryLocal);
+        if (entryDist < 24f)
         {
-            float flatFactor = 1.0f - SmoothStep(10f, 22f, entryDist);
-            baseH = Mathf.Lerp(baseH, 2.0f, flatFactor);
+            baseH = Mathf.Lerp(baseH, 2.0f, 1.0f - SmoothStep(10f, 24f, entryDist));
         }
 
-        // Flatten Northern Boss Sanctum (0, -70)
-        float bossDist = new Vector2(lx, lz + 70f).Length();
-        if (bossDist < 24f)
+        float bossDist = pt.DistanceTo(_bossLocal);
+        if (bossDist < 28f)
         {
-            float flatFactor = 1.0f - SmoothStep(12f, 24f, bossDist);
-            baseH = Mathf.Lerp(baseH, 3.2f, flatFactor);
+            baseH = Mathf.Lerp(baseH, 2.8f, 1.0f - SmoothStep(14f, 28f, bossDist));
         }
 
-        // Steep enclosing perimeter cliffs so hero never falls off the pocket world
-        if (dist > 82f)
+        float carveDist = ComputeCarveSignedDistance(lx, lz);
+        if (carveDist > 0f)
         {
-            float rimT = SmoothStep(82f, 102f, dist);
-            baseH += rimT * (16.0f + MathF.Sin(MathF.Atan2(lz, lx) * 9f + phaseA) * 2.5f);
+            float crag = MathF.Sin(lx * 0.14f + phaseA) * MathF.Cos(lz * 0.14f - phaseB) * 2.4f;
+            float wallT = SmoothStep(0f, 7.2f, carveDist);
+            baseH += wallT * (18.2f + crag);
         }
 
-        return Mathf.Clamp(baseH, -1.0f, 26.0f);
+        // Enclosing perimeter cliffs near the outer island rim
+        if (dist > 188f)
+        {
+            float rimT = SmoothStep(188f, 212f, dist);
+            baseH = MathF.Max(baseH, 18.0f + rimT * 10.0f);
+        }
+
+        return Mathf.Clamp(baseH, -1.0f, 30.0f);
     }
 
     public bool IsInsideBounds(Vector3 worldPos)
@@ -148,12 +369,51 @@ public partial class ChallengeDungeonArena3D : Node3D
         return new Vector2(u, v);
     }
 
+    public bool IsWorldPosExplored(Vector3 worldPos)
+    {
+        if (!IsInsideBounds(worldPos))
+        {
+            return false;
+        }
+        Vector2 uv = WorldToNormalized(worldPos);
+        int c = Mathf.Clamp(Mathf.FloorToInt(uv.X * FogGridSize), 0, FogGridSize - 1);
+        int r = Mathf.Clamp(Mathf.FloorToInt(uv.Y * FogGridSize), 0, FogGridSize - 1);
+        return _fogGrid[c, r];
+    }
+
+    public int GetExploredPercentage()
+    {
+        EnsureLayoutBuilt();
+        int walkableTotal = 0;
+        int walkableSeen = 0;
+        for (int r = 0; r < FogGridSize; r++)
+        {
+            for (int c = 0; c < FogGridSize; c++)
+            {
+                if (_walkableFogCell[c, r])
+                {
+                    walkableTotal++;
+                    if (_fogGrid[c, r])
+                    {
+                        walkableSeen++;
+                    }
+                }
+            }
+        }
+        if (walkableTotal == 0)
+        {
+            return 0;
+        }
+        return Mathf.Clamp(Mathf.RoundToInt((walkableSeen * 100f) / walkableTotal), 0, 100);
+    }
+
     public bool RevealFogAt(Vector3 worldPos)
     {
+        EnsureLayoutBuilt();
         Vector2 uv = WorldToNormalized(worldPos);
         int centerCol = Mathf.Clamp(Mathf.FloorToInt(uv.X * FogGridSize), 0, FogGridSize - 1);
         int centerRow = Mathf.Clamp(Mathf.FloorToInt(uv.Y * FogGridSize), 0, FogGridSize - 1);
-        const int radiusCells = 3;
+        const int radiusCells = 3; // ~27.5m local discovery radius across 440m labyrinth
 
         bool newlyRevealed = false;
         for (int dz = -radiusCells; dz <= radiusCells; dz++)
@@ -171,6 +431,16 @@ public partial class ChallengeDungeonArena3D : Node3D
                     _fogGrid[c, r] = true;
                     newlyRevealed = true;
                 }
+            }
+        }
+
+        if (!BossSanctumDiscovered)
+        {
+            float bdx = worldPos.X - BossSanctumWorldPosition.X;
+            float bdz = worldPos.Z - BossSanctumWorldPosition.Z;
+            if ((bdx * bdx + bdz * bdz) <= (34f * 34f) || IsWorldPosExplored(BossSanctumWorldPosition))
+            {
+                BossSanctumDiscovered = true;
             }
         }
 
@@ -193,7 +463,8 @@ public partial class ChallengeDungeonArena3D : Node3D
             return _minimapTexture;
         }
 
-        const int texSize = 128;
+        EnsureLayoutBuilt();
+        const int texSize = 192;
         Image img = Image.CreateEmpty(texSize, texSize, useMipmaps: false, Image.Format.Rgba8);
         for (int py = 0; py < texSize; py++)
         {
@@ -202,9 +473,9 @@ public partial class ChallengeDungeonArena3D : Node3D
             {
                 float wx = (ArenaCenterX - ArenaHalfExtent) + ((px + 0.5f) / texSize) * (ArenaHalfExtent * 2f);
                 float h = SampleHeight(wx, wz);
-                float hR = SampleHeight(wx + 2.5f, wz);
-                float hD = SampleHeight(wx, wz + 2.5f);
-                float shade = Mathf.Clamp(0.86f + (hR - h) * -0.10f + (hD - h) * -0.08f, 0.52f, 1.24f);
+                float hR = SampleHeight(wx + 2.8f, wz);
+                float hD = SampleHeight(wx, wz + 2.8f);
+                float shade = Mathf.Clamp(0.90f + (hR - h) * -0.09f + (hD - h) * -0.07f, 0.45f, 1.28f);
 
                 Color baseCol = SampleBiomeColor(wx, wz, h) * shade;
                 baseCol.A = 1f;
@@ -237,7 +508,7 @@ public partial class ChallengeDungeonArena3D : Node3D
                 {
                     Color col = _fogGrid[c, r]
                         ? new Color(0f, 0f, 0f, 0f)
-                        : new Color(0.03f, 0.04f, 0.06f, 0.90f);
+                        : new Color(0.025f, 0.032f, 0.052f, 0.94f);
                     _fogImage.SetPixel(c, r, col);
                 }
             }
@@ -256,13 +527,16 @@ public partial class ChallengeDungeonArena3D : Node3D
     }
 
     /// <summary>
-    /// Spawns the dungeon's golden hoard chest and return portal back to Rovakylä once the Yellow Boss falls.
+    /// Spawns the dungeon's golden hoard chest, Personal Class Storage Strongbox (<c>[E]</c>/<c>[B]</c>),
+    /// and Golden Return Portal back to Rovakylä once the Yellow Overlord falls.
     /// </summary>
     public void SpawnVictoryExitAndChest()
     {
+        EnsureLayoutBuilt();
+
         if (_victoryCache is null)
         {
-            Vector3 chestPos = BossSanctumWorldPosition + new Vector3(-3.8f, 0f, 1.5f);
+            Vector3 chestPos = BossSanctumWorldPosition + new Vector3(-4.2f, 0f, 1.8f);
             chestPos.Y = SampleHeight(chestPos.X, chestPos.Z);
             _victoryCache = RunicCache3D.Create(
                 $"challenge_hoard_{Plan.Seed}_{Plan.AreaLevel}",
@@ -275,64 +549,118 @@ public partial class ChallengeDungeonArena3D : Node3D
             _extraNodes.Add(_victoryCache);
         }
 
-        if (_exitPortalNode is not null || RenderingServer.GetRenderingDevice() is null)
+        if (RenderingServer.GetRenderingDevice() is null)
         {
             return;
         }
 
         NordicPbrLibrary.EnsureInitialized();
-        Node3D portal = new()
-        {
-            Name = "ChallengeVictoryReturnPortal",
-            Position = ExitPortalWorldPosition
-        };
-        AddChild(portal);
-        _exitPortalNode = portal;
-        _extraNodes.Add(portal);
 
-        var goldRuneMat = new StandardMaterial3D
+        if (_exitPortalNode is null)
         {
-            AlbedoColor = new Color(1.0f, 0.84f, 0.28f),
-            EmissionEnabled = true,
-            Emission = new Color(1.0f, 0.78f, 0.20f),
-            EmissionEnergyMultiplier = 3.0f
-        };
-        portal.AddChild(new MeshInstance3D
+            Node3D portal = new()
+            {
+                Name = "ChallengeVictoryReturnPortal",
+                Position = ExitPortalWorldPosition
+            };
+            AddChild(portal);
+            _exitPortalNode = portal;
+            _extraNodes.Add(portal);
+
+            var goldRuneMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(1.0f, 0.84f, 0.28f),
+                EmissionEnabled = true,
+                Emission = new Color(1.0f, 0.78f, 0.20f),
+                EmissionEnergyMultiplier = 3.0f
+            };
+            portal.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 2.0f, BottomRadius = 2.25f, Height = 0.45f, RadialSegments = 16 },
+                MaterialOverride = NordicPbrLibrary.BlackRoutamuuriStone,
+                Position = new Vector3(0f, 0.15f, 0f)
+            });
+            portal.AddChild(new MeshInstance3D
+            {
+                Mesh = new TorusMesh { InnerRadius = 1.1f, OuterRadius = 1.32f, Rings = 20, RingSegments = 8 },
+                MaterialOverride = goldRuneMat,
+                Position = new Vector3(0f, 1.85f, 0f),
+                Rotation = new Vector3(Mathf.Pi * 0.5f, 0f, 0f)
+            });
+            portal.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(1.0f, 0.82f, 0.30f),
+                LightEnergy = 2.8f,
+                OmniRange = 11.0f,
+                Position = new Vector3(0f, 1.9f, 0.3f)
+            });
+            portal.AddChild(new Label3D
+            {
+                Text = "❖ Boss Vanquished!\n<Press [E] — Return to Rovakylä>",
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                NoDepthTest = true,
+                FontSize = 28,
+                OutlineSize = 8,
+                PixelSize = 0.0075f,
+                Modulate = new Color(1.0f, 0.90f, 0.38f),
+                OutlineModulate = new Color(0.04f, 0.03f, 0.02f),
+                Position = new Vector3(0f, 3.65f, 0f)
+            });
+        }
+
+        // Spawn Player's Personal Class Storage Strongbox beside the Exit Portal so 20/20 bags can store dungeon drops!
+        if (_victoryStrongboxNode is null)
         {
-            Mesh = new CylinderMesh { TopRadius = 2.0f, BottomRadius = 2.25f, Height = 0.45f, RadialSegments = 16 },
-            MaterialOverride = NordicPbrLibrary.BlackRoutamuuriStone,
-            Position = new Vector3(0f, 0.15f, 0f)
-        });
-        portal.AddChild(new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = 1.1f, OuterRadius = 1.32f, Rings = 20, RingSegments = 8 },
-            MaterialOverride = goldRuneMat,
-            Position = new Vector3(0f, 1.85f, 0f),
-            Rotation = new Vector3(Mathf.Pi * 0.5f, 0f, 0f)
-        });
-        portal.AddChild(new OmniLight3D
-        {
-            LightColor = new Color(1.0f, 0.82f, 0.30f),
-            LightEnergy = 2.8f,
-            OmniRange = 11.0f,
-            Position = new Vector3(0f, 1.9f, 0.3f)
-        });
-        portal.AddChild(new Label3D
-        {
-            Text = "❖ Boss Vanquished!\n<Press [E] — Return to Rovakylä>",
-            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            NoDepthTest = true,
-            FontSize = 28,
-            OutlineSize = 8,
-            PixelSize = 0.0075f,
-            Modulate = new Color(1.0f, 0.90f, 0.38f),
-            OutlineModulate = new Color(0.04f, 0.03f, 0.02f),
-            Position = new Vector3(0f, 3.65f, 0f)
-        });
+            Node3D stash = new()
+            {
+                Name = "ChallengeVictoryStrongbox",
+                Position = VictoryStashWorldPosition,
+                Rotation = new Vector3(0f, 0.42f, 0f)
+            };
+            AddChild(stash);
+            _victoryStrongboxNode = stash;
+            _extraNodes.Add(stash);
+
+            var ironMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.30f, 0.34f), Metallic = 0.85f, Roughness = 0.35f };
+            var brassMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.90f, 0.72f, 0.30f),
+                Metallic = 0.88f,
+                Roughness = 0.25f,
+                EmissionEnabled = true,
+                Emission = new Color(0.95f, 0.72f, 0.24f),
+                EmissionEnergyMultiplier = 0.55f
+            };
+            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.85f, 0.80f, 1.25f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(0f, -0.25f, 0f), withCollider: true);
+            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.62f, 0.84f, 1.02f) }, NordicPbrLibrary.TimberPlanks, new Vector3(0f, 0.55f, 0f), withCollider: true);
+            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.68f, 0.22f, 1.06f) }, NordicPbrLibrary.DarkRoofTimber, new Vector3(0f, 1.04f, 0f), withCollider: false);
+            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.14f, 1.04f, 1.08f) }, ironMat, new Vector3(-0.54f, 0.65f, 0f), withCollider: false);
+            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.14f, 1.04f, 1.08f) }, ironMat, new Vector3(0.54f, 0.65f, 0f), withCollider: false);
+            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.28f, 0.30f, 0.10f) }, brassMat, new Vector3(0f, 0.86f, 0.53f), withCollider: false);
+            stash.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(1.0f, 0.82f, 0.40f),
+                LightEnergy = 1.9f,
+                OmniRange = 7.5f,
+                Position = new Vector3(0f, 1.45f, 0.4f)
+            });
+            stash.AddChild(new Label3D
+            {
+                Text = "❖ Personal Class Strongbox\n<Press [E] or [B] — Store Loot>",
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                NoDepthTest = true,
+                FontSize = 26,
+                OutlineSize = 7,
+                PixelSize = 0.0072f,
+                Modulate = new Color(0.98f, 0.88f, 0.46f),
+                OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
+                Position = new Vector3(0f, 1.78f, 0f)
+            });
+        }
     }
 
     /// <summary>
-    /// Cleans up all spawned dungeon enemies, hoard caches, and arena geometry cleanly.
+    /// Cleans up all spawned dungeon enemies, hoard caches, Strongbox, and arena geometry cleanly.
     /// </summary>
     public void DespawnAndCleanup()
     {
@@ -356,6 +684,7 @@ public partial class ChallengeDungeonArena3D : Node3D
         _rareBoss = null;
         _victoryCache = null;
         _exitPortalNode = null;
+        _victoryStrongboxNode = null;
         QueueFree();
     }
 
@@ -384,11 +713,11 @@ public partial class ChallengeDungeonArena3D : Node3D
                 int idx = gz * vertsPerSide + gx;
                 vertices[idx] = new Vector3(wx, h, wz);
 
-                float hL = SampleHeight(wx - 1.2f, wz);
-                float hR = SampleHeight(wx + 1.2f, wz);
-                float hD = SampleHeight(wx, wz - 1.2f);
-                float hU = SampleHeight(wx, wz + 1.2f);
-                normals[idx] = new Vector3(hL - hR, 2.4f, hD - hU).Normalized();
+                float hL = SampleHeight(wx - 1.4f, wz);
+                float hR = SampleHeight(wx + 1.4f, wz);
+                float hD = SampleHeight(wx, wz - 1.4f);
+                float hU = SampleHeight(wx, wz + 1.4f);
+                normals[idx] = new Vector3(hL - hR, 2.8f, hD - hU).Normalized();
                 colors[idx] = SampleBiomeColor(wx, wz, h);
             }
         }
@@ -450,27 +779,28 @@ public partial class ChallengeDungeonArena3D : Node3D
     {
         float lx = worldX - ArenaCenterX;
         float lz = worldZ - ArenaCenterZ;
-        float dist = MathF.Sqrt(lx * lx + lz * lz);
 
         Color floor = Plan.Biome switch
         {
-            ChallengeBiomeKind.RuskaBloodWoods => new Color(0.24f, 0.25f, 0.22f),
-            ChallengeBiomeKind.FrozenTarnBasin => new Color(0.32f, 0.42f, 0.50f),
-            ChallengeBiomeKind.KontioGraniteRavine => new Color(0.28f, 0.27f, 0.30f),
-            ChallengeBiomeKind.MustanevaBlightFen => new Color(0.20f, 0.29f, 0.31f),
-            _ => new Color(0.46f, 0.54f, 0.64f)
+            ChallengeBiomeKind.RuskaBloodWoods => new Color(0.28f, 0.27f, 0.22f),
+            ChallengeBiomeKind.FrozenTarnBasin => new Color(0.35f, 0.46f, 0.54f),
+            ChallengeBiomeKind.KontioGraniteRavine => new Color(0.32f, 0.30f, 0.34f),
+            ChallengeBiomeKind.MustanevaBlightFen => new Color(0.22f, 0.33f, 0.35f),
+            _ => new Color(0.48f, 0.56f, 0.66f)
         };
 
-        // Trail leading south-to-north through the pocket valley
-        if (MathF.Abs(lx) < 5.5f && MathF.Abs(lz) < 80f)
+        float carveDist = ComputeCarveSignedDistance(lx, lz);
+        if (carveDist > 0.2f || height > 5.8f)
         {
-            floor = floor.Lerp(new Color(0.36f, 0.38f, 0.44f), 0.72f);
+            Color ridgeWall = new Color(0.11f, 0.13f, 0.17f);
+            float ridgeT = MathF.Max(SmoothStep(0.2f, 5.0f, carveDist), SmoothStep(5.8f, 11.5f, height));
+            return floor.Lerp(ridgeWall, ridgeT * 0.92f);
         }
 
-        // Rocky cliff border
-        if (dist > 78f || height > 6.5f)
+        // Subtle brighter pathway down corridor centers
+        if (carveDist < -4.2f)
         {
-            floor = floor.Lerp(new Color(0.18f, 0.20f, 0.26f), SmoothStep(76f, 92f, dist));
+            floor = floor.Lerp(new Color(0.40f, 0.42f, 0.48f), 0.38f);
         }
 
         return floor;
@@ -478,6 +808,40 @@ public partial class ChallengeDungeonArena3D : Node3D
 
     private void BuildBiomeScenery()
     {
+        EnsureLayoutBuilt();
+
+        // Spawn hidden exploration rewards in side alcoves (work in headless self-tests too!)
+        Vector3 v1 = new(ArenaCenterX + _vaultAlcove1Local.X, 0f, ArenaCenterZ + _vaultAlcove1Local.Y);
+        v1.Y = SampleHeight(v1.X, v1.Z);
+        RunicCache3D vault1 = RunicCache3D.Create(
+            $"rift_vault1_{Plan.Seed}_{Plan.AreaLevel}",
+            $"{Plan.DungeonTitle} Side-Vault Chest",
+            Plan.AreaLevel,
+            v1,
+            yaw: 0.4f,
+            isMasteryChest: false);
+        AddChild(vault1);
+        _extraNodes.Add(vault1);
+
+        Vector3 v2 = new(ArenaCenterX + _vaultAlcove2Local.X, 0f, ArenaCenterZ + _vaultAlcove2Local.Y);
+        v2.Y = SampleHeight(v2.X, v2.Z);
+        RunicCache3D vault2 = RunicCache3D.Create(
+            $"rift_vault2_{Plan.Seed}_{Plan.AreaLevel}",
+            $"{Plan.DungeonTitle} Relic Cache",
+            Plan.AreaLevel,
+            v2,
+            yaw: -0.6f,
+            isMasteryChest: false);
+        AddChild(vault2);
+        _extraNodes.Add(vault2);
+
+        Vector3 shPos = new(ArenaCenterX + _shrineAlcoveLocal.X, 0f, ArenaCenterZ + _shrineAlcoveLocal.Y);
+        shPos.Y = SampleHeight(shPos.X, shPos.Z);
+        SeitaBlessingKind shrineKind = (SeitaBlessingKind)(1 + (Math.Abs(Plan.Seed) % 3));
+        SeitaShrine3D shrine = SeitaShrine3D.Create($"rift_seita_{Plan.Seed}", shrineKind, shPos, yaw: 0.3f);
+        AddChild(shrine);
+        _extraNodes.Add(shrine);
+
         if (RenderingServer.GetRenderingDevice() is null)
         {
             return;
@@ -486,15 +850,18 @@ public partial class ChallengeDungeonArena3D : Node3D
         NordicPbrLibrary.EnsureInitialized();
         var rng = new Random(Plan.Seed ^ 0x5A17);
 
-        // Sealed entry monolith arch (visual reminder: no portals inside!)
-        Vector3 gatePos = EntranceSpawnWorldPosition + new Vector3(0f, 0f, 6.2f);
-        gatePos.Y = SampleHeight(gatePos.X, gatePos.Z);
-        AddPropMesh(new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone,
-            gatePos + new Vector3(-2.1f, 2.0f, 0f), withCollider: true);
-        AddPropMesh(new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone,
-            gatePos + new Vector3(2.1f, 2.0f, 0f), withCollider: true);
-        AddPropMesh(new BoxMesh { Size = new Vector3(5.6f, 0.85f, 1.1f) }, NordicPbrLibrary.BlackRoutamuuriStone,
-            gatePos + new Vector3(0f, 4.25f, 0f), withCollider: false);
+        // Sealed entry monolith arch behind the entrance point
+        Vector2 backDir = (_entryLocal - _packCentersLocal[0]).Normalized();
+        float gateX = EntranceSpawnWorldPosition.X + backDir.X * 7.5f;
+        float gateZ = EntranceSpawnWorldPosition.Z + backDir.Y * 7.5f;
+        Vector3 gatePos = new(gateX, SampleHeight(gateX, gateZ), gateZ);
+        float gateYaw = MathF.Atan2(-backDir.X, -backDir.Y);
+        Node3D gateArch = new() { Name = "SealedEntryArch", Position = gatePos, Rotation = new Vector3(0f, gateYaw, 0f) };
+        AddChild(gateArch);
+        _extraNodes.Add(gateArch);
+        AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(-2.1f, 2.0f, 0f), withCollider: true);
+        AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(2.1f, 2.0f, 0f), withCollider: true);
+        AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(5.6f, 0.85f, 1.1f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(0f, 4.25f, 0f), withCollider: false);
 
         var brazierFlameMat = new StandardMaterial3D
         {
@@ -504,42 +871,46 @@ public partial class ChallengeDungeonArena3D : Node3D
             EmissionEnergyMultiplier = 2.6f
         };
 
-        // Torches along central valley leading to Boss Sanctum
-        for (int t = -2; t <= 2; t++)
+        // Torches at major crossroads & winding canyons
+        foreach (Vector2 tl in _torchPositionsLocal)
         {
-            float tz = ArenaCenterZ + (t * 24f);
-            float tx = ArenaCenterX + ((t % 2 == 0) ? -6.8f : 6.8f);
+            float tx = ArenaCenterX + tl.X;
+            float tz = ArenaCenterZ + tl.Y;
             float ty = SampleHeight(tx, tz);
-            AddPropMesh(new CylinderMesh { TopRadius = 0.24f, BottomRadius = 0.34f, Height = 1.4f },
+            AddPropMeshTo(this, new CylinderMesh { TopRadius = 0.24f, BottomRadius = 0.34f, Height = 1.4f },
                 NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(tx, ty + 0.7f, tz), withCollider: true);
-            AddPropMesh(new SphereMesh { Radius = 0.24f }, brazierFlameMat,
+            AddPropMeshTo(this, new SphereMesh { Radius = 0.24f }, brazierFlameMat,
                 new Vector3(tx, ty + 1.52f, tz), withCollider: false);
             AddChild(new OmniLight3D
             {
                 LightColor = new Color(1.0f, 0.68f, 0.28f),
-                LightEnergy = 2.2f,
-                OmniRange = 14f,
+                LightEnergy = 2.1f,
+                OmniRange = 15f,
                 Position = new Vector3(tx, ty + 2.0f, tz)
             });
         }
 
-        // Perimeter boulders & deadfall trees around playable ring
-        for (int i = 0; i < 42; i++)
+        // Biome spruces & boulders along canyon ridge skirts (never blocking walkable corridor centers)
+        int placedProps = 0;
+        for (int attempt = 0; attempt < 260 && placedProps < 85; attempt++)
         {
-            float ang = (float)rng.NextDouble() * Mathf.Tau;
-            float rad = Mathf.Lerp(26f, 82f, (float)rng.NextDouble());
-            float px = ArenaCenterX + MathF.Cos(ang) * rad;
-            float pz = ArenaCenterZ + MathF.Sin(ang) * rad;
-            if (MathF.Abs(px - ArenaCenterX) < 8.5f && MathF.Abs(pz - ArenaCenterZ) < 82f)
+            float lx = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float lz = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float carve = ComputeCarveSignedDistance(lx, lz);
+            if (carve < -3.0f || carve > 4.5f)
             {
                 continue;
             }
-            float py = SampleHeight(px, pz);
 
-            if (i % 3 == 0)
+            float px = ArenaCenterX + lx;
+            float pz = ArenaCenterZ + lz;
+            float py = SampleHeight(px, pz);
+            placedProps++;
+
+            if (placedProps % 3 == 0)
             {
-                float r = Mathf.Lerp(1.1f, 2.2f, (float)rng.NextDouble());
-                AddPropMesh(new SphereMesh { Radius = r, Height = r * 1.4f, RadialSegments = 8, Rings = 4 },
+                float r = Mathf.Lerp(1.2f, 2.5f, (float)rng.NextDouble());
+                AddPropMeshTo(this, new SphereMesh { Radius = r, Height = r * 1.4f, RadialSegments = 8, Rings = 4 },
                     NordicPbrLibrary.GraniteRock, new Vector3(px, py + r * 0.4f, pz), withCollider: true);
             }
             else
@@ -547,10 +918,10 @@ public partial class ChallengeDungeonArena3D : Node3D
                 Material treeMat = Plan.Biome is ChallengeBiomeKind.FrozenTarnBasin or ChallengeBiomeKind.RoutamuuriFrostSanctum
                     ? NordicPbrLibrary.FrostedPineNeedles
                     : NordicPbrLibrary.PineNeedles;
-                float s = Mathf.Lerp(0.9f, 1.45f, (float)rng.NextDouble());
-                AddPropMesh(new CylinderMesh { TopRadius = 0.14f * s, BottomRadius = 0.28f * s, Height = 5.5f * s },
+                float s = Mathf.Lerp(0.95f, 1.55f, (float)rng.NextDouble());
+                AddPropMeshTo(this, new CylinderMesh { TopRadius = 0.14f * s, BottomRadius = 0.28f * s, Height = 5.5f * s },
                     NordicPbrLibrary.PineBark, new Vector3(px, py + 2.75f * s, pz), withCollider: true);
-                AddPropMesh(new CylinderMesh { TopRadius = 0.08f, BottomRadius = 1.65f * s, Height = 5.0f * s },
+                AddPropMeshTo(this, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 1.65f * s, Height = 5.0f * s },
                     treeMat, new Vector3(px, py + 5.8f * s, pz), withCollider: false);
             }
         }
@@ -558,27 +929,18 @@ public partial class ChallengeDungeonArena3D : Node3D
 
     private void SpawnDungeonEnemies()
     {
+        EnsureLayoutBuilt();
         Node host = LaplandWorldBuilder.Instance ?? GetParent() ?? (Node)this;
         var rng = new Random(Plan.Seed ^ 0x1337);
         int[] pool = Plan.MobArchetypeIds.Length > 0
             ? Plan.MobArchetypeIds
             : new[] { (int)EnemyArchetype.RabidTimberWolf, (int)EnemyArchetype.OutlawHighwayman, (int)EnemyArchetype.VikingRaider };
 
-        // 5 encounter clusters progressing north through the pocket valley
-        Vector2[] clusterOffsets =
-        {
-            new(-16f, 42f),
-            new(18f, 26f),
-            new(-12f, 2f),
-            new(16f, -18f),
-            new(0f, -38f)
-        };
-
         for (int i = 0; i < Plan.MobCount; i++)
         {
-            Vector2 cOff = clusterOffsets[i % clusterOffsets.Length];
+            Vector2 cOff = _packCentersLocal[i % _packCentersLocal.Count];
             float ang = (float)rng.NextDouble() * Mathf.Tau;
-            float rad = Mathf.Lerp(2.2f, 9.5f, (float)rng.NextDouble());
+            float rad = Mathf.Lerp(1.8f, 6.2f, (float)rng.NextDouble());
             float ex = ArenaCenterX + cOff.X + MathF.Cos(ang) * rad;
             float ez = ArenaCenterZ + cOff.Y + MathF.Sin(ang) * rad;
             float ey = SampleHeight(ex, ez);
@@ -595,7 +957,7 @@ public partial class ChallengeDungeonArena3D : Node3D
             _spawnedEnemies.Add(mob);
         }
 
-        // Guarding Yellow Rare Boss at BossSanctumWorldPosition
+        // Guarding Yellow Rare Boss hidden in its Sanctum Alcove until discovered!
         EnemyArchetype bossArch = (EnemyArchetype)Plan.BossArchetypeId;
         ChampionAffixKind aff1 = (ChampionAffixKind)Math.Clamp(Plan.BossAffix1Id, 1, 5);
         ChampionAffixKind aff2 = (ChampionAffixKind)Math.Clamp(Plan.BossAffix2Id, 1, 5);
@@ -615,9 +977,9 @@ public partial class ChallengeDungeonArena3D : Node3D
         _spawnedEnemies.Add(boss);
     }
 
-    private void AddPropMesh(Mesh mesh, Material mat, Vector3 pos, bool withCollider)
+    private static void AddPropMeshTo(Node3D targetParent, Mesh mesh, Material mat, Vector3 pos, bool withCollider)
     {
-        AddChild(new MeshInstance3D
+        targetParent.AddChild(new MeshInstance3D
         {
             Mesh = mesh,
             MaterialOverride = mat,
@@ -642,8 +1004,21 @@ public partial class ChallengeDungeonArena3D : Node3D
         }
 
         var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = pos };
-        AddChild(body);
+        targetParent.AddChild(body);
         body.AddChild(new CollisionShape3D { Shape = shape });
+    }
+
+    private static float DistancePointToSegment2D(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float lenSq = ab.LengthSquared();
+        if (lenSq < 0.0001f)
+        {
+            return p.DistanceTo(a);
+        }
+
+        float t = Mathf.Clamp((p - a).Dot(ab) / lenSq, 0f, 1f);
+        return p.DistanceTo(a + ab * t);
     }
 
     private static float SmoothStep(float edge0, float edge1, float x)

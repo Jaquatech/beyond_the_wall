@@ -9,9 +9,9 @@ namespace BeyondTheWall.UI;
 
 /// <summary>
 /// Town Elder Otso's D&amp;D Challenge Rift Console &amp; Portal Archive (<c>[E]</c> at Kylänvanhin Otso or
-/// Rovakylä's Elder Portal Arch). Allows choosing a Dungeon Level (1–25), generating randomized frontier
-/// tales and biomes for 1,000 Gold, entering active single-life rifts, and inspecting detailed run stats
-/// and coaching tips from past expeditions.
+/// Rovakylä's Elder Portal Arch). Allows choosing a Dungeon Level (1–25), rerolling biome/story/boss previews
+/// for free, materializing uncharted <c>440m × 440m</c> canyon labyrinths for 1,000 Gold, entering active
+/// single-life rifts, and inspecting detailed run stats and coaching tips from past expeditions.
 /// </summary>
 public partial class ElderDungeonPanel : Control
 {
@@ -24,6 +24,7 @@ public partial class ElderDungeonPanel : Control
 
     private Label _goldLabel = null!;
     private Label _selectedLevelBadge = null!;
+    private FramedArtBannerControl _biomeArtBanner = null!;
     private RichTextLabel _storyDetailText = null!;
     private PanelContainer _activePortalBanner = null!;
     private Label _activePortalBannerLabel = null!;
@@ -40,7 +41,7 @@ public partial class ElderDungeonPanel : Control
     {
         ProcessMode = ProcessModeEnum.Always;
         Visible = false;
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
 
         BuildLayout();
@@ -70,11 +71,11 @@ public partial class ElderDungeonPanel : Control
     }
 
     /// <summary>
-    /// Refreshes gold balance, previewed story card, portal controls, and Challenge Run History cards.
+    /// Refreshes gold balance, biome illustration, previewed story card, portal controls, and Run History cards.
     /// </summary>
     public void Refresh()
     {
-        if (_goldLabel is null || !Visible && _previewPlan is null)
+        if (_goldLabel is null || (!Visible && _previewPlan is null))
         {
             return;
         }
@@ -86,15 +87,25 @@ public partial class ElderDungeonPanel : Control
         _selectedLevelBadge.Text = $"Lv {_selectedLevel}";
         _previewPlan ??= ChallengeDungeonService.GeneratePreviewPlan(_selectedLevel);
 
+        if (_biomeArtBanner is not null)
+        {
+            _biomeArtBanner.ArtResPath = GetArtPathForBiome(_previewPlan.Biome);
+            _biomeArtBanner.QueueRedraw();
+        }
+
         string biomeName = FormatBiomeName(_previewPlan.Biome);
+        string affixes = !string.IsNullOrWhiteSpace(_previewPlan.BossAffixesSummary)
+            ? $"  [lb]★ {UiThemeHelper.EscapeBbcode(_previewPlan.BossAffixesSummary)}[rb]"
+            : string.Empty;
+
         _storyDetailText.Text =
-            $"[b][font_size=18][color=#ffd257]{UiThemeHelper.EscapeBbcode(_previewPlan.DungeonTitle)}[/color][/font_size][/b]\n" +
-            $"[color=#7ee2ff]Biome: {UiThemeHelper.EscapeBbcode(biomeName)}  •  Target Level {_previewPlan.AreaLevel}[/color]\n\n" +
+            $"[b][font_size=19][color=#ffd257]{UiThemeHelper.EscapeBbcode(_previewPlan.DungeonTitle)}[/color][/font_size][/b]\n" +
+            $"[color=#7ee2ff]Biome: {UiThemeHelper.EscapeBbcode(biomeName)}  •  440m × 440m Uncharted Labyrinth  •  Seed #{_previewPlan.Seed}[/color]\n\n" +
             $"[color=#ece5d4]{_previewPlan.ElderStoryText}[/color]\n\n" +
             $"[color=#e5c46b][b]Encounter Roster:[/b][/color] [color=#d8d4ca]{_previewPlan.MobCount} Foes ({UiThemeHelper.EscapeBbcode(_previewPlan.MobRosterSummary)})[/color]\n" +
-            $"[color=#ffd257][b]Yellow Overlord:[/b] {UiThemeHelper.EscapeBbcode(_previewPlan.BossName)}  [lb]★ RARE YELLOW BOSS[rb][/color]\n\n" +
-            "[color=#ff7a70][b]☠ Hardcore Rift Rules:[/b] No Waystone Portals [lb]V[rb], Forge [lb]F[rb], or Stash [lb]B[rb] inside. " +
-            "You have 1 Life — dying returns you to Rovakylä and permanently seals this rift![/color]";
+            $"[color=#ffd257][b]Yellow Overlord:[/b] {UiThemeHelper.EscapeBbcode(_previewPlan.BossName)}  [lb]★ RARE BOSS[rb]{affixes}[/color]\n" +
+            "[color=#6ee892][b]Exploration & Victory Spoils:[/b] Winding canyons hide Side-Vault Chests & a Seita Shrine inside Fog-of-War. Slaying the Boss summons your Personal Class Strongbox [lb]B[rb] & Golden Return Portal [lb]E[rb]![/color]\n" +
+            "[color=#ff7a70][b]☠ Hardcore Rift Rules:[/b] No Waystone Portals [lb]V[rb] or Forge [lb]F[rb] inside. 1 Life Only — dying returns you to Rovakylä & seals this rift forever![/color]";
 
         bool portalOpen = ChallengeDungeonService.IsPortalOpen && ChallengeDungeonService.ActivePlan is not null;
         bool insideDungeon = ChallengeDungeonService.IsPlayerInsideDungeon;
@@ -133,24 +144,28 @@ public partial class ElderDungeonPanel : Control
     private void BuildLayout()
     {
         var backdrop = new ColorRect { Color = new Color(0.02f, 0.025f, 0.035f, 0.80f) };
-        backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
+        backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(backdrop);
 
         var margin = new MarginContainer();
-        margin.SetAnchorsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 44);
-        margin.AddThemeConstantOverride("margin_right", 44);
-        margin.AddThemeConstantOverride("margin_top", 28);
-        margin.AddThemeConstantOverride("margin_bottom", 28);
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        margin.AddThemeConstantOverride("margin_left", 56);
+        margin.AddThemeConstantOverride("margin_right", 56);
+        margin.AddThemeConstantOverride("margin_top", 32);
+        margin.AddThemeConstantOverride("margin_bottom", 32);
         AddChild(margin);
 
-        var frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        var frame = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
         frame.AddThemeStyleboxOverride(
             "panel",
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 2, 6, 18, 16));
         margin.AddChild(frame);
 
-        var rootVBox = new VBoxContainer();
+        var rootVBox = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         rootVBox.AddThemeConstantOverride("separation", 10);
         frame.AddChild(rootVBox);
 
@@ -246,9 +261,31 @@ public partial class ElderDungeonPanel : Control
         };
         lvlRow.AddChild(matchHeroBtn);
 
-        // Story Card
+        // Biome Painted Storyboard Illustration Banner
+        var artCard = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(0f, 118f)
+        };
+        artCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.BronzeBorder, 1, 4, 3, 3));
+        col.AddChild(artCard);
+
+        _biomeArtBanner = new FramedArtBannerControl
+        {
+            ArtResPath = "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
+            FrameColor = UiThemeHelper.BronzeBorder,
+            BottomScrimFraction = 0.28f,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        artCard.AddChild(_biomeArtBanner);
+
+        // Story Card (tall expanded lore + encounter roster)
         var storyFrame = new PanelContainer
         {
+            CustomMinimumSize = new Vector2(0f, 240f),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
@@ -265,7 +302,9 @@ public partial class ElderDungeonPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        _storyDetailText.AddThemeFontSizeOverride("normal_font_size", 14);
+        _storyDetailText.AddThemeFontSizeOverride("normal_font_size", 15);
+        _storyDetailText.AddThemeFontSizeOverride("bold_font_size", 15);
+        _storyDetailText.AddThemeFontSizeOverride("italics_font_size", 15);
         _storyDetailText.AddThemeColorOverride("default_color", UiThemeHelper.ParchmentText);
         storyFrame.AddChild(_storyDetailText);
 
@@ -292,15 +331,16 @@ public partial class ElderDungeonPanel : Control
 
         _rerollButton = new Button
         {
-            Text = "↻ Reroll Elder Tale (Free)",
-            CustomMinimumSize = new Vector2(180f, 38f)
+            Text = "↻ Reroll Tale, Biome & Boss (Free)",
+            TooltipText = "Free Preview Reroll: Conjures a different Biome, 440m Labyrinth Seed, Monster Pack Mix, and Yellow Overlord before spending 1,000 Gold.",
+            CustomMinimumSize = new Vector2(236f, 40f)
         };
         UiThemeHelper.ApplyButtonTheme(_rerollButton, isPrimary: false, fontSize: 13);
         _rerollButton.Pressed += () =>
         {
-            _previewPlan = ChallengeDungeonService.GeneratePreviewPlan(_selectedLevel);
-            _statusMessage = $"Elder Otso conjured a fresh tale: {_previewPlan.DungeonTitle}.";
-            _statusColor = UiThemeHelper.PaleGoldText;
+            _previewPlan = ChallengeDungeonService.GeneratePreviewPlan(_selectedLevel, avoidBiome: _previewPlan?.Biome);
+            _statusMessage = $"↻ Rerolled preview: {_previewPlan.DungeonTitle} — Boss {_previewPlan.BossName} ({_previewPlan.BossAffixesSummary})!";
+            _statusColor = UiThemeHelper.CraftedCyan;
             Refresh();
         };
         genRow.AddChild(_rerollButton);
@@ -308,7 +348,7 @@ public partial class ElderDungeonPanel : Control
         _openPortalButton = new Button
         {
             Text = "❖ Open Challenge Portal (1,000 Gold)",
-            CustomMinimumSize = new Vector2(0f, 38f),
+            CustomMinimumSize = new Vector2(0f, 40f),
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
         _openPortalButton.Pressed += OnOpenPortalPressed;
@@ -356,7 +396,9 @@ public partial class ElderDungeonPanel : Control
         var scroll = new ScrollContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 380f),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
         col.AddChild(scroll);
 
@@ -422,9 +464,9 @@ public partial class ElderDungeonPanel : Control
         {
             _summaryStatsLabel.Text = "Runs: 0  •  Victories: 0 (0%)  •  Highest Lv Cleared: —  •  Best Avg DPS: —";
             Label emptyLbl = UiThemeHelper.CreateStyledLabel(
-                "No Challenge Rift runs logged yet.\nGenerate a portal (1,000 Gold) on the left and step inside! Every Victory or Defeat records DPS, damage taken, potions used, dodges landed, fatal blow, and tactical tips here.",
+                "No Challenge Rift runs logged yet.\nUse '↻ Reroll Tale, Biome & Boss' for free until you like the encounter, click '❖ Open Challenge Portal (1,000 Gold)', and step inside!",
                 UiThemeHelper.MutedText,
-                13,
+                14,
                 wrap: true);
             _historyListContainer.AddChild(emptyLbl);
             return;
@@ -470,7 +512,7 @@ public partial class ElderDungeonPanel : Control
             Label row1 = UiThemeHelper.CreateStyledLabel(
                 $"Run #{rec.RunNumber}  •  {badge}  •  {rec.DungeonTitle}  •  {dur}",
                 accent,
-                13,
+                14,
                 wrap: true);
             cardVBox.AddChild(row1);
 
@@ -478,7 +520,7 @@ public partial class ElderDungeonPanel : Control
             Label row2 = UiThemeHelper.CreateStyledLabel(
                 $"Mobs: {rec.MobsSlain}/{rec.TotalMobs}  •  Boss ({rec.BossName}): {bossTxt}  •  Avg DPS: {rec.AverageDps:0.0}",
                 UiThemeHelper.ParchmentText,
-                12,
+                13,
                 wrap: true);
             cardVBox.AddChild(row2);
 
@@ -504,19 +546,28 @@ public partial class ElderDungeonPanel : Control
                 Label tipLbl = UiThemeHelper.CreateStyledLabel(
                     $"★ How to Improve: {rec.ImprovementTip}",
                     UiThemeHelper.GoldAccent,
-                    12,
+                    13,
                     wrap: true);
                 cardVBox.AddChild(tipLbl);
             }
         }
     }
 
+    internal static string GetArtPathForBiome(ChallengeBiomeKind biome) => biome switch
+    {
+        ChallengeBiomeKind.RuskaBloodWoods => "res://Assets/Storyboards/story_ruska_wolves.jpg",
+        ChallengeBiomeKind.FrozenTarnBasin => "res://Assets/Storyboards/story_frozen_inarinlampi.jpg",
+        ChallengeBiomeKind.KontioGraniteRavine => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
+        ChallengeBiomeKind.MustanevaBlightFen => "res://Assets/Storyboards/story_seven_seita.jpg",
+        _ => "res://Assets/Storyboards/story_routamuuri_wall.jpg"
+    };
+
     private static string FormatBiomeName(ChallengeBiomeKind biome) => biome switch
     {
-        ChallengeBiomeKind.RuskaBloodWoods => "Ruska Blood-Birch Hollow",
+        ChallengeBiomeKind.RuskaBloodWoods => "Ruska Blood-Birch Labyrinth",
         ChallengeBiomeKind.FrozenTarnBasin => "Shattered Tarn Ice Basin",
-        ChallengeBiomeKind.KontioGraniteRavine => "Kontio Granite Ravine",
+        ChallengeBiomeKind.KontioGraniteRavine => "Kontio Granite Gorge",
         ChallengeBiomeKind.MustanevaBlightFen => "Kalma's Blight-Fen",
-        _ => "Routamuuri Frost Sanctum"
+        _ => "Routamuuri Permafrost Chasm"
     };
 }

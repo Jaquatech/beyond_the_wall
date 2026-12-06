@@ -104,11 +104,18 @@ public partial class LootPickup3D : Node3D
         if (Kind == LootDropKind.Equipment && Item is not null)
         {
             bool interactPressed = !session.IsUiModalOpen && Input.IsActionJustPressed("jump_interact");
-            if (horizontalDist <= EquipmentCollectRadius || (interactPressed && horizontalDist <= InteractPickupRadius))
+            if ((_pickupBlockCooldown <= 0f && horizontalDist <= EquipmentCollectRadius) ||
+                (interactPressed && horizontalDist <= InteractPickupRadius))
             {
                 CollectEquipment(session, player.TargetCenterGlobal);
             }
         }
+    }
+
+    /// <summary>Temporarily suppresses proximity auto-pickup after manually dropping an item from the backpack.</summary>
+    public void BlockAutoPickup(float seconds = 3.0f)
+    {
+        _pickupBlockCooldown = MathF.Max(_pickupBlockCooldown, MathF.Max(0.25f, seconds));
     }
 
     /// <summary>Configures this pickup to hold an equipment <see cref="ItemData"/>.</summary>

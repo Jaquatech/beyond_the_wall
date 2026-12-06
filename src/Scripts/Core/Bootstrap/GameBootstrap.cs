@@ -872,11 +872,14 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				long goldBeforePortal = riftHero.Gold;
 				ChallengeDungeonPlan riftPlan1 = ChallengeDungeonService.GeneratePreviewPlan(6, forcedSeed: 424242);
+				ChallengeDungeonPlan riftReroll = ChallengeDungeonService.GeneratePreviewPlan(6, forcedSeed: 424243, avoidBiome: riftPlan1.Biome);
 				if (string.IsNullOrWhiteSpace(riftPlan1.ElderStoryText) ||
-					riftPlan1.MobCount < 18 ||
-					string.IsNullOrWhiteSpace(riftPlan1.BossName))
+					riftPlan1.MobCount < 28 ||
+					string.IsNullOrWhiteSpace(riftPlan1.BossName) ||
+					string.IsNullOrWhiteSpace(riftPlan1.BossAffixesSummary) ||
+					riftReroll.Biome == riftPlan1.Biome)
 				{
-					throw new InvalidOperationException("ChallengeDungeonService.GeneratePreviewPlan did not produce a valid D&D encounter plan.");
+					throw new InvalidOperationException("ChallengeDungeonService.GeneratePreviewPlan did not produce a valid D&D labyrinth encounter plan or rotate biome on reroll.");
 				}
 
 				if (!ChallengeDungeonService.TryOpenChallengePortal(riftPlan1, out string openRiftErr))
@@ -885,9 +888,10 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				if (riftHero.Gold != goldBeforePortal - ChallengeDungeonService.PortalGenerationGoldCost ||
 					!ChallengeDungeonService.IsPortalOpen ||
-					ChallengeDungeonService.ActiveArena is not { IsBossAlive: true, AliveMobCount: >= 18 })
+					ChallengeDungeonService.ActiveArena is not { IsBossAlive: true, AliveMobCount: >= 28 } ||
+					ChallengeDungeonArena3D.ArenaHalfExtent < 200f)
 				{
-					throw new InvalidOperationException("Challenge Rift portal state or 1,000g fee deduction mismatch.");
+					throw new InvalidOperationException("Challenge Rift portal state, 440m labyrinth bounds, or 1,000g fee deduction mismatch.");
 				}
 
 				if (!ChallengeDungeonService.TryEnterActivePortal(out string enterRiftErr))
@@ -898,9 +902,11 @@ namespace BeyondTheWall.Core.Bootstrap
 					!ChallengeDungeonService.ActiveArena.IsInsideBounds(player.GlobalPosition) ||
 					MathF.Abs(world.SampleLaplandHeight(player.GlobalPosition.X, player.GlobalPosition.Z) -
 						ChallengeDungeonService.ActiveArena.SampleHeight(player.GlobalPosition.X, player.GlobalPosition.Z)) > 0.05f ||
-					GameUiRoot.IsPlayerInTownForForge())
+					GameUiRoot.IsPlayerInTownForForge() ||
+					GameUiRoot.IsPlayerAbleToUseStash() ||
+					ChallengeDungeonService.ActiveArena.BossSanctumDiscovered)
 				{
-					throw new InvalidOperationException("Entering Challenge Rift did not place hero on pocket dungeon terrain or seal town forge/portals.");
+					throw new InvalidOperationException("Entering Challenge Rift did not place hero on 440m pocket dungeon terrain, hide Boss Sanctum in Fog-of-War, or seal town forge/stash.");
 				}
 
 				ChallengeDungeonService.RecordPlayerDamageDealt(420f);
@@ -933,10 +939,13 @@ namespace BeyondTheWall.Core.Bootstrap
 				ChallengeDungeonService.RecordDungeonEnemySlain(isBoss: true);
 				if (!ChallengeDungeonService.IsVictoryReturnReady ||
 					ChallengeDungeonService.ActiveArena is null ||
+					!ChallengeDungeonService.ActiveArena.BossSanctumDiscovered ||
+					!GameUiRoot.IsPlayerAbleToUseStash() ||
+					!world.IsPlayerNearTownStash(ChallengeDungeonService.ActiveArena.VictoryStashWorldPosition) ||
 					!world.IsPlayerNearVictoryExitPortal(ChallengeDungeonService.ActiveArena.ExitPortalWorldPosition) ||
 					!riftHero.ChallengeRunHistory.Any(r => r.Outcome == ChallengeRunOutcome.Victory && r.BossSlain))
 				{
-					throw new InvalidOperationException("Slaying Yellow Rift Boss did not unlock Victory Return Portal and log Victory telemetry.");
+					throw new InvalidOperationException("Slaying Yellow Rift Boss did not summon Victory Strongbox, reveal Boss Sanctum, unlock Stash [B], or open Golden Return Portal.");
 				}
 				if (!ChallengeDungeonService.ReturnPlayerToTownAfterVictory() ||
 					ChallengeDungeonService.IsPlayerInsideDungeon ||
@@ -1155,7 +1164,38 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException($"Deterministic TryCraftMod or 1/1 temper lock check failed: {temperOkMsg}");
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, Elder Challenge Rifts, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 32. Expanded ~2x Rovakyla Village Hub & Inventory Bag Drop-to-Ground
+				if (LaplandWorldBuilder.RovakylaTownForgeRadius < 50.0f ||
+					world.ForgeWorldPosition.DistanceTo(world.StashWorldPosition) < 20.0f)
+				{
+					throw new InvalidOperationException("Rovakyla Village spacing did not expand to 2x spacious hub radii.");
+				}
+				if (riftHero.InventoryItems.Count < GameSession.MaxInventoryCapacity)
+				{
+					var dropTargetItem = new ItemData
+					{
+						InstanceId = Guid.NewGuid(),
+						TemplateId = "drop_test_ring",
+						DisplayName = "Drop Test Band",
+						Slot = EquipmentSlot.Ring1,
+						Rarity = ItemRarity.Magic,
+						RequiredLevel = 1,
+						ItemPower = 50,
+						BaseStatValue = 5f,
+						Affixes = new List<ItemAffix>()
+					};
+					riftHero.InventoryItems.Add(dropTargetItem);
+					int countBeforeDrop = riftHero.InventoryItems.Count;
+					if (!session.TryDropInventoryItem(dropTargetItem.InstanceId, out ItemData? droppedObj) ||
+						droppedObj?.InstanceId != dropTargetItem.InstanceId ||
+						riftHero.InventoryItems.Count != countBeforeDrop - 1 ||
+						!GetTree().GetNodesInGroup("world_loot_drops").OfType<LootPickup3D>().Any(d => d.Item?.InstanceId == dropTargetItem.InstanceId))
+					{
+						throw new InvalidOperationException("TryDropInventoryItem failed to remove bag item or spawn world LootPickup3D drop.");
+					}
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

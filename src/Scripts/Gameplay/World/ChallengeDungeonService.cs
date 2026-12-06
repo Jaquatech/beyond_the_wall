@@ -108,28 +108,43 @@ public static class ChallengeDungeonService
     /// <summary>
     /// Generates a deterministic D&amp;D frontier tale, biome, existing-enemy pack mix, and Yellow Rare Boss for <paramref name="areaLevel"/>.
     /// </summary>
-    public static ChallengeDungeonPlan GeneratePreviewPlan(int areaLevel, int? forcedSeed = null)
+    public static ChallengeDungeonPlan GeneratePreviewPlan(
+        int areaLevel,
+        int? forcedSeed = null,
+        ChallengeBiomeKind? avoidBiome = null)
     {
         int clampedLvl = Math.Clamp(areaLevel, MinDungeonLevel, MaxDungeonLevel);
         int seed = forcedSeed ?? Random.Shared.Next(10000, 999999);
         var rng = new Random(seed ^ (clampedLvl * 7919));
 
-        ChallengeBiomeKind biome = clampedLvl switch
+        ChallengeBiomeKind biome;
+        if (avoidBiome.HasValue && forcedSeed is null)
         {
-            <= 4 => (ChallengeBiomeKind)rng.Next(0, 2),
-            <= 9 => (ChallengeBiomeKind)rng.Next(0, 3),
-            <= 15 => (ChallengeBiomeKind)rng.Next(2, 4),
-            _ => (ChallengeBiomeKind)rng.Next(3, 5)
-        };
+            // Ensure clicking Reroll visibly rotates to a fresh biome & painting
+            int pick = rng.Next(4);
+            int avoided = (int)avoidBiome.Value;
+            biome = (ChallengeBiomeKind)(pick >= avoided ? pick + 1 : pick);
+        }
+        else
+        {
+            biome = (ChallengeBiomeKind)rng.Next(0, 5);
+        }
 
-        string title = biome switch
+        string[] ruskaNames = { "Blood-Birch Labyrinth", "Crimson Hollow Cleft", "Howling Ruska Gorge" };
+        string[] tarnNames = { "Shattered Tarn Chasm", "Black-Ice Maze", "Drowned Fjord Basin" };
+        string[] kontioNames = { "Kontio Granite Labyrinth", "Shattered Cairn Ravine", "Iron-Crag Hollows" };
+        string[] fenNames = { "Kalma's Blight-Mire", "Sunken Seita Fen", "Whispering Bog Sanctum" };
+        string[] frostNames = { "Permafrost Rift Labyrinth", "Rime-Vault Chasm", "Pohjola Frost-Sanctum" };
+
+        string baseName = biome switch
         {
-            ChallengeBiomeKind.RuskaBloodWoods => $"Blood-Birch Hollow [Lv {clampedLvl}]",
-            ChallengeBiomeKind.FrozenTarnBasin => $"Shattered Tarn Basin [Lv {clampedLvl}]",
-            ChallengeBiomeKind.KontioGraniteRavine => $"Kontio Granite Gorge [Lv {clampedLvl}]",
-            ChallengeBiomeKind.MustanevaBlightFen => $"Kalma's Blight-Fen [Lv {clampedLvl}]",
-            _ => $"Permafrost Rift Sanctum [Lv {clampedLvl}]"
+            ChallengeBiomeKind.RuskaBloodWoods => ruskaNames[rng.Next(ruskaNames.Length)],
+            ChallengeBiomeKind.FrozenTarnBasin => tarnNames[rng.Next(tarnNames.Length)],
+            ChallengeBiomeKind.KontioGraniteRavine => kontioNames[rng.Next(kontioNames.Length)],
+            ChallengeBiomeKind.MustanevaBlightFen => fenNames[rng.Next(fenNames.Length)],
+            _ => frostNames[rng.Next(frostNames.Length)]
         };
+        string title = $"{baseName} [Lv {clampedLvl}]";
 
         EnemyArchetype[] bracketPool = clampedLvl switch
         {
@@ -163,15 +178,16 @@ public static class ChallengeDungeonService
         }
 
         string bossName = $"{BossFirstNames[rng.Next(BossFirstNames.Length)]} {BossEpithets[rng.Next(BossEpithets.Length)]}";
+        string affixesSummary = $"{FormatAffixName(aff1)} • {FormatAffixName(aff2)}";
         string omen = OmenOpenings[rng.Next(OmenOpenings.Length)];
         string hook = TaleHooks[rng.Next(TaleHooks.Length)];
-        int mobCount = Math.Clamp(18 + (clampedLvl / 3), 18, 26);
+        int mobCount = Math.Clamp(28 + (clampedLvl / 2), 28, 40);
 
         string rosterSummary = string.Join(" • ", Array.ConvertAll(chosenMobs.ToArray(), id => FormatArchetypeLabel((EnemyArchetype)id)));
         string story =
             $"\"Listen well, Wanderer. {omen} {hook}\"\n\n" +
-            $"\"The Elder marks a level {clampedLvl} trail into {title}. Scouts report {mobCount} roaming foes ({rosterSummary}), " +
-            $"all sworn to the Yellow Overlord [b]{bossName}[/b]. Take no Waystone inside — if the frost claims you, the rift seals forever.\"";
+            $"\"The Elder charts an uncharted level {clampedLvl} labyrinth inside {title}. Scouts report {mobCount} roaming foes ({rosterSummary}) " +
+            $"guarding winding canyons, hidden vaults, and the Yellow Overlord [b]{bossName}[/b]. Take no Waystone inside — slay the Overlord to summon your Personal Class Strongbox & Golden Exit Portal!\"";
 
         return new ChallengeDungeonPlan
         {
@@ -181,11 +197,12 @@ public static class ChallengeDungeonService
             Biome = biome,
             DungeonTitle = title,
             ElderStoryText = story,
-            ObjectiveSummary = $"Clear {mobCount} Frontier Raiders & Slay Yellow Boss {bossName} [★ RARE]",
+            ObjectiveSummary = $"Explore {title} & Slay Yellow Boss {bossName} [★ RARE]",
             BossName = bossName,
             BossArchetypeId = (int)bossArch,
             BossAffix1Id = aff1,
             BossAffix2Id = aff2,
+            BossAffixesSummary = affixesSummary,
             MobCount = mobCount,
             MobArchetypeIds = chosenMobs.ToArray(),
             MobRosterSummary = rosterSummary
@@ -415,13 +432,14 @@ public static class ChallengeDungeonService
         }
 
         _isVictoryReturnReady = true;
+        _activeArena.RevealFogAt(_activeArena.BossSanctumWorldPosition);
         _activeArena.SpawnVictoryExitAndChest();
         ChallengeRunRecord rec = BuildRunRecord(ChallengeRunOutcome.Victory, fatalSummary: "Survived — Boss Slain!");
         PersistRunRecord(rec);
 
         NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 1.0f);
         GameSession.Instance?.PostNotification(
-            $"★ RIFT CLEARED! {_activePlan.BossName} fell in {_elapsedSeconds:0.#}s ({rec.AverageDps:0.#} DPS). Open the Hoard Chest & use the Golden Return Portal [E]!");
+            $"★ RIFT CLEARED! {_activePlan.BossName} fell in {_elapsedSeconds:0.#}s ({rec.AverageDps:0.#} DPS). Strongbox [B], Hoard Chest & Exit [E] summoned!");
         StateChanged?.Invoke();
     }
 
@@ -535,6 +553,13 @@ public static class ChallengeDungeonService
 
     private static void ClosePortalAndCleanupArena()
     {
+        if (BeyondTheWall.UI.WorldMapService.CustomWaypointXZ is { } wp &&
+            MathF.Abs(wp.X - ChallengeDungeonArena3D.ArenaCenterX) <= ChallengeDungeonArena3D.ArenaHalfExtent + 25f &&
+            MathF.Abs(wp.Y - ChallengeDungeonArena3D.ArenaCenterZ) <= ChallengeDungeonArena3D.ArenaHalfExtent + 25f)
+        {
+            BeyondTheWall.UI.WorldMapService.SetCustomWaypoint(null);
+        }
+
         if (_activeArena is not null && GodotObject.IsInstanceValid(_activeArena))
         {
             _activeArena.DespawnAndCleanup();

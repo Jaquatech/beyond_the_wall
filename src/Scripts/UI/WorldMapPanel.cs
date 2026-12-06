@@ -46,6 +46,7 @@ public partial class WorldMapPanel : Control
     private Label _portalModeBannerLabel = null!;
     private FullMapCanvas _mapCanvas = null!;
 
+    private VBoxContainer _overworldDirectorySection = null!;
     private Button _tabWaystonesBtn = null!;
     private Button _tabAreasBtn = null!;
     private VBoxContainer _directoryList = null!;
@@ -288,10 +289,19 @@ public partial class WorldMapPanel : Control
         vbox.AddThemeConstantOverride("separation", 7);
         rightPanel.AddChild(vbox);
 
-        // Top Directory Switcher: Waystone Signposts vs All Frontier Landmarks
+        // Top Directory Switcher: Waystone Signposts vs All Frontier Landmarks (hidden inside Challenge Rifts)
+        _overworldDirectorySection = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 0.92f
+        };
+        _overworldDirectorySection.AddThemeConstantOverride("separation", 7);
+        vbox.AddChild(_overworldDirectorySection);
+
         var tabRow = new HBoxContainer();
         tabRow.AddThemeConstantOverride("separation", 8);
-        vbox.AddChild(tabRow);
+        _overworldDirectorySection.AddChild(tabRow);
 
         _tabWaystonesBtn = new Button
         {
@@ -322,11 +332,10 @@ public partial class WorldMapPanel : Control
         var dirScroll = new ScrollContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 0.92f,
             CustomMinimumSize = new Vector2(0f, 150f),
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        vbox.AddChild(dirScroll);
+        _overworldDirectorySection.AddChild(dirScroll);
 
         _directoryList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _directoryList.AddThemeConstantOverride("separation", 5);
@@ -454,31 +463,59 @@ public partial class WorldMapPanel : Control
             ChallengeDungeonService.ActivePlan is { } riftPlan &&
             ChallengeDungeonService.ActiveArena is { } riftArena)
         {
+            _overworldDirectorySection.Visible = false;
             _headerTitleLabel.Text = $"❖ ELDER CHALLENGE RIFT MAP  —  {riftPlan.DungeonTitle.ToUpperInvariant()}";
             _portalModeBanner.Visible = true;
-            _portalModeBannerLabel.Text =
-                "☠ NO WAYSTONE PORTALS INSIDE CHALLENGE RIFT — Defeat the Yellow Overlord to open the Golden Return Portal!";
+            _portalModeBannerLabel.Text = riftArena.IsBossAlive
+                ? "☠ NO WAYSTONE PORTALS INSIDE CHALLENGE RIFT — Explore the canyons & defeat the Yellow Overlord!"
+                : "★ OVERLORD SLAIN — Use your Personal Strongbox beside the Golden Return Portal [E], or press [B]!";
+
+            _poiPreviewBanner.ArtResPath = ElderDungeonPanel.GetArtPathForBiome(riftPlan.Biome);
+            _poiPreviewBanner.FrameColor = riftArena.IsBossAlive ? UiThemeHelper.GoldAccent : UiThemeHelper.SuccessGreen;
+            _poiPreviewBanner.BottomScrimFraction = 0.30f;
+            _poiPreviewBanner.QueueRedraw();
 
             var live = ChallengeDungeonService.GetLiveHudState();
-            string bossLine = riftArena.IsBossAlive
-                ? $"[color=#ffd257]★ Boss Alive: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)} (North Sanctum)[/color]"
-                : "[color=#5ee27a]✓ Boss Slain! Step into the Golden Return Portal [lb]E[rb]![/color]";
+            string bossLine;
+            if (!riftArena.IsBossAlive)
+            {
+                bossLine = "[color=#5ee27a]✓ Boss Slain! Victory Strongbox [B] & Return Portal [E] await in the Sanctum.[/color]";
+            }
+            else if (riftArena.BossSanctumDiscovered)
+            {
+                bossLine = $"[color=#ffd257]★ Overlord Sanctum Located: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)}[/color]";
+            }
+            else
+            {
+                bossLine = $"[color=#ffd257]★ Uncharted Overlord: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)} — Explore the labyrinth canyons to find the Sanctum![/color]";
+            }
+
+            string affixLine = string.IsNullOrEmpty(riftPlan.BossAffixesSummary)
+                ? string.Empty
+                : $"\n[color=#e5a4ff]Traits: {UiThemeHelper.EscapeBbcode(riftPlan.BossAffixesSummary)}[/color]";
+
             _poiDetailText.Text =
-                $"[b][color=#ffd257]{UiThemeHelper.EscapeBbcode(riftPlan.DungeonTitle)}[/color][/b]\n" +
-                $"[color=#7ee2ff]Seed #{riftPlan.Seed}  •  Foes Slain: {live.MobsSlain}/{live.TotalMobs}[/color]\n" +
-                $"{bossLine}\n\n" +
+                $"[b][color=#ffd257]{UiThemeHelper.EscapeBbcode(riftPlan.DungeonTitle)} [Lv {riftPlan.AreaLevel}][/color][/b]\n" +
+                $"[color=#7ee2ff]Seed #{riftPlan.Seed}  •  Explored: {riftArena.GetExploredPercentage()}%  •  Foes Slain: {live.MobsSlain}/{live.TotalMobs}[/color]\n" +
+                $"{bossLine}{affixLine}\n\n" +
                 $"[color=#e6e1d6]{riftPlan.ElderStoryText}[/color]";
 
             _portalTravelButton.Disabled = true;
             _portalTravelButton.Text = "✕ Waystone Portals Sealed Inside Challenge Rift";
             UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
 
-            _waypointStatusLabel.Text = "Pocket Rift Map — Fog-of-War clears as you advance toward the Northern Boss Sanctum.";
-            _clearWaypointButton.Disabled = true;
+            bool hasPin = WorldMapService.CustomWaypointXZ is not null;
+            _waypointStatusLabel.Text = hasPin
+                ? "Waypoint Pinned inside Rift — Follow the golden beacon on your minimap (Right-Click map to clear)."
+                : "Uncharted Labyrinth — Fog clears as you explore. Left-Click anywhere on the map to pin an exploration marker.";
+            _pinSelectedButton.Disabled = true;
+            _clearWaypointButton.Disabled = !hasPin;
             _mapCanvas?.QueueRedraw();
             return;
         }
 
+        _overworldDirectorySection.Visible = true;
+        _pinSelectedButton.Disabled = _selectedTarget is null;
         _headerTitleLabel.Text = "WORLD MAP & WAYSTONE PORTALS  —  ACT I: LAPLAND FRONTIER";
 
         CharacterSaveData? hero = GameSession.Instance?.ActiveCharacter;
@@ -543,31 +580,59 @@ public partial class WorldMapPanel : Control
             ChallengeDungeonService.ActivePlan is { } riftPlan &&
             ChallengeDungeonService.ActiveArena is { } riftArena)
         {
+            _overworldDirectorySection.Visible = false;
             _headerTitleLabel.Text = $"❖ ELDER CHALLENGE RIFT MAP  —  {riftPlan.DungeonTitle.ToUpperInvariant()}";
             _portalModeBanner.Visible = true;
-            _portalModeBannerLabel.Text =
-                "☠ NO WAYSTONE PORTALS INSIDE CHALLENGE RIFT — Defeat the Yellow Overlord to open the Golden Return Portal!";
+            _portalModeBannerLabel.Text = riftArena.IsBossAlive
+                ? "☠ NO WAYSTONE PORTALS INSIDE CHALLENGE RIFT — Explore the canyons & defeat the Yellow Overlord!"
+                : "★ OVERLORD SLAIN — Use your Personal Strongbox beside the Golden Return Portal [E], or press [B]!";
+
+            _poiPreviewBanner.ArtResPath = ElderDungeonPanel.GetArtPathForBiome(riftPlan.Biome);
+            _poiPreviewBanner.FrameColor = riftArena.IsBossAlive ? UiThemeHelper.GoldAccent : UiThemeHelper.SuccessGreen;
+            _poiPreviewBanner.BottomScrimFraction = 0.30f;
+            _poiPreviewBanner.QueueRedraw();
 
             var live = ChallengeDungeonService.GetLiveHudState();
-            string bossLine = riftArena.IsBossAlive
-                ? $"[color=#ffd257]★ Boss Alive: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)} (North Sanctum)[/color]"
-                : "[color=#5ee27a]✓ Boss Slain! Step into the Golden Return Portal [lb]E[rb]![/color]";
+            string bossLine;
+            if (!riftArena.IsBossAlive)
+            {
+                bossLine = "[color=#5ee27a]✓ Boss Slain! Victory Strongbox [B] & Return Portal [E] await in the Sanctum.[/color]";
+            }
+            else if (riftArena.BossSanctumDiscovered)
+            {
+                bossLine = $"[color=#ffd257]★ Overlord Sanctum Located: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)}[/color]";
+            }
+            else
+            {
+                bossLine = $"[color=#ffd257]★ Uncharted Overlord: {UiThemeHelper.EscapeBbcode(riftPlan.BossName)} — Explore the labyrinth canyons to find the Sanctum![/color]";
+            }
+
+            string affixLine = string.IsNullOrEmpty(riftPlan.BossAffixesSummary)
+                ? string.Empty
+                : $"\n[color=#e5a4ff]Traits: {UiThemeHelper.EscapeBbcode(riftPlan.BossAffixesSummary)}[/color]";
+
             _poiDetailText.Text =
-                $"[b][color=#ffd257]{UiThemeHelper.EscapeBbcode(riftPlan.DungeonTitle)}[/color][/b]\n" +
-                $"[color=#7ee2ff]Seed #{riftPlan.Seed}  •  Foes Slain: {live.MobsSlain}/{live.TotalMobs}[/color]\n" +
-                $"{bossLine}\n\n" +
+                $"[b][color=#ffd257]{UiThemeHelper.EscapeBbcode(riftPlan.DungeonTitle)} [Lv {riftPlan.AreaLevel}][/color][/b]\n" +
+                $"[color=#7ee2ff]Seed #{riftPlan.Seed}  •  Explored: {riftArena.GetExploredPercentage()}%  •  Foes Slain: {live.MobsSlain}/{live.TotalMobs}[/color]\n" +
+                $"{bossLine}{affixLine}\n\n" +
                 $"[color=#e6e1d6]{riftPlan.ElderStoryText}[/color]";
 
             _portalTravelButton.Disabled = true;
             _portalTravelButton.Text = "✕ Waystone Portals Sealed Inside Challenge Rift";
             UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
 
-            _waypointStatusLabel.Text = "Pocket Rift Map — Fog-of-War clears as you advance toward the Northern Boss Sanctum.";
-            _clearWaypointButton.Disabled = true;
+            bool hasPin = WorldMapService.CustomWaypointXZ is not null;
+            _waypointStatusLabel.Text = hasPin
+                ? "Waypoint Pinned inside Rift — Follow the golden beacon on your minimap (Right-Click map to clear)."
+                : "Uncharted Labyrinth — Fog clears as you explore. Left-Click anywhere on the map to pin an exploration marker.";
+            _pinSelectedButton.Disabled = true;
+            _clearWaypointButton.Disabled = !hasPin;
             _mapCanvas?.QueueRedraw();
             return;
         }
 
+        _overworldDirectorySection.Visible = true;
+        _pinSelectedButton.Disabled = _selectedTarget is null;
         _headerTitleLabel.Text = "WORLD MAP & WAYSTONE PORTALS  —  ACT I: LAPLAND FRONTIER";
 
         CharacterSaveData? hero = GameSession.Instance?.ActiveCharacter;
@@ -1084,6 +1149,31 @@ public partial class WorldMapPanel : Control
         {
             if (ChallengeDungeonService.IsPlayerInsideDungeon)
             {
+                const float pad = 16f;
+                float side = MathF.Max(120f, MathF.Min(Size.X - pad * 2f, Size.Y - pad * 2f));
+                Rect2 riftRect = new((Size - new Vector2(side, side)) * 0.5f, new Vector2(side, side));
+                if (@event is InputEventMouseButton { Pressed: true } rmb && riftRect.HasPoint(rmb.Position))
+                {
+                    if (rmb.ButtonIndex == MouseButton.Right)
+                    {
+                        WorldMapService.SetCustomWaypoint(null);
+                        _owner.RefreshDetails();
+                        AcceptEvent();
+                        return;
+                    }
+                    if (rmb.ButtonIndex == MouseButton.Left)
+                    {
+                        Vector2 uv = (rmb.Position - riftRect.Position) / riftRect.Size;
+                        float wx = (ChallengeDungeonArena3D.ArenaCenterX - ChallengeDungeonArena3D.ArenaHalfExtent)
+                            + uv.X * (ChallengeDungeonArena3D.ArenaHalfExtent * 2f);
+                        float wz = (ChallengeDungeonArena3D.ArenaCenterZ - ChallengeDungeonArena3D.ArenaHalfExtent)
+                            + uv.Y * (ChallengeDungeonArena3D.ArenaHalfExtent * 2f);
+                        WorldMapService.SetCustomWaypoint(new Vector2(wx, wz));
+                        _owner.RefreshDetails();
+                        AcceptEvent();
+                        return;
+                    }
+                }
                 return;
             }
 
@@ -1658,11 +1748,14 @@ public partial class WorldMapPanel : Control
             DrawArc(entryPx, 6.0f, 0f, Mathf.Tau, 16, UiThemeHelper.CraftedCyan, 1.8f);
             DrawMapLabelPill(font, mapRect, entryPx + new Vector2(0f, 16f), "Entry Clearing", UiThemeHelper.CraftedCyan, UiThemeHelper.CraftedCyan, 11);
 
-            Vector2 bossPx = ToDungeonPx(mapRect, arena, arena.BossSanctumWorldPosition);
-            Color bossCol = arena.IsBossAlive ? UiThemeHelper.GoldAccent : UiThemeHelper.SuccessGreen;
-            WorldMapService.DrawPoiGlyph(this, bossPx, MapPoiKind.SacredStones, bossCol, 8.0f);
-            string bossTag = arena.IsBossAlive ? $"★ {plan.BossName}" : $"✓ {plan.BossName} [SLAIN]";
-            DrawMapLabelPill(font, mapRect, bossPx + new Vector2(0f, -18f), bossTag, bossCol, bossCol, 11);
+            if (arena.BossSanctumDiscovered || !arena.IsBossAlive)
+            {
+                Vector2 bossPx = ToDungeonPx(mapRect, arena, arena.BossSanctumWorldPosition);
+                Color bossCol = arena.IsBossAlive ? UiThemeHelper.GoldAccent : UiThemeHelper.SuccessGreen;
+                WorldMapService.DrawPoiGlyph(this, bossPx, MapPoiKind.SacredStones, bossCol, 8.0f);
+                string bossTag = arena.IsBossAlive ? $"★ {plan.BossName}" : $"✓ {plan.BossName} [SLAIN]";
+                DrawMapLabelPill(font, mapRect, bossPx + new Vector2(0f, -18f), bossTag, bossCol, bossCol, 11);
+            }
 
             if (ChallengeDungeonService.IsVictoryReturnReady)
             {
@@ -1671,6 +1764,11 @@ public partial class WorldMapPanel : Control
                 DrawArc(exitPx, 7.5f, 0f, Mathf.Tau, 18, UiThemeHelper.GoldAccent, 2.2f);
                 DrawCircle(exitPx, 3.0f, UiThemeHelper.CraftedCyan);
                 DrawMapLabelPill(font, mapRect, exitPx + new Vector2(0f, 17f), "★ Golden Return Portal [E]", UiThemeHelper.GoldAccent, UiThemeHelper.GoldAccent, 11);
+
+                Vector2 stashPx = ToDungeonPx(mapRect, arena, arena.VictoryStashWorldPosition);
+                DrawRect(new Rect2(stashPx - new Vector2(5.5f, 4.2f), new Vector2(11f, 8.4f)), new Color(0.06f, 0.05f, 0.03f, 0.96f), true);
+                DrawRect(new Rect2(stashPx - new Vector2(5.5f, 4.2f), new Vector2(11f, 8.4f)), UiThemeHelper.GoldAccent, false, 1.8f);
+                DrawMapLabelPill(font, mapRect, stashPx + new Vector2(0f, -17f), "❖ Victory Strongbox [B]", UiThemeHelper.GoldAccent, UiThemeHelper.GoldAccent, 10);
             }
 
             PlayerController3D? player = PlayerController3D.Instance;
@@ -1686,6 +1784,15 @@ public partial class WorldMapPanel : Control
                         if (n is EnemyAgent3D enemy && IsInstanceValid(enemy) && enemy.IsAlive && arena.IsInsideBounds(enemy.GlobalPosition))
                         {
                             bool isBoss = enemy.HasMeta("challenge_dungeon_boss");
+                            if (isBoss && !arena.BossSanctumDiscovered)
+                            {
+                                continue;
+                            }
+                            if (!isBoss && !arena.IsWorldPosExplored(enemy.GlobalPosition))
+                            {
+                                continue;
+                            }
+
                             Vector2 eXZ = new(enemy.GlobalPosition.X, enemy.GlobalPosition.Z);
                             if (!isBoss && eXZ.DistanceSquaredTo(playerXZ) > dungeonRadarSq)
                             {
@@ -1707,7 +1814,8 @@ public partial class WorldMapPanel : Control
 
                 foreach (Node n in tree.GetNodesInGroup("runic_caches"))
                 {
-                    if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero && arena.IsInsideBounds(cache.GlobalPosition))
+                    if (n is RunicCache3D cache && IsInstanceValid(cache) && !cache.IsOpenedForActiveHero &&
+                        arena.IsInsideBounds(cache.GlobalPosition) && arena.IsWorldPosExplored(cache.GlobalPosition))
                     {
                         Vector2 cp = ToDungeonPx(mapRect, arena, cache.GlobalPosition);
                         DrawRect(new Rect2(cp - new Vector2(4.5f, 3.5f), new Vector2(9f, 7f)), new Color(0.05f, 0.08f, 0.12f, 0.95f), true);
@@ -1715,13 +1823,46 @@ public partial class WorldMapPanel : Control
                     }
                 }
 
+                foreach (Node n in tree.GetNodesInGroup("seita_shrines"))
+                {
+                    if (n is SeitaShrine3D shrine && IsInstanceValid(shrine) && shrine.IsReady &&
+                        arena.IsInsideBounds(shrine.GlobalPosition) && arena.IsWorldPosExplored(shrine.GlobalPosition))
+                    {
+                        Vector2 sp = ToDungeonPx(mapRect, arena, shrine.GlobalPosition);
+                        WorldMapService.DrawPoiGlyph(this, sp, MapPoiKind.SacredStones, SeitaShrine3D.GetBlessingAccentColor(shrine.Kind), 5.2f);
+                    }
+                }
+
                 foreach (Node n in tree.GetNodesInGroup("world_loot_drops"))
                 {
-                    if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop) && arena.IsInsideBounds(drop.GlobalPosition))
+                    if (n is LootPickup3D { Kind: LootDropKind.Equipment, Item: { } item } drop && IsInstanceValid(drop) &&
+                        arena.IsInsideBounds(drop.GlobalPosition) && arena.IsWorldPosExplored(drop.GlobalPosition))
                     {
                         Vector2 dp = ToDungeonPx(mapRect, arena, drop.GlobalPosition);
                         DrawCircle(dp, 3.8f, UiThemeHelper.GetRarityColor(item.Rarity));
                     }
+                }
+            }
+
+            if (WorldMapService.CustomWaypointXZ is { } dWp)
+            {
+                Vector3 dWpPos = new(dWp.X, 0f, dWp.Y);
+                if (arena.IsInsideBounds(dWpPos))
+                {
+                    Vector2 wpScreen = ToDungeonPx(mapRect, arena, dWpPos);
+                    if (player is not null)
+                    {
+                        Vector2 pStart = ToDungeonPx(mapRect, arena, player.GlobalPosition);
+                        DrawDashedLine(pStart, wpScreen, new Color(1.0f, 0.86f, 0.36f, 0.72f), 2.0f, 6.0f);
+                    }
+                    Vector2[] pin =
+                    {
+                        wpScreen + new Vector2(0f, -8f),
+                        wpScreen + new Vector2(5.5f, -1.5f),
+                        wpScreen + new Vector2(0f, 6f),
+                        wpScreen + new Vector2(-5.5f, -1.5f)
+                    };
+                    DrawColoredPolygon(pin, UiThemeHelper.GoldAccent);
                 }
             }
 

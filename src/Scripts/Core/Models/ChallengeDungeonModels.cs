@@ -72,6 +72,7 @@ public sealed class ChallengeDungeonPlan
     public int BossArchetypeId { get; init; }
     public int BossAffix1Id { get; init; }
     public int BossAffix2Id { get; init; }
+    public string BossAffixesSummary { get; init; } = string.Empty;
     public int MobCount { get; init; }
     public int[] MobArchetypeIds { get; init; } = Array.Empty<int>();
     public string MobRosterSummary { get; init; } = string.Empty;

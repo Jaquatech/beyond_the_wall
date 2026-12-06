@@ -1101,6 +1101,46 @@ public partial class GameSession : Node
         return true;
     }
 
+    /// <summary>
+    /// Drops an unequipped item from the hero's backpack onto the ground in front of them, freeing a bag slot.
+    /// </summary>
+    public bool TryDropInventoryItem(Guid instanceId, out ItemData? droppedItem)
+    {
+        droppedItem = null;
+        if (ActiveCharacter?.InventoryItems is null)
+        {
+            return false;
+        }
+
+        int idx = ActiveCharacter.InventoryItems.FindIndex(i => i.InstanceId == instanceId);
+        if (idx < 0)
+        {
+            return false;
+        }
+
+        ItemData item = ActiveCharacter.InventoryItems[idx];
+        ActiveCharacter.InventoryItems.RemoveAt(idx);
+        droppedItem = item;
+
+        Node? dropParent = (Node?)BeyondTheWall.Gameplay.World.LaplandWorldBuilder.Instance ?? GetTree()?.CurrentScene;
+        if (dropParent is not null)
+        {
+            BeyondTheWall.Gameplay.Player.PlayerController3D? player = BeyondTheWall.Gameplay.Player.PlayerController3D.Instance;
+            Vector3 dropPos = player is not null && GodotObject.IsInstanceValid(player)
+                ? player.GlobalPosition + (player.FacingForwardFlat * 1.45f)
+                : new Vector3(1.4f, 0f, 0.9f);
+            BeyondTheWall.Gameplay.Enemies.LootPickup3D pickup =
+                BeyondTheWall.Gameplay.Enemies.LootPickup3D.SpawnItemDrop(dropParent, dropPos, item);
+            pickup.BlockAutoPickup(3.0f);
+        }
+
+        SaveActiveCharacter();
+        NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.65f);
+        PostNotification($"Dropped [{item.Rarity}] {item.DisplayName} onto the ground.");
+        InventoryOrEquipmentChanged?.Invoke();
+        return true;
+    }
+
     private bool DepositItemDirectlyToClassStash(ItemData item, bool allowEmergencyTabUnlock)
     {
         if (ActiveClassStash is null)
