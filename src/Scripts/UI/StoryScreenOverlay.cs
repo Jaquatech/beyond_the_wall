@@ -88,6 +88,8 @@ internal sealed partial class StoryCinematicBackdrop : Control
             StoryIllustrationKind.RuskaBirchWolves => "res://Assets/Storyboards/story_ruska_wolves.jpg",
             StoryIllustrationKind.KainuuWatchtower => "res://Assets/Storyboards/story_kainuu_watchtower.jpg",
             StoryIllustrationKind.KontioBearWoods => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
+            StoryIllustrationKind.KultajokiGoldCamp => "res://Assets/Storyboards/story_kultajoki_gold_camp.jpg",
+            StoryIllustrationKind.KultajokiBanditAmbush => "res://Assets/Storyboards/story_kultajoki_bandit_ambush.jpg",
             _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
         };
 

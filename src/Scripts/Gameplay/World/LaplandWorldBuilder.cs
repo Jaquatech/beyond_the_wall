@@ -45,9 +45,25 @@ public partial class LaplandWorldBuilder : Node3D
     private static readonly Vector2 KemijokiCampCenter = new(355f, -195f);
     private static readonly Vector2 TornioCampCenter = new(-360f, -345f);
     private static readonly Vector2 PohjanmaaCampCenter = new(350f, -515f);
+    private static readonly Vector2 GoldDigCenter = new(228f, -238f);
     private static readonly Vector2 CrucibleCenter = new(0f, CrucibleCenterZ);
 
-    // Branching footpath segments linking Rovakylä to East, West, Central, Northern landmarks, and the 3 Outer Outpost Camps.
+    public const float RiverWaterY = 1.2f;
+
+    /// <summary>
+    /// Deterministic meandering centerline Z-coordinate of the Kultajoki River across X = [-480..+480].
+    /// Separates the southern Rovakylä/Ruska/Inarinlampi lowlands from the Kainuu/Tundra fells and Gold Dig.
+    /// </summary>
+    public static float GetRiverCenterZ(float x) =>
+        -208f +
+        26f * MathF.Sin((x - 160f) * 0.0085f) +
+        10f * MathF.Cos(x * 0.018f) -
+        SmoothStep(225f, 360f, x) * 78f;
+
+    public static bool IsInRiverChannel(float x, float z, float halfWidth = 10.5f) =>
+        MathF.Abs(z - GetRiverCenterZ(x)) <= halfWidth;
+
+    // Branching footpath segments linking Rovakylä to East, West, Central, Northern landmarks, Gold Dig, and 3 Outer Outpost Camps.
     private static readonly (Vector2 A, Vector2 B)[] FootpathSegments =
     {
         (new Vector2(0f, 0f), new Vector2(0f, -240f)),
@@ -61,6 +77,8 @@ public partial class LaplandWorldBuilder : Node3D
         (new Vector2(-95f, -135f), BearWoodsCenter),
         (BearWoodsCenter, MireBoardwalkCenter),
         (MireBoardwalkCenter, new Vector2(0f, -640f)),
+        // Kultajoki Gold-Panning Dig spur north across the river bridge
+        (new Vector2(235f, -152f), GoldDigCenter),
         // Outer frontier roads leading out to the 3 Occupied Outpost Camps
         (BirchGroveCenter, new Vector2(235f, -152f)),
         (new Vector2(235f, -152f), new Vector2(328f, -195f)),
@@ -205,6 +223,9 @@ public partial class LaplandWorldBuilder : Node3D
         BuildWesternFrozenTarn();
         BuildKainuuWatchtowerAndBearWoods();
         BuildMustanevaMireAndSeitaCircle();
+        BuildKultajokiRiverAndBridges(hasGpu);
+        BuildGraniteRockFormations();
+        BuildGoldProspectorDigSite(hasGpu);
         BuildNordicForestAndBoulders();
         if (hasGpu)
         {
@@ -857,6 +878,7 @@ public partial class LaplandWorldBuilder : Node3D
             ("cache_inarinlampi_pier", "Inarinlampi Angler's Chest", 4, -99.5f, -143.2f, 1.4f),
             ("cache_viking_drakkar", "Jarl Hrafn's Sea-Chest", 5, -144.2f, -149.2f, 0.7f),
             ("cache_korvatunturi_drift", "Korvatunturi Provision Chest", 4, -47.5f, -94.5f, 0.5f),
+            ("cache_kultajoki_gold", "Bandit-Hoarded Gold Ore Strongbox", 5, 218.0f, -244.0f, 0.35f),
             ("cache_kainuu_watchtower", "Kainuu Garrison Strongbox", 7, 125.0f, -285.8f, 0.0f),
             ("cache_kontio_hollow", "Ancient Kontio Reliquary", 9, -138.0f, -291.5f, 0.8f),
             ("cache_mustaneva_fen", "Mustaneva Sunken Strongbox", 13, -92.5f, -451.5f, -0.4f),
@@ -935,6 +957,14 @@ public partial class LaplandWorldBuilder : Node3D
         {
             return "Mustaneva Frozen Fells (Lv 10–15)";
         }
+        if (pos2D.DistanceTo(GoldDigCenter) < 52f)
+        {
+            return "Kultajoki Gold-Panning Dig (Lv 4–7)";
+        }
+        if (IsInRiverChannel(worldPos.X, worldPos.Z, 20f))
+        {
+            return "Kultajoki River Valley";
+        }
         if (pos2D.DistanceTo(WatchtowerCenter) < 62f)
         {
             return "Kainuu Fell Watchtower Ruin (Lv 5–9)";
@@ -972,26 +1002,41 @@ public partial class LaplandWorldBuilder : Node3D
 
         // Multi-frequency open rolling Tunturi-Lappi swells across both X and Z.
         float rollingFells =
-            MathF.Sin(x * 0.022f + 0.4f) * MathF.Cos(z * 0.020f - 0.3f) * 3.4f +
-            MathF.Cos(x * 0.048f - 0.9f) * MathF.Sin(z * 0.042f + 0.7f) * 1.45f +
-            MathF.Sin((x - z) * 0.014f) * 1.8f;
+            MathF.Sin(x * 0.022f + 0.4f) * MathF.Cos(z * 0.020f - 0.3f) * 3.6f +
+            MathF.Cos(x * 0.048f - 0.9f) * MathF.Sin(z * 0.042f + 0.7f) * 1.60f +
+            MathF.Sin((x - z) * 0.014f) * 1.9f;
 
-        // Broad rolling fells at Z = -240 (+14m) and Z = -480 (+16m) break direct sightlines
-        // from Rovakylä to the Routamuuri Wall while keeping East/West roaming wide open.
-        float midFellDome = MathF.Exp(-MathF.Pow((z + 240f) / 76f, 2f)) * (10.5f + 3.5f * MathF.Cos(x * 0.015f));
-        float northFellCrest = MathF.Exp(-MathF.Pow((z + 480f) / 78f, 2f)) * (11.5f + 4.5f * MathF.Cos((x - 24f) * 0.013f));
+        // Pronounced mountain ridges & twin fell ranges breaking long direct sightlines from Rovakylä
+        // toward the northern Routamuuri Wall while keeping roads & valleys smoothly passable.
+        Vector2 pXZ = new(x, z);
+        float kuraSaddle = MathF.Exp(-MathF.Pow((z + 168f) / 48f, 2f)) * (12.0f + 3.0f * MathF.Cos(x * 0.02f));
+        float kuraWestPeak = MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(-62f, -172f)) / (46f * 46f)) * 22.0f;
+        float kuraEastPeak = MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(64f, -176f)) / (46f * 46f)) * 21.0f;
+
+        float tunduraSaddle = MathF.Exp(-MathF.Pow((z + 378f) / 52f, 2f)) * (14.5f + 3.5f * MathF.Sin(x * 0.018f));
+        float tunduraWestPeak = MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(-36f, -372f)) / (48f * 48f)) * 22.5f;
+        float tunduraEastPeak = MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(46f, -386f)) / (48f * 48f)) * 21.5f;
+
+        float outerFells =
+            MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(-265f, -210f)) / (72f * 72f)) * 24.0f +
+            MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(285f, -345f)) / (74f * 74f)) * 24.0f +
+            MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(-275f, -525f)) / (76f * 76f)) * 26.0f +
+            MathF.Exp(-pXZ.DistanceSquaredTo(new Vector2(275f, -62f)) / (64f * 64f)) * 18.0f;
+
+        float southRim = SmoothStep(44f, 82f, z) * (15.0f + 5.0f * MathF.Cos(x * 0.018f));
 
         // Gradual northern rise toward the Tundra & Routamuuri Plateau.
         float gentleNorthClimb = SmoothStep(-40f, -200f, z) * 2.2f + SmoothStep(-520f, -665f, z) * 7.8f;
 
-        float rawHeight = 1.6f + gentleNorthClimb + rollingFells + midFellDome + northFellCrest;
+        float mountainHeight = kuraSaddle + kuraWestPeak + kuraEastPeak + tunduraSaddle + tunduraWestPeak + tunduraEastPeak + outerFells + southRim;
+        float rawHeight = 1.6f + gentleNorthClimb + rollingFells + mountainHeight;
 
-        // Gentle footpath smoothing so trails feel natural without carving deep trenches.
+        // Gentle footpath smoothing so trails climbing over mountain saddles stay comfortably walkable.
         float pathDist = GetNearestFootpathDistance(x, z);
         if (pathDist < 8.5f)
         {
             float pathBlend = (1.0f - SmoothStep(2.5f, 8.5f, pathDist)) * 0.35f;
-            float smoothedBase = 1.6f + gentleNorthClimb + midFellDome * 0.92f + northFellCrest * 0.92f;
+            float smoothedBase = 1.6f + gentleNorthClimb + mountainHeight * 0.86f;
             rawHeight = Mathf.Lerp(rawHeight, smoothedBase, pathBlend);
         }
 
@@ -1052,10 +1097,28 @@ public partial class LaplandWorldBuilder : Node3D
             rawHeight = Mathf.Lerp(rawHeight, 9.2f, 1.0f - SmoothStep(25.5f, 37.5f, pohjanmaaDist));
         }
 
+        // POI 2b: Kultajoki Gold-Panning Dig terrace around (+228, -238) on the northern river bluff.
+        float goldDist = pXZ.DistanceTo(GoldDigCenter);
+        if (goldDist < 36f)
+        {
+            float goldBlend = 1.0f - SmoothStep(18f, 36f, goldDist);
+            rawHeight = Mathf.Lerp(rawHeight, 4.6f, goldBlend * 0.92f);
+        }
+
         // POI 6: Flat Gate Crucible Arena plateau around (0, -685).
         float crucibleDist = new Vector2(x, z).DistanceTo(CrucibleCenter);
         float crucibleBlend = 1.0f - SmoothStep(19.5f, 32f, crucibleDist);
         rawHeight = Mathf.Lerp(rawHeight, 10.0f, crucibleBlend);
+
+        // Kultajoki River Valley Channel meandering across X = [-480..+480] (carved gently down to Y = -0.85m riverbed).
+        float riverDist = MathF.Abs(z - GetRiverCenterZ(x));
+        if (riverDist < 26f)
+        {
+            float bankT = 1.0f - SmoothStep(9.5f, 26f, riverDist);
+            float bedT = 1.0f - SmoothStep(4.5f, 11.5f, riverDist);
+            rawHeight = Mathf.Lerp(rawHeight, 3.6f, bankT * 0.85f);
+            rawHeight = Mathf.Lerp(rawHeight, -0.85f, bedT);
+        }
 
         // Northern Routamuuri permafrost wall ridge behind Z = -716 (keeping central gateway passable).
         if (z < -716f)
@@ -1069,7 +1132,7 @@ public partial class LaplandWorldBuilder : Node3D
             }
         }
 
-        return Mathf.Clamp(rawHeight, -1.6f, 24.0f);
+        return Mathf.Clamp(rawHeight, -1.6f, 44.0f);
     }
 
     /// <summary>
@@ -1299,7 +1362,10 @@ public partial class LaplandWorldBuilder : Node3D
         Vector3 n = SampleLaplandNormal(x, z);
         float slope = 1.0f - n.Y;
         float tarnDist = new Vector2(x, z).DistanceTo(FrozenTarnCenter);
-        float shoreRock = tarnDist > 21f && tarnDist < 31f ? (1.0f - SmoothStep(25f, 31f, tarnDist)) * 0.72f : 0f;
+        float riverDist = MathF.Abs(z - GetRiverCenterZ(x));
+        float shoreRock = (tarnDist > 21f && tarnDist < 31f)
+            ? (1.0f - SmoothStep(25f, 31f, tarnDist)) * 0.72f
+            : (riverDist < 15.5f ? (1.0f - SmoothStep(8.5f, 15.5f, riverDist)) * 0.78f : 0f);
         float rockWeight = Mathf.Max(SmoothStep(0.065f, 0.22f, slope), shoreRock);
 
         // Snowy Lapland winter coverage across all latitudes (cold snowdrifts framing southern woods -> deep snow north).
@@ -1641,6 +1707,21 @@ public partial class LaplandWorldBuilder : Node3D
         {
             float shoreBlend = 1.0f - SmoothStep(22f, 34f, tarnDist);
             groundColor = groundColor.Lerp(new Color(0.50f, 0.58f, 0.66f), shoreBlend * 0.85f);
+        }
+
+        // Kultajoki River dark wet shingle bed & slate-gravel shoreline.
+        float riverDist = MathF.Abs(z - GetRiverCenterZ(x));
+        if (riverDist < 15.0f)
+        {
+            float rBlend = 1.0f - SmoothStep(8.0f, 15.0f, riverDist);
+            groundColor = groundColor.Lerp(new Color(0.24f, 0.31f, 0.36f), rBlend * 0.88f);
+        }
+
+        // Exposed dark granite crags & frosted mountain rock along high fells (above 14.5m).
+        if (height > 14.5f)
+        {
+            float ridgeBlend = SmoothStep(14.5f, 22.0f, height);
+            groundColor = groundColor.Lerp(new Color(0.36f, 0.39f, 0.44f), ridgeBlend * 0.72f);
         }
 
         // Rovakylä Village & Outpost Camp dark wet charcoal-slate cobble courtyards (firelight contrasts warmly!).
@@ -2495,7 +2576,8 @@ public partial class LaplandWorldBuilder : Node3D
             ("sign_camp_kemijoki", 324.0f, -187.0f, -1.35f, "Kemijoki Outpost Signpost", "Lv 7–9  •  Liberated Eastern Mill Outpost", "res://Assets/Storyboards/story_kainuu_watchtower.jpg", "Kemijoki Timber-Mill Camp (Lv 7–9)\nBlacksmith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(1.0f, 0.78f, 0.38f), false),
             ("sign_camp_tornio", -329.0f, -337.0f, 1.35f, "Tornio Wharf Signpost", "Lv 11–13  •  Liberated Western Wharf Outpost", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Tornio Fjord-Wharf Camp (Lv 11–13)\nBlacksmith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.68f, 0.92f, 1.0f), false),
             ("sign_camp_pohjanmaa", 319.0f, -507.0f, -1.35f, "Pohjanmaa Mine Signpost", "Lv 15–18  •  Liberated Northern Mine Outpost", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Pohjanmaa Iron-Mine Stronghold (Lv 15–18)\nMaster-Smith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.76f, 0.90f, 1.0f), false),
-            ("sign_gate_crucible", 5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Lv 16–20  •  Vorna's Northern Arena", "res://Assets/Storyboards/story_routamuuri_wall.jpg", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.42f, 0.36f), false)
+            ("sign_gate_crucible", 5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Lv 16–20  •  Vorna's Northern Arena", "res://Assets/Storyboards/story_routamuuri_wall.jpg", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.42f, 0.36f), false),
+            ("sign_kultajoki_gold", 226.5f, -172.0f, -0.45f, "Kultajoki Gold-Dig Signpost", "Lv 4–7  •  Prospector Sluice & River Bridge", "res://Assets/Storyboards/story_kultajoki_gold_camp.jpg", "Kultajoki Gold-Panning Dig (Lv 4–7)\nRiver Bridge & Sluice Claims North\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.84f, 0.30f), false)
         };
 
         var waystoneGlowMat = new StandardMaterial3D
@@ -3077,6 +3159,298 @@ public partial class LaplandWorldBuilder : Node3D
         });
     }
 
+    private void BuildKultajokiRiverAndBridges(bool hasGpu)
+    {
+        Node3D riverRoot = new Node3D { Name = "KultajokiRiverAndBridges" };
+        AddChild(riverRoot);
+
+        StandardMaterial3D waterMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.14f, 0.34f, 0.48f, 0.86f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            Roughness = 0.08f,
+            Metallic = 0.16f,
+            RimEnabled = true,
+            Rim = 0.35f,
+            RimTint = 0.55f
+        };
+        StandardMaterial3D foamMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.76f, 0.88f, 0.96f, 0.62f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            Roughness = 0.25f
+        };
+
+        if (hasGpu)
+        {
+            const float stepX = 8.0f;
+            for (float rx = -476f; rx < 476f; rx += stepX)
+            {
+                float x0 = rx;
+                float x1 = rx + stepX;
+                float z0 = GetRiverCenterZ(x0);
+                float z1 = GetRiverCenterZ(x1);
+                Vector2 segMid = new((x0 + x1) * 0.5f, (z0 + z1) * 0.5f);
+                float segLen = new Vector2(x1 - x0, z1 - z0).Length() + 0.5f;
+                float yaw = MathF.Atan2(x1 - x0, z1 - z0);
+
+                var waterStrip = new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(16.8f, 0.14f, segLen) },
+                    MaterialOverride = waterMat,
+                    Position = new Vector3(segMid.X, RiverWaterY, segMid.Y),
+                    Rotation = new Vector3(0f, yaw, 0f)
+                };
+                riverRoot.AddChild(waterStrip);
+
+                if (((int)MathF.Abs(rx)) % 24 == 0)
+                {
+                    var foamStrip = new MeshInstance3D
+                    {
+                        Mesh = new BoxMesh { Size = new Vector3(2.8f, 0.05f, segLen * 0.72f) },
+                        MaterialOverride = foamMat,
+                        Position = new Vector3(segMid.X, RiverWaterY + 0.09f, segMid.Y + (MathF.Sin(rx * 0.17f) * 2.2f)),
+                        Rotation = new Vector3(0f, yaw, 0f)
+                    };
+                    riverRoot.AddChild(foamStrip);
+                }
+            }
+        }
+
+        // 4 Walkable Nordic Timber & Granite Arched Bridges across all main trail crossings
+        (string name, Vector2 a, Vector2 b)[] bridgeRoutes =
+        {
+            ("Bridge_WestBearTrail", new Vector2(-95f, -135f), BearWoodsCenter),
+            ("Bridge_NorthHighroad", new Vector2(0f, 0f), new Vector2(0f, -240f)),
+            ("Bridge_EastWatchtower", BirchGroveCenter, WatchtowerCenter),
+            ("Bridge_KultajokiProspector", new Vector2(235f, -152f), GoldDigCenter)
+        };
+
+        Material timberMat = NordicPbrLibrary.TimberPlanks;
+        Material darkWoodMat = NordicPbrLibrary.DarkRoofTimber;
+        Material stoneMat = NordicPbrLibrary.GraniteRock;
+        var torchGlowMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(1.0f, 0.78f, 0.34f),
+            EmissionEnabled = true,
+            Emission = new Color(1.0f, 0.65f, 0.22f),
+            EmissionEnergyMultiplier = 2.4f
+        };
+
+        foreach ((string bridgeName, Vector2 a, Vector2 b) in bridgeRoutes)
+        {
+            Vector2 crossXZ = FindPathRiverCrossing(a, b);
+            Vector2 dir = (b - a).Normalized();
+            float yaw = MathF.Atan2(dir.X, dir.Y);
+
+            float groundAtMid = SampleLaplandHeight(crossXZ.X, crossXZ.Y);
+            float deckY = MathF.Max(RiverWaterY + 2.35f, groundAtMid + 2.0f);
+            Node3D bridge = new Node3D
+            {
+                Name = bridgeName,
+                Position = new Vector3(crossXZ.X, 0f, crossXZ.Y),
+                Rotation = new Vector3(0f, yaw, 0f)
+            };
+            riverRoot.AddChild(bridge);
+
+            // Solid central timber deck spanning the channel (15m long, 5.8m wide)
+            AddStaticBoxOrMesh(bridge, new BoxMesh { Size = new Vector3(5.8f, 0.42f, 15.0f) }, timberMat,
+                new Vector3(0f, deckY, 0f), withCollider: true);
+
+            // Gently sloped approach ramps anchored deep into north & south riverbanks
+            foreach (float endSign in new[] { -1f, 1f })
+            {
+                Vector2 bankXZ = crossXZ + dir * (endSign * 14.5f);
+                float bankY = SampleLaplandHeight(bankXZ.X, bankXZ.Y);
+                float rise = deckY - bankY;
+                float run = 9.0f;
+                float pitch = endSign * MathF.Atan2(rise, run);
+                float rampLen = MathF.Sqrt((run * run) + (rise * rise)) + 0.8f;
+                AddStaticBoxOrMesh(bridge, new BoxMesh { Size = new Vector3(5.6f, 0.42f, rampLen) }, timberMat,
+                    new Vector3(0f, (deckY + bankY) * 0.5f, endSign * 11.4f), new Vector3(pitch, 0f, 0f), withCollider: true);
+
+                // Heavy granite stone abutments & timber piling supports
+                AddStaticBoxOrMesh(bridge, new BoxMesh { Size = new Vector3(6.6f, 4.2f, 3.2f) }, stoneMat,
+                    new Vector3(0f, deckY - 2.1f, endSign * 7.8f), withCollider: true);
+
+                // Corner bridge rail lantern posts
+                foreach (float sideSign in new[] { -1f, 1f })
+                {
+                    AddStaticBoxOrMesh(bridge, new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.14f, Height = 2.6f }, darkWoodMat,
+                        new Vector3(sideSign * 2.75f, deckY + 1.3f, endSign * 7.2f), withCollider: true);
+                    if (hasGpu)
+                    {
+                        AddStaticBoxOrMesh(bridge, new SphereMesh { Radius = 0.16f }, torchGlowMat,
+                            new Vector3(sideSign * 2.75f, deckY + 2.65f, endSign * 7.2f), withCollider: false);
+                        if (sideSign > 0f)
+                        {
+                            bridge.AddChild(new OmniLight3D
+                            {
+                                LightColor = new Color(1.0f, 0.70f, 0.28f),
+                                LightEnergy = 1.6f,
+                                OmniRange = 11.0f,
+                                Position = new Vector3(sideSign * 2.75f, deckY + 2.7f, endSign * 7.2f)
+                            });
+                        }
+                    }
+                }
+            }
+
+            // Wooden bridge side handrails & vertical balusters
+            foreach (float sideSign in new[] { -1f, 1f })
+            {
+                AddStaticBoxOrMesh(bridge, new BoxMesh { Size = new Vector3(0.24f, 0.22f, 15.6f) }, darkWoodMat,
+                    new Vector3(sideSign * 2.75f, deckY + 1.05f, 0f), withCollider: true);
+                for (float rz = -5.0f; rz <= 5.01f; rz += 2.5f)
+                {
+                    AddStaticBoxOrMesh(bridge, new BoxMesh { Size = new Vector3(0.22f, 1.15f, 0.22f) }, darkWoodMat,
+                        new Vector3(sideSign * 2.75f, deckY + 0.55f, rz), withCollider: false);
+                }
+            }
+        }
+    }
+
+    private static Vector2 FindPathRiverCrossing(Vector2 a, Vector2 b)
+    {
+        float tLo = 0f;
+        float tHi = 1f;
+        float fLo = a.Y - GetRiverCenterZ(a.X);
+        for (int iter = 0; iter < 18; iter++)
+        {
+            float tMid = (tLo + tHi) * 0.5f;
+            Vector2 p = a.Lerp(b, tMid);
+            float fMid = p.Y - GetRiverCenterZ(p.X);
+            if ((fLo >= 0f && fMid >= 0f) || (fLo <= 0f && fMid <= 0f))
+            {
+                tLo = tMid;
+                fLo = fMid;
+            }
+            else
+            {
+                tHi = tMid;
+            }
+        }
+        return a.Lerp(b, (tLo + tHi) * 0.5f);
+    }
+
+    private void BuildGraniteRockFormations()
+    {
+        Node3D cragsRoot = new Node3D { Name = "NordicGraniteCragFormations" };
+        AddChild(cragsRoot);
+
+        Material rockMat = NordicPbrLibrary.GraniteRock;
+        Material mossyMat = NordicPbrLibrary.MossyGraniteRock;
+        Material snowMat = NordicPbrLibrary.ArcticSnowCap;
+        var rng = new Random(7741);
+
+        int placed = 0;
+        for (int attempt = 0; attempt < 900 && placed < 48; attempt++)
+        {
+            // Concentrate towering granite crags along the sightline-blocking fells and river overlooks
+            float cx = Mathf.Lerp(-320f, 320f, (float)rng.NextDouble());
+            float cz = (attempt % 3) switch
+            {
+                0 => Mathf.Lerp(-205f, -138f, (float)rng.NextDouble()),
+                1 => Mathf.Lerp(-425f, -330f, (float)rng.NextDouble()),
+                _ => Mathf.Lerp(-610f, -65f, (float)rng.NextDouble())
+            };
+
+            if (IsInProtectedClearZone(cx, cz) || GetNearestFootpathDistance(cx, cz) < 9.0f)
+            {
+                continue;
+            }
+
+            float cy = SampleLaplandHeight(cx, cz);
+            if (cy < 2.2f)
+            {
+                continue;
+            }
+
+            float cragH = Mathf.Lerp(4.2f, 10.8f, (float)rng.NextDouble());
+            float cragW = Mathf.Lerp(2.8f, 5.6f, (float)rng.NextDouble());
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            Material useMat = rng.NextDouble() < 0.35 ? mossyMat : rockMat;
+
+            Node3D formation = new Node3D
+            {
+                Position = new Vector3(cx, cy, cz),
+                Rotation = new Vector3(0f, yaw, 0f)
+            };
+            cragsRoot.AddChild(formation);
+
+            // Stepped jagged primary monolith + shoulder spire + snow cap
+            AddStaticBoxOrMesh(formation, new CylinderMesh { TopRadius = cragW * 0.34f, BottomRadius = cragW * 0.72f, Height = cragH, RadialSegments = 7 },
+                useMat, new Vector3(0f, cragH * 0.44f, 0f), new Vector3(0.06f, 0f, -0.05f), withCollider: true);
+            AddStaticBoxOrMesh(formation, new CylinderMesh { TopRadius = cragW * 0.22f, BottomRadius = cragW * 0.50f, Height = cragH * 0.68f, RadialSegments = 7 },
+                rockMat, new Vector3(cragW * 0.52f, cragH * 0.28f, cragW * 0.18f), new Vector3(-0.08f, 0.4f, 0.14f), withCollider: true);
+            AddStaticBoxOrMesh(formation, new CylinderMesh { TopRadius = cragW * 0.16f, BottomRadius = cragW * 0.42f, Height = cragH * 0.20f, RadialSegments = 7 },
+                snowMat, new Vector3(0f, cragH * 0.86f, 0f), withCollider: false);
+
+            placed++;
+        }
+    }
+
+    private void BuildGoldProspectorDigSite(bool hasGpu)
+    {
+        Node3D digRoot = new Node3D { Name = "KultajokiGoldProspectorDig" };
+        AddChild(digRoot);
+
+        Material timberMat = NordicPbrLibrary.TimberPlanks;
+        Material darkWoodMat = NordicPbrLibrary.DarkRoofTimber;
+        Material rockMat = NordicPbrLibrary.GraniteRock;
+        var canvasMat = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.64f, 0.56f), Roughness = 0.92f };
+        var goldVeinMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.95f, 0.76f, 0.20f),
+            Metallic = 0.88f,
+            Roughness = 0.24f,
+            EmissionEnabled = true,
+            Emission = new Color(0.88f, 0.66f, 0.14f),
+            EmissionEnergyMultiplier = 0.55f
+        };
+
+        float baseY = SampleLaplandHeight(GoldDigCenter.X, GoldDigCenter.Y);
+        Node3D site = new Node3D
+        {
+            Name = "GoldClaimYard",
+            Position = new Vector3(GoldDigCenter.X, baseY, GoldDigCenter.Y)
+        };
+        digRoot.AddChild(site);
+
+        // Prospector Canvas A-Frame Tent seized by bandits
+        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(3.8f, 0.14f, 4.6f) }, darkWoodMat, new Vector3(-6.5f, 1.45f, -4.5f), new Vector3(0f, 0.35f, 0.62f), withCollider: true);
+        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(3.8f, 0.14f, 4.6f) }, canvasMat, new Vector3(-4.2f, 1.45f, -4.5f), new Vector3(0f, 0.35f, -0.62f), withCollider: true);
+
+        // Twin wooden gold-panning sluice troughs (kultarännit) angled south toward the Kultajoki bank
+        foreach (float sx in new[] { -1.5f, 4.2f })
+        {
+            float bankY = SampleLaplandHeight(GoldDigCenter.X + sx, GoldDigCenter.Y + 18f);
+            float sluiceMidY = ((baseY + bankY) * 0.5f) - baseY + 0.55f;
+            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(1.15f, 0.16f, 8.5f) }, timberMat,
+                new Vector3(sx, sluiceMidY, 12.5f), new Vector3(0.22f, 0f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(site, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.22f, Height = 0.12f, RadialSegments = 12 }, goldVeinMat,
+                new Vector3(sx + 1.1f, 0.20f, 7.6f), withCollider: false);
+        }
+
+        // Stacked Bandit Ore Crates, Gold-Vein Quartz Boulder & Warm Campfire
+        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(1.05f, 0.92f, 1.05f) }, timberMat, new Vector3(5.2f, 0.46f, -3.5f), withCollider: true);
+        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.95f, 0.88f, 0.95f) }, darkWoodMat, new Vector3(6.4f, 0.44f, -2.9f), withCollider: true);
+        AddStaticBoxOrMesh(site, new SphereMesh { Radius = 1.65f, Height = 2.4f, RadialSegments = 9, Rings = 5 }, rockMat, new Vector3(7.5f, 0.72f, 3.2f), withCollider: true);
+        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.55f, 0.75f, 0.35f) }, goldVeinMat, new Vector3(6.3f, 0.85f, 2.7f), new Vector3(0.3f, 0.4f, 0.2f), withCollider: false);
+
+        if (hasGpu)
+        {
+            SpawnFireAndEmbersVfx(site, new Vector3(-0.5f, 0.25f, -0.5f), scale: 1.15f);
+            site.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(1.0f, 0.64f, 0.22f),
+                LightEnergy = 2.6f,
+                OmniRange = 16.0f,
+                Position = new Vector3(-0.5f, 1.6f, -0.5f)
+            });
+        }
+    }
+
     private void BuildNordicForestAndBoulders()
     {
         Node3D natureRoot = new Node3D { Name = "NordicForestAndBoulders" };
@@ -3095,9 +3469,9 @@ public partial class LaplandWorldBuilder : Node3D
 
         Random rng = new Random(1939);
 
-        // ~740 trees distributed across the widened X = -455 .. +455 Lapland expanse.
+        // ~1,180 trees distributed across the widened X = -455 .. +455 Lapland expanse + 180 tall sightline-screening spruces along mountain ridges.
         int treesPlaced = 0;
-        for (int attempt = 0; attempt < 3600 && treesPlaced < 740; attempt++)
+        for (int attempt = 0; attempt < 5600 && treesPlaced < 1180; attempt++)
         {
             float tz = Mathf.Lerp(-708f, 58f, (float)rng.NextDouble());
             float tx = Mathf.Lerp(-455f, 455f, (float)rng.NextDouble());
@@ -3141,6 +3515,28 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             treesPlaced++;
+        }
+
+        // 180 Tall Sightline-Screening Candle-Spruces along Kuruvaara & Tunturiselkä Mountain Ridges
+        int screenPlaced = 0;
+        for (int attempt = 0; attempt < 1100 && screenPlaced < 180; attempt++)
+        {
+            float sx = (attempt % 2 == 0)
+                ? Mathf.Lerp(-215f, 215f, (float)rng.NextDouble())
+                : Mathf.Lerp(-165f, 165f, (float)rng.NextDouble());
+            float sz = (attempt % 2 == 0)
+                ? Mathf.Lerp(-195f, -84f, (float)rng.NextDouble())
+                : Mathf.Lerp(-420f, -330f, (float)rng.NextDouble());
+            if (IsInProtectedClearZone(sx, sz) || GetNearestFootpathDistance(sx, sz) < 6.5f)
+            {
+                continue;
+            }
+            float sy = SampleLaplandHeight(sx, sz);
+            float tallScale = Mathf.Lerp(1.38f, 1.98f, (float)rng.NextDouble());
+            Node3D screenTree = new Node3D { Position = new Vector3(sx, sy, sz) };
+            natureRoot.AddChild(screenTree);
+            BuildCandleSpruceTree(screenTree, tallScale, barkMat, sz < -130f ? frostedPineMat : pineMat, snowCapMat, sz < -130f, rng);
+            screenPlaced++;
         }
 
         // ~95 Mossy Tree Stumps & Weathered Fallen Forest Logs across dark clearings
@@ -3297,15 +3693,17 @@ void fragment() {
                 p2.DistanceTo(TornioCampCenter) < 26f ||
                 p2.DistanceTo(PohjanmaaCampCenter) < 26f ||
                 p2.DistanceTo(FrozenTarnCenter) < 28f ||
+                p2.DistanceTo(GoldDigCenter) < 22f ||
+                IsInRiverChannel(gx, gz, 13.0f) ||
                 GetNearestFootpathDistance(gx, gz) < 3.4f)
             {
                 continue;
             }
 
             float gy = SampleLaplandHeight(gx, gz);
-            if (gy > 11.8f)
+            if (gy > 15.5f || gy < RiverWaterY + 0.35f)
             {
-                continue; // Above treeline snow cap
+                continue; // Above treeline snow cap or inside river channel
             }
 
             Vector3 normal = SampleLaplandNormal(gx, gz);
@@ -4742,6 +5140,18 @@ void sky() {
             (EnemyArchetype.LouhiCultist, 14), (EnemyArchetype.LouhiCultist, 15), (EnemyArchetype.DraugrBerserker, 15), (EnemyArchetype.AhmaWolverine, 14));
         SpawnEnemyPack(enemiesRoot, new Vector2(-265f, -505f), 12.0f, seed: 806,
             (EnemyArchetype.LouhiCultist, 14), (EnemyArchetype.AhmaWolverine, 15), (EnemyArchetype.RimeSwornGeneral, 15));
+
+        // --- Kultajoki Gold-Panning Dig Bandit Garrison (q_kultajoki_gold_rush, Lv 4–6) ---
+        SpawnEnemyPack(enemiesRoot, GoldDigCenter + new Vector2(-6f, 5f), 9.0f, seed: 851,
+            (EnemyArchetype.OutlawHighwayman, 4),
+            (EnemyArchetype.OutlawHighwayman, 5),
+            (EnemyArchetype.OutlawHighwayman, 5),
+            (EnemyArchetype.OutlawHighwayman, 5));
+        SpawnEnemyPack(enemiesRoot, GoldDigCenter + new Vector2(9f, -6f), 8.5f, seed: 852,
+            (EnemyArchetype.OutlawHighwayman, 5),
+            (EnemyArchetype.OutlawHighwayman, 6),
+            (EnemyArchetype.OutlawHighwayman, 6));
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.OutlawHighwayman, 6, GoldDigCenter.X + 2f, GoldDigCenter.Y - 9f, "Kulta-Röyhkeä Esko, Claim-Jumper", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Stormcharged);
     }
 
     private void SpawnRareOverlord(
@@ -4813,6 +5223,12 @@ void sky() {
         bool canRespawn = true,
         ChampionAffixKind championAffix = ChampionAffixKind.None)
     {
+        if (archetype != EnemyArchetype.TrainingDummy && IsInRiverChannel(x, z, 14.0f))
+        {
+            float riverZ = GetRiverCenterZ(x);
+            z = z >= riverZ ? riverZ + 15.5f : riverZ - 15.5f;
+        }
+
         float y = SampleLaplandHeight(x, z);
         if (new Vector2(x, z).DistanceTo(FrozenTarnCenter) < 23.5f)
         {
@@ -4866,6 +5282,12 @@ void sky() {
             return true;
         }
         if (pos.DistanceTo(CrucibleCenter) < 22.0f)
+        {
+            return true;
+        }
+        if (pos.DistanceTo(GoldDigCenter) < 28.0f ||
+            pos.DistanceTo(new Vector2(226.5f, -172.0f)) < 7.5f ||
+            IsInRiverChannel(x, z, 14.5f))
         {
             return true;
         }

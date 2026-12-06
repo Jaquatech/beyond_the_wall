@@ -82,6 +82,8 @@ public static class WorldMapService
         (new Vector2(-95f, -135f), new Vector2(-135f, -295f)),
         (new Vector2(-135f, -295f), new Vector2(-95f, -455f)),
         (new Vector2(-95f, -455f), new Vector2(0f, -640f)),
+        // Kultajoki Gold-Panning Dig spur north across the river bridge
+        (new Vector2(235f, -152f), new Vector2(228f, -238f)),
         // Outer frontier trails leading far East & West to the 3 Occupied Outpost Camps
         (new Vector2(115f, -95f), new Vector2(235f, -152f)),
         (new Vector2(235f, -152f), new Vector2(328f, -195f)),
@@ -125,6 +127,14 @@ public static class WorldMapService
             new Vector2(125f, -285f),
             MapPoiKind.Watchtower,
             new Color(0.95f, 0.68f, 0.28f)),
+        new(
+            "kultajoki_gold",
+            "Kultajoki Gold-Panning Dig",
+            "Lv 4–7",
+            "Riverbend gold-sluice claim seized by outlaw claim-jumpers north of the Kultajoki Bridge. Help Kultakaivaja Heikki reclaim his sluices for rare crafting ores & gems.",
+            new Vector2(228f, -238f),
+            MapPoiKind.Watchtower,
+            new Color(1.0f, 0.84f, 0.28f)),
         new(
             "bear_woods",
             "Western Kontio Bear Woods",
@@ -465,10 +475,19 @@ public static class WorldMapService
                 // Biome base palette
                 Color col;
                 float tarnDist = new Vector2(wx + 125f, wz + 145f).Length();
+                float riverDist = MathF.Abs(wz - LaplandWorldBuilder.GetRiverCenterZ(wx));
                 if (tarnDist < 25f && h < -0.25f)
                 {
                     // Frozen Inarinlampi lake ice
                     col = new Color(0.36f, 0.62f, 0.78f);
+                }
+                else if (riverDist < 7.8f)
+                {
+                    // Kultajoki meandering river & bridge crossings
+                    float pathCross = DistanceToFootpath(new Vector2(wx, wz));
+                    col = pathCross < 3.6f
+                        ? new Color(0.62f, 0.46f, 0.28f)
+                        : new Color(0.24f, 0.54f, 0.74f);
                 }
                 else if (wz < -721f && wz > -731f)
                 {

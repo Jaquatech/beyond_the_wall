@@ -305,7 +305,7 @@ public partial class WorldMapPanel : Control
 
         _tabWaystonesBtn = new Button
         {
-            Text = "❖ Portal & Road Signs (11)",
+            Text = "❖ Portal & Road Signs (12)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 34f)
         };
@@ -318,7 +318,7 @@ public partial class WorldMapPanel : Control
 
         _tabAreasBtn = new Button
         {
-            Text = "◆ Areas & Camps (11)",
+            Text = "◆ Areas & Camps (12)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 34f)
         };
@@ -951,7 +951,9 @@ public partial class WorldMapPanel : Control
         {
             bool isTown = poi.Kind == MapPoiKind.TownHub;
             LaplandWorldBuilder.RoadsideSignpostInfo? pairedSign = FindPairedSignpostForPoi(poi.Id, world);
-            string art = GetArtPathForPoiKind(poi.Kind);
+            string art = poi.Id == "kultajoki_gold"
+                ? "res://Assets/Storyboards/story_kultajoki_gold_camp.jpg"
+                : GetArtPathForPoiKind(poi.Kind);
 
             string subtitle = poi.LevelLabel;
             Color accent = poi.MarkerColor;
@@ -988,6 +990,7 @@ public partial class WorldMapPanel : Control
             "sign_ruska_birch" => "ruska_grove",
             "sign_inarinlampi" => "inarinlampi",
             "sign_kainuu_tower" => "kainuu_tower",
+            "sign_kultajoki_gold" => "kultajoki_gold",
             "sign_kontio_woods" => "bear_woods",
             "sign_mustaneva_mire" => "mustaneva_mire",
             "sign_ancient_seita" => "seita_circle",
@@ -1025,6 +1028,7 @@ public partial class WorldMapPanel : Control
             "ruska_grove" => "sign_ruska_birch",
             "inarinlampi" => "sign_inarinlampi",
             "kainuu_tower" => "sign_kainuu_tower",
+            "kultajoki_gold" => "sign_kultajoki_gold",
             "bear_woods" => "sign_kontio_woods",
             "mustaneva_mire" => "sign_mustaneva_mire",
             "seita_circle" => "sign_ancient_seita",
@@ -1060,6 +1064,8 @@ public partial class WorldMapPanel : Control
                 "Inarinlampi Frozen Tarn (Lv 2–5). Ice-covered western lake with Kalastaja Aino's fishing pier, poacher campfires, and the wrecked Viking longship Drakkar.",
             "sign_kainuu_tower" =>
                 "Kainuu Fell Watchtower Ruin (Lv 5–9). Crumbling stone fortress on the eastern fell ridge occupied by Outlaw Highwaymen and Kainuu Raiders.",
+            "sign_kultajoki_gold" =>
+                "Kultajoki Gold-Panning Dig (Lv 4–7). Snow-dusted riverbend sluice claim across the eastern bridge, seized by outlaw claim-jumpers. Clear the bandits for Kultakaivaja Heikki's mining material hoard.",
             "sign_kontio_woods" =>
                 "Western Kontio Bear Woods (Lv 7–9). Deep mossy pine forest and boulder caves along the western trail prowled by massive Kontio Grizzly Bears.",
             "sign_mustaneva_mire" =>
@@ -1080,6 +1086,7 @@ public partial class WorldMapPanel : Control
             "ruska_grove" => "Ruska Birch Grove",
             "inarinlampi" => "Inarinlampi Tarn",
             "kainuu_tower" => "Kainuu Watchtower",
+            "kultajoki_gold" => "Kultajoki Gold Dig",
             "bear_woods" => "Kontio Bear Woods",
             "mustaneva_mire" => "Mustaneva Mire",
             "seita_circle" => "Ancient Seita Circle",
@@ -1098,6 +1105,7 @@ public partial class WorldMapPanel : Control
             "sign_ruska_birch" => "Ruska Sign",
             "sign_inarinlampi" => "Inari Sign",
             "sign_kainuu_tower" => "Kainuu Sign",
+            "sign_kultajoki_gold" => "Kultajoki Sign",
             "sign_kontio_woods" => "Kontio Sign",
             "sign_mustaneva_mire" => "Mire Sign",
             "sign_ancient_seita" => "Seita Sign",

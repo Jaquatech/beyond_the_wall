@@ -16,7 +16,9 @@ public enum StoryIllustrationKind
     VikingDrakkar = 6,
     RuskaBirchWolves = 7,
     KainuuWatchtower = 8,
-    KontioBearWoods = 9
+    KontioBearWoods = 9,
+    KultajokiGoldCamp = 10,
+    KultajokiBanditAmbush = 11
 }
 
 /// <summary>
@@ -199,6 +201,28 @@ public static class NordicStoryCatalog
                     "II. LOUHI'S NIGHT-SHIFT",
                     "Naturally, Louhi's frost-bitten zealots brought picks, torches, and a Rime-Sworn General to chisel off the binding-runes holding the Routamuuri's foundation locks.\n\nBlind Väinämö says if the seventh stone cracks, Rovakylä will be ankle-deep in undead grandfathers by supper.",
                     StoryIllustrationKind.RoutamuuriWall)
+            }
+        },
+        new()
+        {
+            StoryId = "story_kultajoki_gold",
+            Title = "FOOL'S GOLD & HONEST BANDITS",
+            Subtitle = "Frontier Side Tale  •  Prospecting Along the Kultajoki",
+            AssociatedQuestId = "q_kultajoki_gold_rush",
+            Slides = new List<NordicStorySlide>
+            {
+                new(
+                    "I. GOLD-FEVER IN MINUS TWENTY",
+                    "Every summer, optimistic prospectors wade into the Kultajoki river convinced they will retire rich by October.\n\nMostly they pull out wet gravel, four brass fillings' worth of gold dust, and frostbite in both thumbs before first snow.",
+                    StoryIllustrationKind.KultajokiGoldCamp),
+                new(
+                    "II. UNINVITED BUSINESS PARTNERS",
+                    "This week Kultakaivaja Heikki actually struck a thick quartz-gold vein north of the eastern timber bridge—bad luck for him.\n\nHalf a dozen claim-jumping bandits followed the smoke, kicked over his wheelbarrows, and declared themselves new owners.",
+                    StoryIllustrationKind.KultajokiBanditAmbush),
+                new(
+                    "III. SLUICE-BOX ARBITRATION",
+                    "Heikki cares less about coined gold than the crates of silver ore, bog-iron, amber, and frost-quartz stacked by his tent.\n\nCross the eastern Kultajoki Bridge, evict Esko's claim-jumpers, and every crate of raw smithing mineral in the camp is yours.",
+                    StoryIllustrationKind.KultajokiGoldCamp)
             }
         }
     };

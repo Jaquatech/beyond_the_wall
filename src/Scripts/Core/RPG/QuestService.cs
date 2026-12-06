@@ -576,6 +576,24 @@ public static class QuestService
 				},
 				MythicLoreText = "Riveted from reclaimed Kainuu garrison ore meant for the defenders of the Wall."
 			},
+			"q_kultajoki_gold_rush" => new ItemData
+			{
+				InstanceId = Guid.NewGuid(),
+				TemplateId = "quest_kultajoki_ring",
+				DisplayName = "Heikki's Kultajoki Nugget Band",
+				Rarity = ItemRarity.Legendary,
+				RequiredLevel = Math.Min(reqLvl, 4),
+				Slot = EquipmentSlot.Ring1,
+				ItemPower = 96,
+				BaseStatValue = 9f,
+				Affixes = new List<ItemAffix>
+				{
+					new() { StatId = "crit_chance", Value = 0.05f, Tier = 2 },
+					new() { StatId = "attack_power", Value = 12f, Tier = 2 },
+					new() { StatId = "lightning_resist", Value = 0.14f, Tier = 2 }
+				},
+				MythicLoreText = "Hammered straight from raw Kultajoki alluvial gold nuggets dug beneath winter ice."
+			},
 			"q_kontio_wrath" => new ItemData
 			{
 				InstanceId = Guid.NewGuid(),

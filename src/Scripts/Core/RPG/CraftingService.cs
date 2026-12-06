@@ -302,6 +302,23 @@ public static class CraftingService
         },
         new()
         {
+            DiagramId = "diag_kultajoki_gold_amulet",
+            WarriorItemName = "Kultajoki Gold-Vein Medallion",
+            SorcererItemName = "Kultajoki Sluice-Seer Pendant",
+            Slot = EquipmentSlot.Amulet,
+            Rarity = ItemRarity.Legendary,
+            MinimumLevel = 4,
+            GoldCost = 125,
+            SourceQuestId = "q_kultajoki_gold_rush",
+            SourceDescription = "Quest: Fool's Gold & Honest Bandits (Kultakaivaja Heikki)",
+            MainMaterialId = MaterialSilverGold,
+            MainMaterialAmount = 4,
+            SecondaryMaterials = new[] { (MaterialStormAmber, 2), (MaterialFrostQuartz, 2), (MaterialRuneDust, 2) },
+            SignatureAffixes = new[] { ("attack_power", 9f, 1.1f), ("crit_chance", 0.045f, 0.002f), ("cold_resist", 0.12f, 0.004f) },
+            LoreText = "Cast from river-washed Kultajoki gold seams gifted after evicting Esko's bandit claim-jumpers."
+        },
+        new()
+        {
             DiagramId = "diag_drakkar_ fjord_greaves",
             WarriorItemName = "Fjord-Jarl's Lamellar Greaves",
             SorcererItemName = "Fjord-Seidr Fur & Silver Leggings",

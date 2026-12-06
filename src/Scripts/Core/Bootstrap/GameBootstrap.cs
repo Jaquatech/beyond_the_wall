@@ -1195,7 +1195,36 @@ namespace BeyondTheWall.Core.Bootstrap
 					}
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 33. Sightline Mountain Ridges, Kultajoki River + 4 Bridges & Gold-Finders Quest + Storyboards + Narration
+				if (world.SampleLaplandHeight(-62f, -172f) < 20.0f ||
+					world.SampleLaplandHeight(64f, -176f) < 20.0f ||
+					world.SampleLaplandHeight(0f, LaplandWorldBuilder.GetRiverCenterZ(0f)) >= LaplandWorldBuilder.RiverWaterY)
+				{
+					throw new InvalidOperationException("Mountain sightline ridges or Kultajoki River channel carving failed.");
+				}
+				Node3D? riverNode = world.GetNodeOrNull<Node3D>("KultajokiRiverAndBridges");
+				if (riverNode is null ||
+					riverNode.GetNodeOrNull("Bridge_WestBearTrail") is null ||
+					riverNode.GetNodeOrNull("Bridge_NorthHighroad") is null ||
+					riverNode.GetNodeOrNull("Bridge_EastWatchtower") is null ||
+					riverNode.GetNodeOrNull("Bridge_KultajokiProspector") is null)
+				{
+					throw new InvalidOperationException("Kultajoki River or one of its 4 walkable bridges failed to build.");
+				}
+				QuestDefinition? goldQuest = QuestCatalog.GetQuest("q_kultajoki_gold_rush");
+				if (QuestCatalog.GetNpc("npc_kultakaivaja_heikki") is null ||
+					goldQuest is null ||
+					goldQuest.RewardMaterials.GetValueOrDefault("silver_gold_ore", 0) < 10 ||
+					!CraftingService.GetAllDiagrams().Any(d => d.DiagramId == "diag_kultajoki_gold_amulet") ||
+					NordicStoryCatalog.GetStoryForQuest("q_kultajoki_gold_rush") is not { Slides.Count: >= 3 } ||
+					!File.Exists(ProjectSettings.GlobalizePath("res://Assets/Storyboards/story_kultajoki_gold_camp.jpg")) ||
+					!File.Exists(ProjectSettings.GlobalizePath("res://Assets/Storyboards/story_kultajoki_bandit_ambush.jpg")) ||
+					!File.Exists(ProjectSettings.GlobalizePath("res://Assets/Audio/Narration/story_kultajoki_gold_s0_b0.mp3")))
+				{
+					throw new InvalidOperationException("Kultajoki Gold-Finders Quest, diagram, storyboards, or Harri narration clip missing.");
+				}
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Mountains/River/4 Bridges & Gold-Finders Quest, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

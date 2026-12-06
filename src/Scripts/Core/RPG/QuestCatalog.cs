@@ -133,7 +133,14 @@ public static class QuestCatalog
             "Rovakylä Town Elder & Rift Lore-Master",
             "Sit by the hearth-embers, Wanderer. Every night the aurora whispers of hidden Lapland hollows—give me 1,000 gold in rune-salt and I will tear open a Challenge Rift tailored to your chosen level.",
             new Vector2(-16.2f, -13.0f),
-            NpcVisualStyle.RunicSeer)
+            NpcVisualStyle.RunicSeer),
+        new(
+            "npc_kultakaivaja_heikki",
+            "Kultakaivaja Heikki",
+            "Gold-Prospector of Kultajoki River",
+            "Freeze my sluice-boots—every time a man finds honest gold up here, armed claim-jumpers march across the bridge with axes! Help me run Esko's bandits out of the Kultajoki dig and every crate of ore and gems is yours.",
+            new Vector2(19.5f, 3.5f),
+            NpcVisualStyle.BearHunter)
     };
 
     public static IReadOnlyList<QuestDefinition> Quests { get; } = new List<QuestDefinition>
@@ -277,6 +284,38 @@ public static class QuestCatalog
             RewardPotions = 3,
             RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 8, ["reindeer_hide"] = 4, ["thunder_flint"] = 2 },
             RewardItemSummary = "Kainuu Vanguard Harness + ❖ Diagram: Kainuu Warden's Brigandine"
+        },
+        new()
+        {
+            QuestId = "q_kultajoki_gold_rush",
+            Title = "Fool's Gold & Honest Bandits",
+            IsMainSaga = false,
+            RecommendedLevel = 5,
+            MinimumAcceptLevel = 1,
+            GiverNpcId = "npc_kultakaivaja_heikki",
+            TurnInNpcId = "npc_kultakaivaja_heikki",
+            OfferStoryText = "Up along the northern bank of the Kultajoki River, my sluice crew uncovered a thick quartz-gold seam right past the eastern timber bridge. Then Kulu-Esko and his claim-jumping highwaymen chased us into the snowdrifts. Cross the Kultajoki Bridge, break the bandits holding the sluice camp, and you can haul away the entire mineral hoard!",
+            InProgressReminderText = "Follow the eastern Ruska trail past the birch grove, cross the Kultajoki River Bridge to the Gold-Panning Dig (+228, -238), and clear 6 Bandit Claim-Jumpers.",
+            TurnInCompletionText = "Hyvänen aika—my sluice troughs are still intact! As promised, take these crates of panned silver-gold ore, bog-iron, quartz, and storm-amber, plus my best nugget ring and smithing diagram!",
+            Objectives = new List<QuestObjectiveDefinition>
+            {
+                new(QuestObjectiveKind.ReachLocation, "Cross Kultajoki Bridge to the Gold-Panning Dig", 1, "kultajoki_gold", new Vector2(228f, -238f), 32f),
+                new(QuestObjectiveKind.KillEnemyTarget, "Clear Bandit Claim-Jumpers at Kultajoki", 6, "OutlawHighwayman", new Vector2(228f, -238f), 55f)
+            },
+            RewardXp = 1250,
+            RewardGold = 650,
+            RewardPotions = 3,
+            RewardSkillPoints = 0,
+            RewardMaterials = new Dictionary<string, int>
+            {
+                ["silver_gold_ore"] = 10,
+                ["iron_scraps"] = 10,
+                ["pakkanen_quartz"] = 4,
+                ["ukko_amber"] = 4,
+                ["thunder_flint"] = 3,
+                ["rune_dust"] = 5
+            },
+            RewardItemSummary = "Prospector Material Hoard (10 Gold Ore, 10 Iron, 4 Quartz, 4 Amber, 3 Flint, 5 Dust) + Heikki's Nugget Band + ❖ Diagram: Kultajoki Medallion"
         },
         new()
         {
