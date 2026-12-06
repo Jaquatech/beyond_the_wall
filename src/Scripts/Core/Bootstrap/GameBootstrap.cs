@@ -1224,7 +1224,70 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException("Kultajoki Gold-Finders Quest, diagram, storyboards, or Harri narration clip missing.");
 				}
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Mountains/River/4 Bridges & Gold-Finders Quest, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				// 34. Coordinated Squad Tactics: Attack Token Budget, Role Steering, Frost Ward & Pack Alert
+				SquadTacticsService.ResetAllTokens();
+				if (!SquadTacticsService.TryAcquireAttackToken(1001, isRanged: false, isPriorityBoss: false, activeAggroCount: 3, nowSeconds: 10.0) ||
+					!SquadTacticsService.TryAcquireAttackToken(1002, isRanged: false, isPriorityBoss: false, activeAggroCount: 3, nowSeconds: 10.0) ||
+					SquadTacticsService.TryAcquireAttackToken(1003, isRanged: false, isPriorityBoss: false, activeAggroCount: 3, nowSeconds: 10.0) ||
+					!SquadTacticsService.TryAcquireAttackToken(1004, isRanged: false, isPriorityBoss: true, activeAggroCount: 3, nowSeconds: 10.0))
+				{
+					throw new InvalidOperationException("SquadTacticsService melee attack token budget or boss priority check failed.");
+				}
+				SquadTacticsService.ReleaseAttackToken(1001);
+				if (!SquadTacticsService.TryAcquireAttackToken(1003, isRanged: false, isPriorityBoss: false, activeAggroCount: 3, nowSeconds: 10.0))
+				{
+					throw new InvalidOperationException("SquadTacticsService did not free attack token after release.");
+				}
+				SquadTacticsService.ResetAllTokens();
+
+				Vector3 tacHeroPos = new(0f, 0f, 0f);
+				Vector3 tacFacing = Vector3.Forward;
+				Vector3 vanTarget = SquadTacticsService.ComputeTacticalSteerTarget(
+					EnemyTacticalRole.Vanguard, tacHeroPos, new Vector3(0f, 0f, -8f), tacFacing, 2.1f, slotIndex: 0, hasAttackToken: true);
+				Vector3 flkTarget = SquadTacticsService.ComputeTacticalSteerTarget(
+					EnemyTacticalRole.Flanker, tacHeroPos, new Vector3(4f, 0f, -6f), tacFacing, 2.1f, slotIndex: 1, hasAttackToken: false);
+				Vector3 artTarget = SquadTacticsService.ComputeTacticalSteerTarget(
+					EnemyTacticalRole.ArtillerySupport, tacHeroPos, new Vector3(0f, 0f, -12f), tacFacing, 9.0f, slotIndex: 0, hasAttackToken: false, nearestFrontlineAllyPos: new Vector3(0f, 0f, -3.5f));
+				if ((vanTarget - tacHeroPos).Dot(tacFacing) <= 0f ||
+					(flkTarget - tacHeroPos).Dot(tacFacing) >= 0f ||
+					artTarget.DistanceTo(tacHeroPos) < 7.5f)
+				{
+					throw new InvalidOperationException($"SquadTacticsService role steering mismatch: Van={vanTarget}, Flk={flkTarget}, Art={artTarget}");
+				}
+
+				int checkLvl = Math.Max(1, riftHero.Level);
+				EnemyAgent3D tacAlerter = EnemyAgent3D.Create(EnemyArchetype.RabidTimberWolf, checkLvl, new Vector3(4f, 0f, -14f), canRespawn: false);
+				EnemyAgent3D tacMate = EnemyAgent3D.Create(EnemyArchetype.OutlawHighwayman, checkLvl, new Vector3(8f, 0f, -14f), canRespawn: false);
+				EnemyAgent3D tacControl = EnemyAgent3D.Create(EnemyArchetype.OutlawHighwayman, checkLvl, new Vector3(8f, 0f, -40f), canRespawn: false);
+				world.AddChild(tacAlerter);
+				world.AddChild(tacMate);
+				world.AddChild(tacControl);
+				tacMate.ApplyFrostWard(5.0f);
+				if (!tacMate.HasActiveFrostWard)
+				{
+					throw new InvalidOperationException("ApplyFrostWard did not activate frost ward state.");
+				}
+				float unwardedHit = tacControl.ApplyDamage(new DamageInfo(100f, DamageElement.Physical, false, Vector3.Zero, 0f, 0f, player, "Check", checkLvl));
+				float wardedHit = tacMate.ApplyDamage(new DamageInfo(100f, DamageElement.Physical, false, Vector3.Zero, 0f, 0f, player, "Check", checkLvl));
+				if (wardedHit >= unwardedHit * 0.85f)
+				{
+					throw new InvalidOperationException($"Frost Ward mitigation failed: warded={wardedHit}, unwarded={unwardedHit}");
+				}
+				int alertedCount = SquadTacticsService.NotifyPackAlert(tacControl, radius: 32.0f);
+				// Also verify direct NotifyPackAlert on unaggroed mate when fresh
+				EnemyAgent3D tacFreshMate = EnemyAgent3D.Create(EnemyArchetype.VikingRaider, checkLvl, new Vector3(11f, 0f, -40f), canRespawn: false);
+				world.AddChild(tacFreshMate);
+				int freshAlerted = SquadTacticsService.NotifyPackAlert(tacControl, radius: 10.0f);
+				if (freshAlerted < 1 || !tacFreshMate.IsAggroed)
+				{
+					throw new InvalidOperationException($"SquadTacticsService.NotifyPackAlert did not wake nearby packmate (count={freshAlerted}, alertedBefore={alertedCount}).");
+				}
+				tacAlerter.QueueFree();
+				tacMate.QueueFree();
+				tacControl.QueueFree();
+				tacFreshMate.QueueFree();
+
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Mountains/River/4 Bridges & Gold-Finders Quest, Coordinated Squad AI & Attack Tokens, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

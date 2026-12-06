@@ -30,6 +30,7 @@ public partial class EnemyFrostProjectile3D : Node3D
     private int _attackerLevel = 1;
     private Color _boltColor = new(0.32f, 0.88f, 1.0f);
     private Node3D? _spinVisual;
+    private bool _isThrowingAxe;
     private bool _dodgeNotified;
     private bool _expired;
 
@@ -117,18 +118,21 @@ public partial class EnemyFrostProjectile3D : Node3D
         float knockbackForce,
         EnemyAgent3D attacker,
         string attackName,
-        Color? customColor = null)
+        Color? customColor = null,
+        bool isThrowingAxe = false)
     {
         Vector3 dir = new(flatDirection.X, 0f, flatDirection.Z);
         dir = dir.LengthSquared() > 0.0001f ? dir.Normalized() : Vector3.Forward;
 
-        Color hue = customColor ?? (element == DamageElement.Lightning
-            ? new Color(0.56f, 0.82f, 1.0f)
-            : new Color(0.30f, 0.88f, 1.0f));
+        Color hue = customColor ?? (isThrowingAxe
+            ? new Color(1.0f, 0.56f, 0.22f)
+            : (element == DamageElement.Lightning
+                ? new Color(0.56f, 0.82f, 1.0f)
+                : new Color(0.30f, 0.88f, 1.0f)));
 
         var proj = new EnemyFrostProjectile3D
         {
-            Name = "EnemyFrostProjectile",
+            Name = isThrowingAxe ? "BanditThrowingAxe" : "EnemyFrostProjectile",
             Position = startWorldPos,
             Rotation = new Vector3(0f, MathF.Atan2(dir.X, dir.Z), 0f),
             _direction = dir,
@@ -141,7 +145,8 @@ public partial class EnemyFrostProjectile3D : Node3D
             _attacker = attacker,
             _attackName = attackName,
             _attackerLevel = attacker.EnemyLevel,
-            _boltColor = hue
+            _boltColor = hue,
+            _isThrowingAxe = isThrowingAxe
         };
 
         parent.AddChild(proj);
@@ -175,7 +180,14 @@ public partial class EnemyFrostProjectile3D : Node3D
 
         if (_spinVisual is not null)
         {
-            _spinVisual.RotateZ(dt * 9.5f);
+            if (_isThrowingAxe)
+            {
+                _spinVisual.RotateX(dt * 15.0f);
+            }
+            else
+            {
+                _spinVisual.RotateZ(dt * 9.5f);
+            }
         }
 
         Vector3 prevPos = GlobalPosition;
@@ -286,6 +298,52 @@ public partial class EnemyFrostProjectile3D : Node3D
     {
         if (RenderingServer.GetRenderingDevice() is null)
         {
+            return;
+        }
+
+        if (_isThrowingAxe)
+        {
+            _spinVisual = new Node3D { Name = "ThrowingAxeVisual" };
+            AddChild(_spinVisual);
+
+            StandardMaterial3D woodMat = new() { AlbedoColor = new Color(0.36f, 0.22f, 0.12f), Roughness = 0.84f };
+            StandardMaterial3D steelMat = new()
+            {
+                AlbedoColor = new Color(0.72f, 0.76f, 0.82f),
+                Metallic = 0.86f,
+                Roughness = 0.28f,
+                RimEnabled = true,
+                Rim = 0.45f,
+                RimTint = 0.7f
+            };
+            StandardMaterial3D streakMat = new()
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(_boltColor.R, _boltColor.G, _boltColor.B, 0.42f)
+            };
+
+            _spinVisual.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.036f, Height = 0.62f },
+                MaterialOverride = woodMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            _spinVisual.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.05f, 0.30f, 0.24f) },
+                MaterialOverride = steelMat,
+                Position = new Vector3(0f, 0.18f, 0.10f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            _spinVisual.AddChild(new MeshInstance3D
+            {
+                Mesh = new TorusMesh { InnerRadius = 0.24f, OuterRadius = 0.34f, Rings = 14, RingSegments = 6 },
+                MaterialOverride = streakMat,
+                Rotation = new Vector3(0f, 0f, MathF.PI * 0.5f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
             return;
         }
 
