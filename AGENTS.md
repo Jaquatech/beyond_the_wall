@@ -7,5 +7,9 @@
   - `.\scripts\dev.ps1 build`
   - `.\scripts\dev.ps1 test`
   - `.\scripts\dev.ps1 smoke-gpu`
+- **Windows Installer Cadence:** Skip `.\scripts\dev.ps1 installer-win` and `export-win` during routine code/world iterations; only rebuild `BeyondTheWall_Setup.exe` when `installer/`, export configuration, or packaging behavior changes (or when explicitly asked).
+- **Exported `.pck` Asset Loading:** Godot strips raw `.glb`, `.mp3`, `.wav`, `.ogv`, `.jpg`, and `.png` files from `.pck` and remaps them to imported resources. Always include `ResourceLoader.Exists(...)` / `ResourceLoader.Load<...>(...)` fallbacks alongside `Godot.FileAccess` (never rely on `System.IO.File.Exists(ProjectSettings.GlobalizePath("res://..."))` for packaged runtime checks or self-tests).
+- **Audio QA Gate:** Whenever generating or modifying `.mp3` music or `.wav` SFX assets, audibly inspect every generated file via `read_file` before committing or wiring it.
+- **Git Staging Hygiene:** Never run `git add -A` (Godot leaves untracked `.import`, `.uid`, and extracted `*_0.png` cache files in `src/`). Stage explicit intended paths and confirm `.glb` / `.wav` / `.mp3` binaries are tracked via Git LFS before committing.
 - **D&D 5e Reference Books:** Read the pre-converted `.md` files in `C:\DevTools\beyond_the_wall\d_and_d_books_pdf\*.md` — **never** call `read_file` on the large raw `.pdf` files.
 - **Cinematics & Narration Helpers:** `scripts\convert_cinematics_to_ogv.py` and `scripts\generate_story_narration.py`.
