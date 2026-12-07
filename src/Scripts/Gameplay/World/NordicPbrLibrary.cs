@@ -357,15 +357,44 @@ public static class NordicPbrLibrary
 
     private static Image? TryLoadRawImage(string fileName)
     {
-        string globalPath = ProjectSettings.GlobalizePath($"{PbrDir}/{fileName}");
-        if (!File.Exists(globalPath))
+        string resPath = $"{PbrDir}/{fileName}";
+        string globalPath = ProjectSettings.GlobalizePath(resPath);
+        if (File.Exists(globalPath))
         {
-            return null;
+            Image img = new Image();
+            Error err = img.Load(globalPath);
+            if (err == Error.Ok && !img.IsEmpty())
+            {
+                return img;
+            }
         }
 
-        Image img = new Image();
-        Error err = img.Load(globalPath);
-        return err == Error.Ok && !img.IsEmpty() ? img : null;
+        if (Godot.FileAccess.FileExists(resPath))
+        {
+            byte[] bytes = Godot.FileAccess.GetFileAsBytes(resPath);
+            if (bytes.Length > 0)
+            {
+                Image img = new Image();
+                Error err = fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    ? img.LoadPngFromBuffer(bytes)
+                    : img.LoadJpgFromBuffer(bytes);
+                if (err == Error.Ok && !img.IsEmpty())
+                {
+                    return img;
+                }
+            }
+        }
+
+        if (ResourceLoader.Exists(resPath) && GD.Load<Texture2D>(resPath) is { } tex)
+        {
+            Image? imported = tex.GetImage();
+            if (imported is not null && !imported.IsEmpty())
+            {
+                return imported;
+            }
+        }
+
+        return null;
     }
 
     private static void EnsureSizeAndFormat(Image img, int size, Image.Format format)

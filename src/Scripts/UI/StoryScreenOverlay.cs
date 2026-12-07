@@ -110,6 +110,24 @@ internal sealed partial class StoryCinematicBackdrop : Control
             }
         }
 
+        if (FileAccess.FileExists(resPath))
+        {
+            byte[] bytes = FileAccess.GetFileAsBytes(resPath);
+            if (bytes.Length > 0)
+            {
+                var img = new Image();
+                Error err = resPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    ? img.LoadPngFromBuffer(bytes)
+                    : img.LoadJpgFromBuffer(bytes);
+                if (err == Error.Ok && !img.IsEmpty())
+                {
+                    ImageTexture created = ImageTexture.CreateFromImage(img);
+                    CachedPaintings[kind] = created;
+                    return created;
+                }
+            }
+        }
+
         if (ResourceLoader.Exists(resPath) && GD.Load<Texture2D>(resPath) is { } importedTex)
         {
             CachedPaintings[kind] = importedTex;
@@ -519,6 +537,24 @@ public partial class StoryScreenOverlay : Control
             }
             catch
             {
+                // Fall through to PCK / ResourceLoader
+            }
+        }
+
+        if (FileAccess.FileExists(resPath))
+        {
+            try
+            {
+                byte[] bytes = FileAccess.GetFileAsBytes(resPath);
+                if (bytes.Length > 128)
+                {
+                    var mp3 = new AudioStreamMP3 { Data = bytes };
+                    _cachedNarrationClips[key] = mp3;
+                    return mp3;
+                }
+            }
+            catch
+            {
                 // Fall through to ResourceLoader
             }
         }
@@ -785,6 +821,21 @@ public partial class StoryScreenOverlay : Control
                 try
                 {
                     byte[] bytes = System.IO.File.ReadAllBytes(absPath);
+                    if (bytes.Length > 128)
+                    {
+                        stream = new AudioStreamMP3 { Data = bytes, Loop = true };
+                    }
+                }
+                catch
+                {
+                    // Fallback below
+                }
+            }
+            if (stream is null && resPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && FileAccess.FileExists(resPath))
+            {
+                try
+                {
+                    byte[] bytes = FileAccess.GetFileAsBytes(resPath);
                     if (bytes.Length > 128)
                     {
                         stream = new AudioStreamMP3 { Data = bytes, Loop = true };

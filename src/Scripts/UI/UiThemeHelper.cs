@@ -398,20 +398,48 @@ public static class UiThemeHelper
         }
         _slateChecked = true;
 
+        Image? raw = null;
         string absPath = ProjectSettings.GlobalizePath(CarvedSlatePath);
         if (System.IO.File.Exists(absPath))
         {
-            var raw = new Image();
-            if (raw.Load(absPath) == Error.Ok)
+            var diskImg = new Image();
+            if (diskImg.Load(absPath) == Error.Ok && !diskImg.IsEmpty())
             {
-                // Crop center region (avoiding painted outer filigree so grain tiles smoothly) and resize to 128x128
-                int w = raw.GetWidth();
-                int h = raw.GetHeight();
-                Rect2I centerCrop = new(w / 5, h / 5, (w * 3) / 5, (h * 3) / 5);
-                Image cropped = raw.GetRegion(centerCrop);
-                cropped.Resize(128, 128, Image.Interpolation.Bilinear);
-                _slateGrainSample = cropped;
+                raw = diskImg;
             }
+        }
+
+        if (raw is null && FileAccess.FileExists(CarvedSlatePath))
+        {
+            byte[] bytes = FileAccess.GetFileAsBytes(CarvedSlatePath);
+            if (bytes.Length > 0)
+            {
+                var bufImg = new Image();
+                if (bufImg.LoadJpgFromBuffer(bytes) == Error.Ok && !bufImg.IsEmpty())
+                {
+                    raw = bufImg;
+                }
+            }
+        }
+
+        if (raw is null && ResourceLoader.Exists(CarvedSlatePath) && GD.Load<Texture2D>(CarvedSlatePath) is { } tex)
+        {
+            Image? imported = tex.GetImage();
+            if (imported is not null && !imported.IsEmpty())
+            {
+                raw = imported;
+            }
+        }
+
+        if (raw is not null)
+        {
+            // Crop center region (avoiding painted outer filigree so grain tiles smoothly) and resize to 128x128
+            int w = raw.GetWidth();
+            int h = raw.GetHeight();
+            Rect2I centerCrop = new(w / 5, h / 5, (w * 3) / 5, (h * 3) / 5);
+            Image cropped = raw.GetRegion(centerCrop);
+            cropped.Resize(128, 128, Image.Interpolation.Bilinear);
+            _slateGrainSample = cropped;
         }
     }
 
