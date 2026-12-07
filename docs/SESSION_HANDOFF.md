@@ -7,7 +7,7 @@
 - **D&D 5e Reference Library:** `C:\DevTools\beyond_the_wall\d_and_d_books_pdf\*.md` (all 44 PDFs pre-converted to `.md` via PyMuPDF — **never** read the raw large PDFs directly)
 
 ## Completed Milestones
-1. **3D Generated Assets (30 GLBs):** All Run 1, Run 2 & Run 3 GLBs integrated in `src\Assets\Models\Generated\` and `src\Scripts\Gameplay\World\GeneratedAssetLibrary.cs`, wired across Rovakylä, Strongholds, Caches, Cairns, Challenge Rifts, and the 6 Monster Manual enemies (`EnemyAgent3D.cs`).
+1. **3D Generated Assets (40 GLBs):** All Run 1, Run 2, Run 3 & Run 4 GLBs integrated in `src\Assets\Models\Generated\` and `src\Scripts\Gameplay\World\GeneratedAssetLibrary.cs`, wired across Rovakylä, Strongholds, Caches, Cairns, Challenge Rifts, and the 6 Monster Manual enemies (`EnemyAgent3D.cs`).
 2. **D&D *Monster Manual* Enemies (6 Archetypes):** `IceMephit`, `WinterWolf`, `Owlbear`, `Banshee`, `FrostTroll`, and `FrostGiant` wired into `EnemyAgent3D.cs`, `SquadTacticsService.cs`, `ChallengeDungeonService.cs`, `CursedCairnEvent3D.cs`, and `LaplandWorldBuilder.cs`.
 3. **15 Hardened Weekly Colab Notebooks (`Run_03`–`Run_17`):** Located in `research\colab_h100_asset_tests\weekly_colab_runs\` (`INDEX.md`). Drive folder creation & sync (`mkdir(parents=True, exist_ok=True)` + `try/except`) hardened in `beyond_the_wall_l4_sauna_v2.ipynb` and all 15 notebooks.
 4. **Opening Prologue Cinematics & Narration:**
@@ -23,7 +23,7 @@
    - Fixed Challenge Rift boss walkability, 2.5x density, mob-level drop rolling, Rift retreat option, and reload spawn safety.
 
 ## Next Up Queue
-1. **Implement Wave 2 D&D Monster Manual Archetypes:** Add `AbominableYeti`, `BarrowWight`, `Remorhaz`, and `YoungWhiteDragon` using the 4 pre-loaded `Run_03` GLBs already registered in `GeneratedAssetLibrary.cs` (`r03_07`–`r03_10`).
+1. **Implement Wave 2 D&D Monster Manual Archetypes:** Add `AbominableYeti`, `BarrowWight`, `Remorhaz`, and `YoungWhiteDragon` (`Run_03` `r03_07`–`r03_10`) plus Wave 2 Undead/Blights/Fey (`Run_04` `r04_01`–`r04_10`), all pre-loaded and registered in `GeneratedAssetLibrary.cs`.
 2. **Run `Run_07_Heroes_And_Rovakyla_NPCs.ipynb`:** Generate sculpted A-pose Tietäjä/Soturi & town NPCs (and optionally rig player hero via Mixamo `Skeleton3D` + `AnimationPlayer` in `PlayerVisualBuilder.cs`).
 3. **Optional Flow Music:** Drop `music_prologue_theme.mp3` into `src\Assets\Audio\Music\` (auto-plays in `StoryScreenOverlay.cs`) and wire gameplay Town/Wilds/Boss BGM.
 4. **Optional Town FPS Optimization Pass:** Profile Rovakylä (~40 FPS in Debug) to push toward 90+ FPS if desired.

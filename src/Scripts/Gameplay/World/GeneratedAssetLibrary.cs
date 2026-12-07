@@ -45,6 +45,18 @@ public static class GeneratedAssetLibrary
     public const string Remorhaz = "r03_09_remorhaz_game";
     public const string YoungWhiteDragon = "r03_10_young_white_dragon_game";
 
+    // Run 4 (D&D Monsters Wave 2 — Undead, Blights & Fey) assets
+    public const string WillOWisp = "r04_01_will_o_wisp_game";
+    public const string TwigBlight = "r04_02_twig_blight_game";
+    public const string NeedleBlight = "r04_03_needle_blight_game";
+    public const string VineBlight = "r04_04_vine_blight_game";
+    public const string SkeletonWarrior = "r04_05_skeleton_warrior_game";
+    public const string GhoulStalker = "r04_06_ghoul_stalker_game";
+    public const string WraithReaper = "r04_07_wraith_reaper_game";
+    public const string RevenantKnight = "r04_08_revenant_knight_game";
+    public const string GreenHag = "r04_09_green_hag_game";
+    public const string IceDevil = "r04_10_ice_devil_game";
+
     public static readonly string[] AllAssetIds =
     {
         SeitaRunestone,
@@ -76,7 +88,17 @@ public static class GeneratedAssetLibrary
         AbominableYeti,
         BarrowWight,
         Remorhaz,
-        YoungWhiteDragon
+        YoungWhiteDragon,
+        WillOWisp,
+        TwigBlight,
+        NeedleBlight,
+        VineBlight,
+        SkeletonWarrior,
+        GhoulStalker,
+        WraithReaper,
+        RevenantKnight,
+        GreenHag,
+        IceDevil
     };
 
     private const string GeneratedBaseResPath = "res://Assets/Models/Generated/";
@@ -388,6 +410,11 @@ public static class GeneratedAssetLibrary
             IceMephit or YoungWhiteDragon => (0.15f, 0.44f, 0.62f, true),
             Banshee or FrostTroll => (0.07f, 0.66f, 0.46f, true),
             WinterWolf or Owlbear or AbominableYeti => (0.02f, 0.85f, 0.32f, true),
+            RevenantKnight or WraithReaper => (0.36f, 0.46f, 0.62f, true),
+            WillOWisp => (0.30f, 0.42f, 0.64f, true),
+            IceDevil => (0.20f, 0.38f, 0.68f, true),
+            SkeletonWarrior or GhoulStalker => (0.12f, 0.68f, 0.45f, true),
+            TwigBlight or NeedleBlight or VineBlight or GreenHag => (0.04f, 0.84f, 0.34f, true),
             _ => (0.10f, 0.72f, 0.42f, false)
         };
 
@@ -462,10 +489,12 @@ public static class GeneratedAssetLibrary
     private static void ApplyProceduralEmissionMask(string assetId, Texture2D albedoTex, StandardMaterial3D mat)
     {
         bool isCyanRuneAsset = assetId is SeitaRunestone or BogIronWarhammer or VornaIronAntleredWarden
-            or RunicTreasureCache or GraniteWaystoneArch or DraugrFrostChampion or VornaWardenV2Sharp;
-        bool isRedRuneAsset = assetId == CursedAntlerCairn;
+            or RunicTreasureCache or GraniteWaystoneArch or DraugrFrostChampion or VornaWardenV2Sharp
+            or WraithReaper;
+        bool isRedRuneAsset = assetId is CursedAntlerCairn or NeedleBlight;
         bool isWarmGlowAsset = assetId is HirsiLogCabin or Remorhaz;
-        if (!isCyanRuneAsset && !isRedRuneAsset && !isWarmGlowAsset)
+        bool isVioletWispAsset = assetId == WillOWisp;
+        if (!isCyanRuneAsset && !isRedRuneAsset && !isWarmGlowAsset && !isVioletWispAsset)
         {
             return;
         }
@@ -510,6 +539,15 @@ public static class GeneratedAssetLibrary
                         continue;
                     }
                 }
+                else if (isVioletWispAsset)
+                {
+                    if (c.B > 0.48f && c.R > 0.32f && (c.B - c.G) > 0.16f)
+                    {
+                        emisImg.SetPixel(x, y, new Color(MathF.Min(1f, c.R * 1.15f), c.G * 0.35f, MathF.Min(1f, c.B * 1.15f)));
+                        anyGlow = true;
+                        continue;
+                    }
+                }
                 else if (c.R > 0.62f && c.G > 0.32f && c.B < 0.32f && (c.R - c.B) > 0.32f)
                 {
                     emisImg.SetPixel(x, y, new Color(1.0f, 0.68f, 0.26f));
@@ -525,7 +563,7 @@ public static class GeneratedAssetLibrary
         {
             mat.EmissionEnabled = true;
             mat.EmissionTexture = ImageTexture.CreateFromImage(emisImg);
-            mat.EmissionEnergyMultiplier = isRedRuneAsset ? 1.85f : isCyanRuneAsset ? 1.55f : (assetId == Remorhaz ? 1.65f : 1.50f);
+            mat.EmissionEnergyMultiplier = isRedRuneAsset ? 1.85f : isVioletWispAsset ? 1.75f : isCyanRuneAsset ? 1.55f : (assetId == Remorhaz ? 1.65f : 1.50f);
         }
     }
 }

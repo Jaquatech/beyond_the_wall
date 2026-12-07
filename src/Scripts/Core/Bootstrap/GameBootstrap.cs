@@ -1287,7 +1287,7 @@ namespace BeyondTheWall.Core.Bootstrap
 				tacControl.QueueFree();
 				tacFreshMate.QueueFree();
 
-				// 35. Runtime GLB Pipeline: All 30 Colab/Hunyuan3D-2 Models Loadable with Smoothed Normals & PBR Textures
+				// 35. Runtime GLB Pipeline: All 40 Colab/Hunyuan3D-2 Models Loadable with Smoothed Normals & PBR Textures
 				if (!GeneratedAssetLibrary.VerifyAllAssetsLoadable(out string glbDiag))
 				{
 					throw new InvalidOperationException($"GeneratedAssetLibrary verification failed: {glbDiag}");
