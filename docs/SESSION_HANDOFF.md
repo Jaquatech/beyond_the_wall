@@ -21,10 +21,13 @@
    - Softened & rate-limited spawn/portal/horn/frost SFX in `NordicAudioService.cs`.
    - Fixed `QuestNpc3D.cs` so only `_bodyRig` rotates toward the player (lantern posts stay bolted in place for all NPCs) and aligned `EmbeddedAxe` on Ilmari's chopping block.
    - Fixed Challenge Rift boss walkability, 2.5x density, mob-level drop rolling, Rift retreat option, and reload spawn safety.
+7. **Cloth Physics Decision (`feat/cloth-movement-test`, unmerged benchmark):**
+   - Selected **`SpringBoneSimulator3D`** (over `SoftBody3D`) for Lapland character cloaks and heavy winter fur coats (`0.00 cm` clipping, `1.00x` bone lengths, `1`-frame teleport recovery, no Jolt 20-FPS jitter).
+   - Required Godot 4.7.2 settings for rigged characters: `Skeleton3D.ModifierCallbackModeProcess = Physics`, explicit `MeshInstance3D.Skeleton = mesh.GetPathTo(skeleton)`, curved 5×5 cloak chains with progressive stiffness (`4.0 → 0.85`), heavy drag (`0.68 → 0.45`), strong downward gravity (`2.6 → 2.3`), `ExternalForce` scaled relative to gravity (`~10–35%`), `SpringBoneCollisionCapsule3D` body capsules (`Chest`, `Pelvis`, `ThighL/R`, `UpperArmL/R`), and `.Reset()` on teleports.
 
 ## Next Up Queue
 1. **Implement Wave 2 D&D Monster Manual Archetypes:** Add `AbominableYeti`, `BarrowWight`, `Remorhaz`, and `YoungWhiteDragon` (`Run_03` `r03_07`–`r03_10`) plus Wave 2 Undead/Blights/Fey (`Run_04` `r04_01`–`r04_10`), all pre-loaded and registered in `GeneratedAssetLibrary.cs`.
-2. **Run `Run_07_Heroes_And_Rovakyla_NPCs.ipynb`:** Generate sculpted A-pose Tietäjä/Soturi & town NPCs (and optionally rig player hero via Mixamo `Skeleton3D` + `AnimationPlayer` in `PlayerVisualBuilder.cs`).
+2. **Run `Run_07_Heroes_And_Rovakyla_NPCs.ipynb`:** Generate sculpted A-pose Tietäjä/Soturi & town NPCs, rig with `Skeleton3D` + `AnimationPlayer` in `PlayerVisualBuilder.cs`, and wire `SpringBoneSimulator3D` heavy-winter cloaks/fur coats per the benchmarked setup on `feat/cloth-movement-test`.
 3. **Optional Flow Music:** Drop `music_prologue_theme.mp3` into `src\Assets\Audio\Music\` (auto-plays in `StoryScreenOverlay.cs`) and wire gameplay Town/Wilds/Boss BGM.
 4. **Optional Town FPS Optimization Pass:** Profile Rovakylä (~40 FPS in Debug) to push toward 90+ FPS if desired.
 
