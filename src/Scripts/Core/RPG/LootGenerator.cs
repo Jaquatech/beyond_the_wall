@@ -572,7 +572,7 @@ public static class LootGenerator
         static string FmtPct(float v)
         {
             float pct = v * 100f;
-            return MathF.Abs(pct - MathF.Round(pct)) >= 0.05f ? $"{pct:0.1}%" : $"{MathF.Round(pct):0}%";
+            return MathF.Abs(pct - MathF.Round(pct)) >= 0.05f ? $"{pct:0.0}%" : $"{MathF.Round(pct):0}%";
         }
 
         return statId switch

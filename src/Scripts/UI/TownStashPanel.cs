@@ -795,7 +795,7 @@ public partial class TownStashPanel : Control
         textCol.AddChild(nameLbl);
 
         Label subLbl = UiThemeHelper.CreateStyledLabel(
-            $"#{slotIdx + 1} • iPwr {item.ItemPower + item.UpgradeRank * 2} • Lv {item.RequiredLevel} • {item.WeightKg:0.1}kg",
+            $"#{slotIdx + 1} • iPwr {item.ItemPower + item.UpgradeRank * 2} • Lv {item.RequiredLevel} • {item.WeightKg:0.0}kg",
             character.Level < item.RequiredLevel ? UiThemeHelper.DangerRed : UiThemeHelper.MutedText,
             10);
         subLbl.MouseFilter = MouseFilterEnum.Ignore;
@@ -814,7 +814,7 @@ public partial class TownStashPanel : Control
         float curW = session.GetCurrentBagWeightKg(character);
         float maxW = session.GetMaxCarryWeightKg(character);
         _bagSummaryLabel.Text =
-            $"CARRY PACK ({character.InventoryItems.Count} / {GameSession.MaxInventoryCapacity}  •  Wt {curW:0.1} / {maxW:0.1} KG)";
+            $"CARRY PACK ({character.InventoryItems.Count} / {GameSession.MaxInventoryCapacity}  •  Wt {curW:0.0} / {maxW:0.0} KG)";
 
         IEnumerable<ItemData> query = character.InventoryItems.Where(i => MatchesCategory(i, _activeFilter));
         query = ApplySortToItems(query);
@@ -927,7 +927,7 @@ public partial class TownStashPanel : Control
             textCol.AddChild(nameLbl);
 
             Label subLbl = UiThemeHelper.CreateStyledLabel(
-                $"iPwr {item.ItemPower + item.UpgradeRank * 2} • {item.WeightKg:0.1} kg",
+                $"iPwr {item.ItemPower + item.UpgradeRank * 2} • {item.WeightKg:0.0} kg",
                 UiThemeHelper.MutedText,
                 10);
             subLbl.MouseFilter = MouseFilterEnum.Ignore;
@@ -1046,7 +1046,7 @@ public partial class TownStashPanel : Control
         {
             bool canCarry = session.CanCarryAdditionalItem(selectedItem, out string carryReason);
             _transferActionButton.Text = canCarry
-                ? $"▲ Withdraw to Carry Pack ({selectedItem.WeightKg:0.1} kg)"
+                ? $"▲ Withdraw to Carry Pack ({selectedItem.WeightKg:0.0} kg)"
                 : "Pack Full / Too Heavy";
             _transferActionButton.Disabled = !canCarry;
             _transferActionButton.TooltipText = canCarry ? "Move this item into your 20-slot Carry Pack." : carryReason;
@@ -1069,7 +1069,7 @@ public partial class TownStashPanel : Control
             }
 
             _transferActionButton.Text = tabHasSpace
-                ? $"▼ Store in {TownStashSaveData.GetDefaultTabTitle(_activeTabIndex)} (-{selectedItem.WeightKg:0.1} kg)"
+                ? $"▼ Store in {TownStashSaveData.GetDefaultTabTitle(_activeTabIndex)} (-{selectedItem.WeightKg:0.0} kg)"
                 : anyTabSpace
                     ? "▼ Store in Next Free Unlocked Tab"
                     : "Strongbox Full — Unlock Tab";

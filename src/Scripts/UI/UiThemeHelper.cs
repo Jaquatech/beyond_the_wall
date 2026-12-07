@@ -734,7 +734,7 @@ public static class UiThemeHelper
         }
 
         string levelColor = playerLevel >= item.RequiredLevel ? "e2ddd2" : "df4646";
-        sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]   |   [color=#b9b4a6]Wt {item.WeightKg:0.1} kg[/color]");
+        sb.AppendLine($"[color=#d8b455]Item Power {effectiveItemPower}[/color]{deltaPwrTag}   |   [color=#{levelColor}]Req Lv {item.RequiredLevel}[/color]   |   [color=#b9b4a6]Wt {item.WeightKg:0.0} kg[/color]");
 
         if (!isEquipped && comparisonDelta is { } d)
         {

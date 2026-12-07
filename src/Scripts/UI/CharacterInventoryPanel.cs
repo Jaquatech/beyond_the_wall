@@ -933,17 +933,17 @@ public partial class CharacterInventoryPanel : Control
         AddStatRow(character, stats, StatInspectKind.Armor, "Armor", $"{stats.Armor:0.#}", UiThemeHelper.ParchmentText);
         AddStatRow(character, stats, StatInspectKind.MaxHealth, "Max Health", $"{stats.MaxHealth:0}", UiThemeHelper.CrimsonHealthBright);
         AddStatRow(character, stats, StatInspectKind.MaxResource, resourceName, $"{stats.MaxResource:0}", resColor);
-        AddStatRow(character, stats, StatInspectKind.HealthRegen, "Health Regen / s", $"+{stats.HealthRegenPerSec:0.1}/s", UiThemeHelper.SuccessGreen);
-        AddStatRow(character, stats, StatInspectKind.ResourceRegen, regenName, isWarrior ? "Active" : $"+{stats.ResourceRegenPerSec:0.1}/s", resColor);
+        AddStatRow(character, stats, StatInspectKind.HealthRegen, "Health Regen / s", $"+{stats.HealthRegenPerSec:0.0}/s", UiThemeHelper.SuccessGreen);
+        AddStatRow(character, stats, StatInspectKind.ResourceRegen, regenName, isWarrior ? "Active" : $"+{stats.ResourceRegenPerSec:0.0}/s", resColor);
         AddStatRow(character, stats, StatInspectKind.Strength, "Strength (Voima)", $"{stats.Strength:0}", UiThemeHelper.ParchmentText);
         AddStatRow(character, stats, StatInspectKind.Intelligence, "Intelligence (Viisaus)", $"{stats.Intelligence:0}", UiThemeHelper.ParchmentText);
         AddStatRow(character, stats, StatInspectKind.Willpower, "Willpower (Sisu)", $"{stats.Willpower:0}", UiThemeHelper.ParchmentText);
         AddStatRow(character, stats, StatInspectKind.Dexterity, "Dexterity (Ketteryys)", $"{stats.Dexterity:0}", UiThemeHelper.ParchmentText);
-        AddStatRow(character, stats, StatInspectKind.CritChance, "Crit Chance", $"{stats.CritChance * 100f:0.1}%", UiThemeHelper.GoldAccent);
+        AddStatRow(character, stats, StatInspectKind.CritChance, "Crit Chance", $"{stats.CritChance * 100f:0.0}%", UiThemeHelper.GoldAccent);
         AddStatRow(character, stats, StatInspectKind.CritDamage, "Crit Damage", $"{stats.CritDamageMultiplier * 100f:0}%", UiThemeHelper.GoldAccent);
-        AddStatRow(character, stats, StatInspectKind.ColdResist, "Cold Resist (Pakkanen)", $"{stats.ColdResistance * 100f:0.1}%", UiThemeHelper.CraftedCyan);
-        AddStatRow(character, stats, StatInspectKind.LightningResist, "Lightning Resist", $"{stats.LightningResistance * 100f:0.1}%", UiThemeHelper.SorcererManaCyan);
-        AddStatRow(character, stats, StatInspectKind.CooldownReduction, "Cooldown Reduction", $"{stats.CooldownReduction * 100f:0.1}%", UiThemeHelper.ParchmentText);
+        AddStatRow(character, stats, StatInspectKind.ColdResist, "Cold Resist (Pakkanen)", $"{stats.ColdResistance * 100f:0.0}%", UiThemeHelper.CraftedCyan);
+        AddStatRow(character, stats, StatInspectKind.LightningResist, "Lightning Resist", $"{stats.LightningResistance * 100f:0.0}%", UiThemeHelper.SorcererManaCyan);
+        AddStatRow(character, stats, StatInspectKind.CooldownReduction, "Cooldown Reduction", $"{stats.CooldownReduction * 100f:0.0}%", UiThemeHelper.ParchmentText);
         AddStatRow(character, stats, StatInspectKind.MoveSpeed, "Move Speed", $"{stats.MoveSpeedMultiplier * 100f:0}%", UiThemeHelper.ParchmentText);
     }
 
@@ -1087,7 +1087,7 @@ public partial class CharacterInventoryPanel : Control
         string countPart = _activeFilter == BagCategoryFilter.All
             ? $"{character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity} items"
             : $"{filtered.Count} shown ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity})";
-        _inventoryCountLabel.Text = $"{countPart}   •   Wt {curWeight:0.1} / {maxWeight:0.1} kg";
+        _inventoryCountLabel.Text = $"{countPart}   •   Wt {curWeight:0.0} / {maxWeight:0.0} kg";
         bool nearFull = character.InventoryItems.Count >= GameSession.MaxInventoryCapacity - 2 || curWeight >= maxWeight * 0.88f;
         _inventoryCountLabel.AddThemeColorOverride("font_color", nearFull ? UiThemeHelper.GoldAccent : UiThemeHelper.MutedText);
 

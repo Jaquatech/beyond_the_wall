@@ -1658,7 +1658,7 @@ public partial class HudOverlay : Control
 
         _fpsSparkline.PushSample(bucketFps);
         float frameMs = bucketFps > 0.5f ? (1000.0f / bucketFps) : 0.0f;
-        _fpsLabel.Text = $"{bucketFps:0} FPS • {frameMs:0.1} ms  (Avg {_fpsSparkline.AverageFps:0} • Min {_fpsSparkline.MinFps:0})";
+        _fpsLabel.Text = $"{bucketFps:0} FPS • {frameMs:0.0} ms  (Avg {_fpsSparkline.AverageFps:0} • Min {_fpsSparkline.MinFps:0})";
 
         Color fpsColor = bucketFps >= 60.0f
             ? UiThemeHelper.SuccessGreen

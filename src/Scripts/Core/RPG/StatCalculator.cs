@@ -464,9 +464,9 @@ public static class StatCalculator
                 {
                     effects.Add($"+{intVal * 0.8f:0.0} Base Attack Power (+0.8 per point — Primary Sorcerer Stat)");
                     effects.Add($"+{MathF.Round(intVal * 1.5f):0} Max Mana (+1.5 per point)");
-                    effects.Add($"+{intVal * 0.035f:0.1}/s Mana Regen (+0.035/s per point)");
+                    effects.Add($"+{intVal * 0.035f:0.0}/s Mana Regen (+0.035/s per point)");
                 }
-                effects.Add($"+{intVal * 0.05f:0.1}% Cold & Lightning Resist (+0.05% per point)");
+                effects.Add($"+{intVal * 0.05f:0.0}% Cold & Lightning Resist (+0.05% per point)");
 
                 return new StatBreakdownReport(
                     "Intelligence (Viisaus)",
@@ -490,7 +490,7 @@ public static class StatCalculator
                     effects.Add($"+{strVal * 0.8f:0.0} Base Attack Power (+0.8 per point — Primary Warrior Stat)");
                 }
                 effects.Add($"+{strVal * 0.5f:0.0} Armor (+0.5 per point)");
-                effects.Add($"+{strVal * 0.03f:0.1}/s Health Regen (+0.03/s per point)");
+                effects.Add($"+{strVal * 0.03f:0.0}/s Health Regen (+0.03/s per point)");
 
                 return new StatBreakdownReport(
                     "Strength (Voima)",
@@ -509,11 +509,11 @@ public static class StatCalculator
                 AppendAffixSources(character, "willpower", v => $"+{v:0}", sources);
 
                 effects.Add($"+{MathF.Round(wilVal * 2.5f):0} Maximum Health (+2.5 per point)");
-                effects.Add($"+{wilVal * 0.08f:0.1}/s Health Regen (+0.08/s per point)");
-                effects.Add($"+{wilVal * 0.20f:0.1}% Cold & Lightning Resist (+0.20% per point)");
+                effects.Add($"+{wilVal * 0.08f:0.0}/s Health Regen (+0.08/s per point)");
+                effects.Add($"+{wilVal * 0.20f:0.0}% Cold & Lightning Resist (+0.20% per point)");
                 if (!isWarrior)
                 {
-                    effects.Add($"+{wilVal * 0.045f:0.1}/s Mana Regen (+0.045/s per point)");
+                    effects.Add($"+{wilVal * 0.045f:0.0}/s Mana Regen (+0.045/s per point)");
                 }
 
                 return new StatBreakdownReport(
@@ -530,7 +530,7 @@ public static class StatCalculator
                 sources.Add(new($"Base + Level {level} {className}", $"+{10f + g * 1.5f:0}"));
                 AppendAffixSources(character, "dexterity", v => $"+{v:0}", sources);
 
-                effects.Add($"+{dexVal * 0.20f:0.1}% Critical Strike Chance (+0.20% per point)");
+                effects.Add($"+{dexVal * 0.20f:0.0}% Critical Strike Chance (+0.20% per point)");
 
                 return new StatBreakdownReport(
                     "Dexterity (Ketteryys)",
@@ -542,7 +542,7 @@ public static class StatCalculator
 
             case StatInspectKind.AttackPower:
             {
-                sources.Add(new($"Base + Level {level}", $"+{14f + g * 3.5f:0.1}"));
+                sources.Add(new($"Base + Level {level}", $"+{14f + g * 3.5f:0.0}"));
                 AppendEquippedBaseSources(
                     character,
                     (slot, item) => slot == EquipmentSlot.MainHand
@@ -556,7 +556,7 @@ public static class StatCalculator
 
                 float primVal = isWarrior ? stats.Strength : stats.Intelligence;
                 string primName = isWarrior ? "Strength" : "Intelligence";
-                sources.Add(new($"{primVal:0} {primName} (×0.8)", $"+{primVal * 0.8f:0.1}"));
+                sources.Add(new($"{primVal:0} {primName} (×0.8)", $"+{primVal * 0.8f:0.0}"));
 
                 AppendSkillSource(character, isWarrior ? "war_iron_bash" : "sorc_spark_bolt", r => $"+{r * 2}", sources);
                 AppendSkillSource(character, "war_bog_iron_might", r => $"+{r * 6}% mult", sources);
@@ -567,12 +567,12 @@ public static class StatCalculator
                 AppendSkillSource(character, "sorc_tempest_of_ukko", r => $"+{r * 5}% mult", sources);
 
                 effects.Add($"Scales all weapon swings, slams, and spell damage directly.");
-                effects.Add($"Effective DPS Rating: {stats.EffectiveDps:0.1} (factors Crit, Core Skill ×{stats.CoreSkillDamageMultiplier:0.00}, and CDR).");
+                effects.Add($"Effective DPS Rating: {stats.EffectiveDps:0.0} (factors Crit, Core Skill ×{stats.CoreSkillDamageMultiplier:0.00}, and CDR).");
                 effects.Add($"Core Skill Multiplier: ×{stats.CoreSkillDamageMultiplier:0.00} ({(stats.CoreSkillDamageMultiplier - 1f) * 100f:+0;-0;0}% bonus)");
 
                 return new StatBreakdownReport(
                     "Attack Power",
-                    $"{stats.AttackPower:0.1}",
+                    $"{stats.AttackPower:0.0}",
                     "Master offensive rating multiplying every skill's damage percentage.",
                     effects,
                     sources);
@@ -594,7 +594,7 @@ public static class StatCalculator
 
                 float evenMit = ComputePhysicalMitigation(stats.Armor, level, level);
                 float bossMit = ComputePhysicalMitigation(stats.Armor, level, level + 4);
-                effects.Add($"Mitigates {evenMit * 100f:0.1}% vs Lv {level} foes  •  {bossMit * 100f:0.1}% vs +4 Lv Bosses (Cap: 75%).");
+                effects.Add($"Mitigates {evenMit * 100f:0.0}% vs Lv {level} foes  •  {bossMit * 100f:0.0}% vs +4 Lv Bosses (Cap: 75%).");
                 effects.Add($"Weighted Effective HP (EHP): {stats.EffectiveHealth:N0} across mixed Frontier hits.");
                 effects.Add("Higher-level monsters pierce low-level Armor — upgrade gear as you enter tougher zones.");
 
@@ -657,17 +657,17 @@ public static class StatCalculator
 
             case StatInspectKind.HealthRegen:
             {
-                sources.Add(new($"Base + Level {level} {className}", $"+{(isWarrior ? 1.8f : 1.0f) + g * 0.20f:0.1}/s"));
-                sources.Add(new($"{stats.Willpower:0} Willpower (×0.08)", $"+{stats.Willpower * 0.08f:0.1}/s"));
-                sources.Add(new($"{stats.Strength:0} Strength (×0.03)", $"+{stats.Strength * 0.03f:0.1}/s"));
-                AppendSkillSource(character, "war_sisu_endurance", r => $"+{r * 1.5f:0.1}/s", sources);
-                AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 1.0f:0.1}/s", sources);
+                sources.Add(new($"Base + Level {level} {className}", $"+{(isWarrior ? 1.8f : 1.0f) + g * 0.20f:0.0}/s"));
+                sources.Add(new($"{stats.Willpower:0} Willpower (×0.08)", $"+{stats.Willpower * 0.08f:0.0}/s"));
+                sources.Add(new($"{stats.Strength:0} Strength (×0.03)", $"+{stats.Strength * 0.03f:0.0}/s"));
+                AppendSkillSource(character, "war_sisu_endurance", r => $"+{r * 1.5f:0.0}/s", sources);
+                AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 1.0f:0.0}/s", sources);
 
-                effects.Add($"Continuously restores +{stats.HealthRegenPerSec:0.1} Life every second while alive.");
+                effects.Add($"Continuously restores +{stats.HealthRegenPerSec:0.0} Life every second while alive.");
 
                 return new StatBreakdownReport(
                     "Health Regeneration / sec",
-                    $"{stats.HealthRegenPerSec:0.1}/s",
+                    $"{stats.HealthRegenPerSec:0.0}/s",
                     "Passive Life recovery per second between and during skirmishes.",
                     effects,
                     sources);
@@ -688,16 +688,16 @@ public static class StatCalculator
                 }
 
                 sources.Add(new("Base Sorcerer Attunement", "+3.8/s"));
-                sources.Add(new($"{stats.Intelligence:0} Intelligence (×0.035)", $"+{stats.Intelligence * 0.035f:0.1}/s"));
-                sources.Add(new($"{stats.Willpower:0} Willpower (×0.045)", $"+{stats.Willpower * 0.045f:0.1}/s"));
-                AppendSkillSource(character, "sorc_vakivoima_flow", r => $"+{r * 1.6f:0.1}/s", sources);
+                sources.Add(new($"{stats.Intelligence:0} Intelligence (×0.035)", $"+{stats.Intelligence * 0.035f:0.0}/s"));
+                sources.Add(new($"{stats.Willpower:0} Willpower (×0.045)", $"+{stats.Willpower * 0.045f:0.0}/s"));
+                AppendSkillSource(character, "sorc_vakivoima_flow", r => $"+{r * 1.6f:0.0}/s", sources);
 
-                effects.Add($"Restores +{stats.ResourceRegenPerSec:0.1} Mana every second (~{25f / MathF.Max(0.1f, stats.ResourceRegenPerSec):0.1}s per 25-Mana Chain Lightning).");
+                effects.Add($"Restores +{stats.ResourceRegenPerSec:0.0} Mana every second (~{25f / MathF.Max(0.1f, stats.ResourceRegenPerSec):0.0}s per 25-Mana Chain Lightning).");
                 effects.Add("Weave Spark Bolt [LMB] (+8..+16 Mana on hit) to sustain rapid spellcasting.");
 
                 return new StatBreakdownReport(
                     "Mana Regeneration / sec",
-                    $"{stats.ResourceRegenPerSec:0.1}/s",
+                    $"{stats.ResourceRegenPerSec:0.0}/s",
                     "Passive Mana recovery per second scaled by Intelligence, Willpower, and Väkivoima Flow.",
                     effects,
                     sources);
@@ -706,8 +706,8 @@ public static class StatCalculator
             case StatInspectKind.CritChance:
             {
                 sources.Add(new("Base Critical Chance", "+5.0%"));
-                AppendAffixSources(character, "crit_chance", v => $"+{v * 100f:0.1}%", sources);
-                sources.Add(new($"{stats.Dexterity:0} Dexterity (×0.20%)", $"+{stats.Dexterity * 0.20f:0.1}%"));
+                AppendAffixSources(character, "crit_chance", v => $"+{v * 100f:0.0}%", sources);
+                sources.Add(new($"{stats.Dexterity:0} Dexterity (×0.20%)", $"+{stats.Dexterity * 0.20f:0.0}%"));
                 AppendSkillSource(character, "war_rime_breaker_crit", r => $"+{r * 3}%", sources);
                 AppendSkillSource(character, "sorc_ukkos_resonance", r => $"+{r * 3}%", sources);
 
@@ -715,7 +715,7 @@ public static class StatCalculator
 
                 return new StatBreakdownReport(
                     "Critical Strike Chance",
-                    $"{stats.CritChance * 100f:0.1}%",
+                    $"{stats.CritChance * 100f:0.0}%",
                     "Probability for strikes and spells to deal Critical Damage.",
                     effects,
                     sources);
@@ -748,21 +748,21 @@ public static class StatCalculator
                     v => $"+{v:0.#}%",
                     sources);
                 AppendAffixSources(character, "cold_resist", v => $"+{v * 100f:0}%", sources);
-                sources.Add(new($"{stats.Willpower:0} Willpower (×0.20%)", $"+{stats.Willpower * 0.20f:0.1}%"));
-                sources.Add(new($"{stats.Intelligence:0} Intelligence (×0.05%)", $"+{stats.Intelligence * 0.05f:0.1}%"));
+                sources.Add(new($"{stats.Willpower:0} Willpower (×0.20%)", $"+{stats.Willpower * 0.20f:0.0}%"));
+                sources.Add(new($"{stats.Intelligence:0} Intelligence (×0.05%)", $"+{stats.Intelligence * 0.05f:0.0}%"));
                 AppendSkillSource(character, "war_sisu_endurance", r => $"+{r * 5}%", sources);
                 AppendSkillSource(character, "sorc_blizzard", r => $"+{r * 4}%", sources);
                 AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 6}%", sources);
 
-                effects.Add($"Reduces incoming Cold damage from Frost-Cultists, Rime-Generals, and Vorna by {stats.ColdResistance * 100f:0.1}% (Soft-cap: 50%, Hard-cap: 80%).");
+                effects.Add($"Reduces incoming Cold damage from Frost-Cultists, Rime-Generals, and Vorna by {stats.ColdResistance * 100f:0.0}% (Soft-cap: 50%, Hard-cap: 80%).");
                 if (stats.RawColdResistance > 0.50f)
                 {
-                    effects.Add($"Uncapped Raw Rating: {stats.RawColdResistance * 100f:0.1}% (overcap buffers against higher-level Cold pierce).");
+                    effects.Add($"Uncapped Raw Rating: {stats.RawColdResistance * 100f:0.0}% (overcap buffers against higher-level Cold pierce).");
                 }
 
                 return new StatBreakdownReport(
                     "Cold Resistance (Pakkanen)",
-                    $"{stats.ColdResistance * 100f:0.1}%",
+                    $"{stats.ColdResistance * 100f:0.0}%",
                     "Wards your hero against freezing Lapland blizzards, Louhi cultists, and Vorna's Permafrost Nova.",
                     effects,
                     sources);
@@ -776,19 +776,19 @@ public static class StatCalculator
                     v => $"+{v:0.#}%",
                     sources);
                 AppendAffixSources(character, "lightning_resist", v => $"+{v * 100f:0}%", sources);
-                sources.Add(new($"{stats.Willpower:0} Willpower (×0.20%)", $"+{stats.Willpower * 0.20f:0.1}%"));
-                sources.Add(new($"{stats.Intelligence:0} Intelligence (×0.05%)", $"+{stats.Intelligence * 0.05f:0.1}%"));
+                sources.Add(new($"{stats.Willpower:0} Willpower (×0.20%)", $"+{stats.Willpower * 0.20f:0.0}%"));
+                sources.Add(new($"{stats.Intelligence:0} Intelligence (×0.05%)", $"+{stats.Intelligence * 0.05f:0.0}%"));
                 AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 6}%", sources);
 
-                effects.Add($"Reduces incoming Lightning & storm damage by {stats.LightningResistance * 100f:0.1}% (Soft-cap: 50%, Hard-cap: 80%).");
+                effects.Add($"Reduces incoming Lightning & storm damage by {stats.LightningResistance * 100f:0.0}% (Soft-cap: 50%, Hard-cap: 80%).");
                 if (stats.RawLightningResistance > 0.50f)
                 {
-                    effects.Add($"Uncapped Raw Rating: {stats.RawLightningResistance * 100f:0.1}% (overcap buffers against higher-level Storm pierce).");
+                    effects.Add($"Uncapped Raw Rating: {stats.RawLightningResistance * 100f:0.0}% (overcap buffers against higher-level Storm pierce).");
                 }
 
                 return new StatBreakdownReport(
                     "Lightning Resistance",
-                    $"{stats.LightningResistance * 100f:0.1}%",
+                    $"{stats.LightningResistance * 100f:0.0}%",
                     "Protects against storm-forged hazards and northern skyfire.",
                     effects,
                     sources);
@@ -804,11 +804,11 @@ public static class StatCalculator
                 AppendSkillSource(character, "sorc_blizzard", r => $"+{r * 2}%", sources);
                 AppendSkillSource(character, "sorc_ukkos_resonance", r => $"+{r * 4}%", sources);
 
-                effects.Add($"Shortens all Defensive, Mastery, and Ultimate skill cooldowns by {stats.CooldownReduction * 100f:0.1}% (Cap: 50%).");
+                effects.Add($"Shortens all Defensive, Mastery, and Ultimate skill cooldowns by {stats.CooldownReduction * 100f:0.0}% (Cap: 50%).");
 
                 return new StatBreakdownReport(
                     "Cooldown Reduction",
-                    $"{stats.CooldownReduction * 100f:0.1}%",
+                    $"{stats.CooldownReduction * 100f:0.0}%",
                     "Reduces recovery time between skill casts.",
                     effects,
                     sources);
@@ -821,7 +821,7 @@ public static class StatCalculator
                 AppendSkillSource(character, "war_rallying_warcry", r => $"+{r * 2}%", sources);
                 AppendSkillSource(character, "sorc_frost_mist_teleport", r => $"+{r * 2}%", sources);
 
-                effects.Add($"Walk speed: {6.6f * stats.MoveSpeedMultiplier:0.1} m/s  •  Sprint [Shift]: {6.6f * 1.24f * stats.MoveSpeedMultiplier:0.1} m/s.");
+                effects.Add($"Walk speed: {6.6f * stats.MoveSpeedMultiplier:0.0} m/s  •  Sprint [Shift]: {6.6f * 1.24f * stats.MoveSpeedMultiplier:0.0} m/s.");
 
                 return new StatBreakdownReport(
                     "Movement Speed",

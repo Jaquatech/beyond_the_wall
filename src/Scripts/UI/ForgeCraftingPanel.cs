@@ -661,7 +661,7 @@ public partial class ForgeCraftingPanel : Control
         float curW = GameSession.Instance?.GetCurrentBagWeightKg(character) ?? 0f;
         float maxW = GameSession.Instance?.GetMaxCarryWeightKg(character) ?? GameSession.BaseCarryWeightKg;
         _bagCapacityHeaderLabel.Text =
-            $"CARRY PACK ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity} ITEMS  •  Wt {curW:0.1}/{maxW:0.1} KG)";
+            $"CARRY PACK ({character.InventoryItems.Count}/{GameSession.MaxInventoryCapacity} ITEMS  •  Wt {curW:0.0}/{maxW:0.0} KG)";
     }
 
     private void RefreshGearLists(CharacterSaveData character, Guid? selectedId)
@@ -753,7 +753,7 @@ public partial class ForgeCraftingPanel : Control
         string tag = isEquipped ? "[Equipped]" : "[Pack]";
         Color metaColor = tempered is not null ? UiThemeHelper.CraftedCyan : UiThemeHelper.MutedText;
         Label metaLbl = UiThemeHelper.CreateStyledLabel(
-            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower + item.UpgradeRank * 2} • {item.WeightKg:0.1}kg{temperBadge}",
+            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower + item.UpgradeRank * 2} • {item.WeightKg:0.0}kg{temperBadge}",
             metaColor,
             10);
         metaLbl.MouseFilter = MouseFilterEnum.Ignore;
@@ -1208,7 +1208,7 @@ public partial class ForgeCraftingPanel : Control
         int craftLevel = Math.Clamp(Math.Max(character.Level, diag.MinimumLevel), 1, 20);
 
         sb.AppendLine($"[font_size=17][b][color=#{hex}]{itemName}[/color][/b][/font_size]   [color=#d8b455](Forges at Lv {craftLevel})[/color]");
-        sb.AppendLine($"[color=#{hex}]{diag.Rarity} {UiThemeHelper.FormatSlotName(diag.Slot)}[/color]   •   [color=#b9b4a6]Wt {ItemData.GetSlotWeightKg(diag.Slot):0.1} kg[/color]   •   [color=#96948c]{UiThemeHelper.EscapeBbcode(diag.SourceDescription)}[/color]");
+        sb.AppendLine($"[color=#{hex}]{diag.Rarity} {UiThemeHelper.FormatSlotName(diag.Slot)}[/color]   •   [color=#b9b4a6]Wt {ItemData.GetSlotWeightKg(diag.Slot):0.0} kg[/color]   •   [color=#96948c]{UiThemeHelper.EscapeBbcode(diag.SourceDescription)}[/color]");
 
         int ownedMain = character.CraftingMaterials.GetValueOrDefault(diag.MainMaterialId, 0);
         string mainHex = ownedMain >= diag.MainMaterialAmount ? "5ee27a" : "ff6b6b";
