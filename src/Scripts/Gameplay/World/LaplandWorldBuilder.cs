@@ -2265,6 +2265,8 @@ public partial class LaplandWorldBuilder : Node3D
         BuildLogCabin(campRoot, new Vector3(-28.0f, SampleLaplandHeight(-28.0f, -20.0f), -20.0f), yawRadians: 0.42f, timberMat, roofMat, stoneMat, windowGlowMat);
         BuildLogCabin(campRoot, new Vector3(-30.0f, SampleLaplandHeight(-30.0f, 17.0f), 17.0f), yawRadians: -0.55f, timberMat, roofMat, stoneMat, windowGlowMat);
         BuildLogCabin(campRoot, new Vector3(28.0f, SampleLaplandHeight(28.0f, 15.0f), 15.0f), yawRadians: 2.55f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-16.5f, SampleLaplandHeight(-16.5f, -27.5f), -27.5f), yawRadians: 0.22f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-15.0f, SampleLaplandHeight(-15.0f, 25.5f), 25.5f), yawRadians: -2.75f, timberMat, roofMat, stoneMat, windowGlowMat);
 
         // Village Well at (-10.5, h, 13.5) with timber axle crank & hanging water bucket.
         float wellY = SampleLaplandHeight(-10.5f, 13.5f);
@@ -2302,6 +2304,7 @@ public partial class LaplandWorldBuilder : Node3D
         // Build detailed granite flagstone walkways, log benches, barrels, pelt rack & hand-cart inside Rovakylä
         BuildRovakylaVillageDetails(campRoot, timberMat, roofMat, stoneMat, ironMat);
         BuildRovakylaGeneratedAssetGallery(campRoot, stoneMat);
+        BuildRovakylaFoliageAndNaturalDressing(campRoot);
 
         // Low rustic wooden homestead fences with wide exits North, East, West & South (~2x spacious perimeter).
         (float x1, float z1, float x2, float z2)[] fenceSpans =
@@ -2839,7 +2842,7 @@ public partial class LaplandWorldBuilder : Node3D
             AddStaticBoxOrMesh(cart, new SphereMesh { Radius = 0.32f, Height = 0.45f }, NordicPbrLibrary.GraniteRock, new Vector3(0f, 0.94f, -0.15f), withCollider: false);
         }
 
-        // 7. Authentic Rovakylä Village Landmarks (Sauna, Elevated Aitta Storehouse, Market Stall, Wood Shelter & Feast Table)
+        // 7. Authentic Rovakylä Village Landmarks (Sauna, Elevated Aitta Storehouse, Market Stalls, Mead Hall, Watchtowers & Yards)
         if (RenderingServer.GetRenderingDevice() != null)
         {
             (string assetId, float lx, float lz, float yaw, float scale, Vector3 colSize)[] townLandmarks =
@@ -2847,8 +2850,19 @@ public partial class LaplandWorldBuilder : Node3D
                 (GeneratedAssetLibrary.LaplandSaunaHut, -24.5f, 25.5f, 0.62f, 0.92f, new Vector3(4.2f, 3.2f, 4.4f)),
                 (GeneratedAssetLibrary.ElevatedFoodStorehouseAitta, 25.5f, -27.5f, -0.45f, 0.85f, new Vector3(4.2f, 3.2f, 4.2f)),
                 (GeneratedAssetLibrary.CoveredMarketStall, 18.5f, 11.5f, -1.85f, 1.0f, new Vector3(2.4f, 2.6f, 2.2f)),
+                (GeneratedAssetLibrary.CoveredMarketStall, -14.2f, 1.5f, 1.48f, 0.96f, new Vector3(2.4f, 2.5f, 2.2f)),
                 (GeneratedAssetLibrary.StackedFirewoodShelter, -24.0f, -13.5f, 0.38f, 1.0f, new Vector3(1.8f, 1.5f, 1.7f)),
-                (GeneratedAssetLibrary.NordicFeastTableBench, -6.5f, -10.5f, 0.85f, 0.88f, new Vector3(2.1f, 0.9f, 2.8f))
+                (GeneratedAssetLibrary.StackedFirewoodShelter, 6.2f, -29.8f, 0.12f, 0.96f, new Vector3(1.8f, 1.5f, 1.7f)),
+                (GeneratedAssetLibrary.StackedFirewoodShelter, 24.5f, 19.8f, -0.65f, 0.96f, new Vector3(1.8f, 1.5f, 1.7f)),
+                (GeneratedAssetLibrary.NordicFeastTableBench, -6.5f, -10.5f, 0.85f, 0.88f, new Vector3(2.1f, 0.9f, 2.8f)),
+                (GeneratedAssetLibrary.NordicMeadHallLonghouse, 13.8f, -29.2f, -0.20f, 1.08f, new Vector3(7.6f, 4.4f, 6.2f)),
+                (GeneratedAssetLibrary.WoodenWatchtowerSmall, -33.5f, -29.5f, 0.45f, 1.05f, new Vector3(3.4f, 5.2f, 3.4f)),
+                (GeneratedAssetLibrary.WoodenWatchtowerSmall, 33.5f, -26.5f, -0.55f, 1.05f, new Vector3(3.4f, 5.2f, 3.4f)),
+                (GeneratedAssetLibrary.ReindeerPaddockShelter, 32.2f, -15.5f, -1.35f, 0.96f, new Vector3(3.6f, 2.6f, 3.2f)),
+                (GeneratedAssetLibrary.IronCauldronCampfire, -5.0f, -13.2f, 0.35f, 0.95f, new Vector3(1.3f, 1.1f, 1.3f)),
+                (GeneratedAssetLibrary.RunicRoadsideSignpost, -4.4f, -30.5f, 0.30f, 0.95f, new Vector3(0.6f, 2.4f, 0.6f)),
+                (GeneratedAssetLibrary.RunicRoadsideSignpost, 4.2f, 28.5f, -2.80f, 0.95f, new Vector3(0.6f, 2.4f, 0.6f)),
+                (GeneratedAssetLibrary.AncientHollowOakStump, -16.2f, 18.2f, 0.65f, 0.92f, new Vector3(1.4f, 1.2f, 1.4f))
             };
             foreach ((string assetId, float lx, float lz, float yaw, float scale, Vector3 colSize) in townLandmarks)
             {
@@ -2861,7 +2875,258 @@ public partial class LaplandWorldBuilder : Node3D
                     var lmCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, colSize.Y * 0.5f, 0f) };
                     lmCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = colSize } });
                     lmHost.AddChild(lmCol);
+
+                    if (assetId == GeneratedAssetLibrary.NordicMeadHallLonghouse)
+                    {
+                        AddStaticBoxOrMesh(lmHost, new BoxMesh { Size = new Vector3(8.2f, 2.4f, 6.8f) }, stoneMat, new Vector3(0f, -1.10f, 0f), withCollider: true);
+                        lmHost.AddChild(new OmniLight3D
+                        {
+                            LightColor = new Color(1.0f, 0.70f, 0.30f),
+                            LightEnergy = 2.0f,
+                            OmniRange = 11.5f,
+                            Position = new Vector3(0f, 2.2f, 3.8f)
+                        });
+                        SpawnChimneySmokeVfx(lmHost, new Vector3(1.6f, 5.4f, -0.8f));
+                    }
+                    else if (assetId == GeneratedAssetLibrary.IronCauldronCampfire)
+                    {
+                        lmHost.AddChild(new OmniLight3D
+                        {
+                            LightColor = new Color(1.0f, 0.64f, 0.24f),
+                            LightEnergy = 1.4f,
+                            OmniRange = 7.5f,
+                            Position = new Vector3(0f, 1.0f, 0f)
+                        });
+                    }
                 }
+            }
+
+            // Walk-through Palisade Gatehouse Arch spanning the North Village Road (twin side-pillar colliders preserve wide central passage).
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.PalisadeGatehouseArch, new Vector3(1.22f, 1.15f, 1.15f), "RovakylaNorthGatehouseGlb") is { } gateGlb)
+            {
+                float gateY = SampleLaplandHeight(0f, -34.5f);
+                Node3D gateHost = new() { Name = "RovakylaNorthGatehouse", Position = new Vector3(0f, gateY, -34.5f) };
+                detailsRoot.AddChild(gateHost);
+                gateHost.AddChild(gateGlb);
+                foreach (float pillarX in new[] { -3.75f, 3.75f })
+                {
+                    var pillarCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(pillarX, 2.1f, 0f) };
+                    pillarCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.4f, 4.2f, 1.8f) } });
+                    gateHost.AddChild(pillarCol);
+                }
+            }
+        }
+    }
+
+    private static void SetSubtreeVisibilityRange(Node node, float endDist, float margin = 16f)
+    {
+        if (node is MeshInstance3D mi)
+        {
+            mi.VisibilityRangeEnd = endDist;
+            mi.VisibilityRangeEndMargin = margin;
+            mi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+        }
+        foreach (Node child in node.GetChildren())
+        {
+            SetSubtreeVisibilityRange(child, endDist, margin);
+        }
+    }
+
+    private void BuildRovakylaFoliageAndNaturalDressing(Node3D campRoot)
+    {
+        if (RenderingServer.GetRenderingDevice() == null)
+        {
+            return;
+        }
+
+        Node3D foliageRoot = new() { Name = "RovakylaFoliageAndGreenery" };
+        campRoot.AddChild(foliageRoot);
+
+        // A. Lush Arctic Juniper Bushes breaking up open snow yards and flanking paths, cabins & fences (walkable/no-snag).
+        (float x, float z, float scale, float yaw)[] juniperBushes =
+        {
+            (6.4f, -12.0f, 1.15f, 0.35f),
+            (7.8f, -11.0f, 0.85f, 1.85f),
+            (-5.6f, 1.8f, 1.10f, -0.75f),
+            (-6.9f, 3.0f, 0.82f, 2.15f),
+            (5.8f, 2.2f, 1.05f, 0.90f),
+            (7.2f, 3.4f, 0.85f, -1.40f),
+            (11.8f, 6.0f, 1.15f, 2.40f),
+            (13.2f, 5.0f, 0.85f, 0.45f),
+            (-13.8f, -1.8f, 1.10f, -2.10f),
+            (-4.8f, -17.8f, 1.05f, 1.15f),
+            (4.8f, -17.2f, 1.12f, -0.55f),
+            (-12.5f, -15.5f, 0.92f, 2.75f),
+            (-12.6f, 15.0f, 1.08f, 0.80f),
+            (-8.2f, 15.2f, 0.88f, -1.95f),
+            (20.2f, -9.2f, 1.18f, 1.60f),
+            (20.8f, -2.5f, 0.95f, -0.85f),
+            (8.8f, -28.0f, 1.15f, 2.30f),
+            (19.2f, -28.2f, 1.10f, 0.25f),
+            (-11.8f, -27.2f, 1.05f, -1.25f),
+            (-21.2f, -26.5f, 1.15f, 1.90f),
+            (-25.8f, -24.2f, 1.20f, -2.45f),
+            (-26.2f, 12.8f, 1.12f, 0.70f),
+            (-20.2f, 26.8f, 1.18f, -1.10f),
+            (24.2f, 11.2f, 1.08f, 2.60f),
+            (31.2f, 18.8f, 1.25f, 0.15f),
+            (-6.8f, -33.2f, 1.28f, 1.45f),
+            (6.8f, -33.2f, 1.22f, -1.75f),
+            (-6.8f, 30.8f, 1.25f, 0.60f),
+            (6.6f, 30.8f, 1.18f, -0.95f),
+            (-34.2f, 2.2f, 1.32f, 2.05f)
+        };
+        for (int i = 0; i < juniperBushes.Length; i++)
+        {
+            (float x, float z, float scale, float yaw) = juniperBushes[i];
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ArcticJuniperBush, Vector3.One * scale, $"TownJuniper_{i}") is { } bush)
+            {
+                bush.Position = new Vector3(x, SampleLaplandHeight(x, z), z);
+                bush.Rotation = new Vector3(0f, yaw, 0f);
+                SetSubtreeVisibilityRange(bush, 135f);
+                foliageRoot.AddChild(bush);
+            }
+        }
+
+        // B. Snow-Bent Dwarf Spruces tucked beside cabin yards, fences & corners.
+        (float x, float z, float scale, float yaw)[] dwarfSpruces =
+        {
+            (21.8f, -11.2f, 1.18f, 0.55f),
+            (-16.8f, 15.2f, 1.10f, -1.20f),
+            (-6.2f, 22.8f, 1.22f, 2.15f),
+            (2.6f, 22.5f, 1.05f, 0.30f),
+            (-27.2f, -5.8f, 1.25f, -2.40f),
+            (26.2f, 2.2f, 1.12f, 1.45f),
+            (-22.2f, -28.8f, 1.28f, -0.65f),
+            (20.8f, -24.8f, 1.08f, 2.85f),
+            (31.5f, 22.8f, 1.32f, 0.90f),
+            (-32.2f, 23.5f, 1.26f, -1.80f),
+            (9.0f, -33.8f, 1.22f, 1.10f),
+            (-9.0f, -33.8f, 1.18f, -0.45f),
+            (28.5f, -9.5f, 1.15f, 2.20f),
+            (-19.5f, 4.2f, 0.95f, -1.55f)
+        };
+        for (int i = 0; i < dwarfSpruces.Length; i++)
+        {
+            (float x, float z, float scale, float yaw) = dwarfSpruces[i];
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.SnowBentDwarfSpruce, Vector3.One * scale, $"TownDwarfSpruce_{i}") is { } spruce)
+            {
+                float y = SampleLaplandHeight(x, z);
+                spruce.Position = new Vector3(x, y, z);
+                spruce.Rotation = new Vector3(0f, yaw, 0f);
+                SetSubtreeVisibilityRange(spruce, 165f);
+                foliageRoot.AddChild(spruce);
+                var col = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(x, y + 1.1f, z) };
+                col.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.42f, Height = 2.2f } });
+                foliageRoot.AddChild(col);
+            }
+        }
+
+        // C. Sculpted Ruska Birches, Scots Pines & Candle-Spruces weaving Rovakylä into the Lapland forest edge.
+        (string assetId, float x, float z, float scale, float yaw)[] canopyTrees =
+        {
+            (GeneratedAssetLibrary.RuskaGoldenBirchTree, -19.8f, 19.0f, 1.10f, 0.40f),
+            (GeneratedAssetLibrary.RuskaGoldenBirchTree, 23.5f, -11.8f, 1.15f, -1.35f),
+            (GeneratedAssetLibrary.RuskaGoldenBirchTree, -8.5f, 26.8f, 1.12f, 2.10f),
+            (GeneratedAssetLibrary.RuskaGoldenBirchTree, -31.5f, -11.5f, 1.18f, 0.95f),
+            (GeneratedAssetLibrary.RuskaGoldenBirchTree, 30.5f, 6.5f, 1.15f, -2.25f),
+            (GeneratedAssetLibrary.RuskaGoldenBirchTree, -8.2f, -37.2f, 1.20f, 1.55f),
+            (GeneratedAssetLibrary.RuskaGoldenBirchTree, 8.4f, -37.0f, 1.16f, -0.80f),
+            (GeneratedAssetLibrary.GnarledScotsPineTree, -37.5f, -24.0f, 1.22f, 0.70f),
+            (GeneratedAssetLibrary.GnarledScotsPineTree, 37.5f, -21.0f, 1.25f, -1.15f),
+            (GeneratedAssetLibrary.GnarledScotsPineTree, -36.5f, 22.0f, 1.18f, 2.50f),
+            (GeneratedAssetLibrary.GnarledScotsPineTree, 36.5f, 20.5f, 1.22f, -0.35f),
+            (GeneratedAssetLibrary.GnarledScotsPineTree, -24.5f, -36.5f, 1.20f, 1.85f),
+            (GeneratedAssetLibrary.LaplandCandleSpruce, 25.0f, -35.5f, 1.10f, 0.25f),
+            (GeneratedAssetLibrary.LaplandCandleSpruce, -26.0f, 33.5f, 1.12f, -1.60f),
+            (GeneratedAssetLibrary.LaplandCandleSpruce, 24.5f, 32.5f, 1.15f, 2.35f),
+            (GeneratedAssetLibrary.LaplandCandleSpruce, 38.5f, 0.5f, 1.18f, -0.90f)
+        };
+        for (int i = 0; i < canopyTrees.Length; i++)
+        {
+            (string assetId, float x, float z, float scale, float yaw) = canopyTrees[i];
+            if (GeneratedAssetLibrary.InstantiateAsset(assetId, Vector3.One * scale, $"TownTree_{i}_{assetId}") is { } tree)
+            {
+                float y = SampleLaplandHeight(x, z);
+                tree.Position = new Vector3(x, y, z);
+                tree.Rotation = new Vector3(0f, yaw, 0f);
+                foliageRoot.AddChild(tree);
+                var col = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(x, y + 1.8f, z) };
+                col.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.55f, Height = 3.6f } });
+                foliageRoot.AddChild(col);
+            }
+        }
+
+        // D. Mossy Granite Boulder Clusters, Glowing Frost Mushrooms & Fallen Mossy Pine Logs.
+        (float x, float z, float scale, float yaw)[] townBoulders =
+        {
+            (-14.0f, 16.2f, 0.72f, 0.45f),
+            (-25.8f, -18.8f, 0.88f, -1.10f),
+            (21.5f, -1.8f, 0.78f, 2.20f),
+            (-6.8f, 29.2f, 0.85f, 0.80f),
+            (5.8f, 28.8f, 0.80f, -1.75f),
+            (8.2f, -12.6f, 0.65f, 1.35f),
+            (-7.2f, 3.8f, 0.65f, -0.50f),
+            (32.5f, 11.5f, 0.92f, 2.65f),
+            (-31.8f, 7.8f, 0.90f, -2.15f)
+        };
+        for (int i = 0; i < townBoulders.Length; i++)
+        {
+            (float x, float z, float scale, float yaw) = townBoulders[i];
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.MossyGraniteBoulderCluster, Vector3.One * scale, $"TownBoulder_{i}") is { } boulder)
+            {
+                float y = SampleLaplandHeight(x, z);
+                boulder.Position = new Vector3(x, y, z);
+                boulder.Rotation = new Vector3(0f, yaw, 0f);
+                SetSubtreeVisibilityRange(boulder, 160f);
+                foliageRoot.AddChild(boulder);
+                var col = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(x, y + (0.75f * scale), z) };
+                col.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.85f * scale, Height = 1.5f * scale } });
+                foliageRoot.AddChild(col);
+            }
+        }
+
+        (float x, float z, float scale, float yaw)[] townMushrooms =
+        {
+            (-15.5f, 17.6f, 0.85f, 0.25f),
+            (-13.4f, 15.6f, 0.75f, 1.65f),
+            (-24.8f, -18.2f, 0.90f, -0.85f),
+            (7.4f, -12.2f, 0.78f, 2.40f),
+            (-6.4f, 2.6f, 0.75f, -1.45f),
+            (-6.0f, 28.8f, 0.85f, 0.95f),
+            (21.0f, -9.8f, 0.80f, -2.10f),
+            (5.4f, -29.2f, 0.80f, 1.15f)
+        };
+        for (int i = 0; i < townMushrooms.Length; i++)
+        {
+            (float x, float z, float scale, float yaw) = townMushrooms[i];
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.GlowingFrostMushroomCluster, Vector3.One * scale, $"TownMushrooms_{i}") is { } mush)
+            {
+                mush.Position = new Vector3(x, SampleLaplandHeight(x, z), z);
+                mush.Rotation = new Vector3(0f, yaw, 0f);
+                SetSubtreeVisibilityRange(mush, 105f);
+                foliageRoot.AddChild(mush);
+            }
+        }
+
+        (float x, float z, float scale, float yaw)[] townLogs =
+        {
+            (-28.5f, 27.5f, 0.95f, 0.45f),
+            (31.0f, -6.2f, 0.92f, -0.30f)
+        };
+        for (int i = 0; i < townLogs.Length; i++)
+        {
+            (float x, float z, float scale, float yaw) = townLogs[i];
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FallenMossyPineLog, Vector3.One * scale, $"TownFallenLog_{i}") is { } logGlb)
+            {
+                float y = SampleLaplandHeight(x, z);
+                logGlb.Position = new Vector3(x, y, z);
+                logGlb.Rotation = new Vector3(0f, yaw, 0f);
+                SetSubtreeVisibilityRange(logGlb, 140f);
+                foliageRoot.AddChild(logGlb);
+                var col = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(x, y + 0.35f, z), Rotation = new Vector3(0f, yaw, 0f) };
+                col.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.8f * scale, 0.7f * scale, 0.8f * scale) } });
+                foliageRoot.AddChild(col);
             }
         }
     }
@@ -4234,7 +4499,11 @@ void fragment() {
             float gz = Mathf.Lerp(-565f, 55f, (float)rng.NextDouble());
 
             Vector2 p2 = new(gx, gz);
-            if (p2.DistanceTo(VillageCenter) < 35f ||
+            if (p2.DistanceTo(VillageCenter) < 16.5f ||
+                p2.DistanceTo(new Vector2(15.5f, -6.2f)) < 6.5f || // Forge yard
+                p2.DistanceTo(new Vector2(-21.5f, -15.5f)) < 6.0f || // Elder portal
+                p2.DistanceTo(new Vector2(0f, -21.5f)) < 5.5f || // Waystone
+                (gx >= 4.0f && gx <= 24.0f && gz >= 15.0f && gz <= 28.0f) || // Asset Gallery
                 p2.DistanceTo(KemijokiCampCenter) < 26f ||
                 p2.DistanceTo(TornioCampCenter) < 26f ||
                 p2.DistanceTo(PohjanmaaCampCenter) < 26f ||
@@ -4406,6 +4675,9 @@ void fragment() {
         AddTimberWalkway(new Vector2(-10.5f, 13.5f), new Vector2(-26.5f, 16.0f));
         AddTimberWalkway(new Vector2(0f, 5.0f), new Vector2(24.5f, 14.0f));
         AddTimberWalkway(new Vector2(-8.5f, -5.5f), new Vector2(-24.5f, -18.0f));
+        AddTimberWalkway(new Vector2(0f, -24.5f), new Vector2(12.2f, -26.2f));
+        AddTimberWalkway(new Vector2(0f, -24.5f), new Vector2(-14.0f, -24.5f));
+        AddTimberWalkway(new Vector2(-10.5f, 13.5f), new Vector2(-14.5f, 22.5f));
 
         if (stoneTransforms.Count > 0)
         {
