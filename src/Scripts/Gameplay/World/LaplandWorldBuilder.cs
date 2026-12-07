@@ -2262,11 +2262,11 @@ public partial class LaplandWorldBuilder : Node3D
         forgeNode.AddChild(forgeLabel);
 
         // Log Homestead Cabins with pitched roofs & warm lit windows.
-        BuildLogCabin(campRoot, new Vector3(-28.0f, SampleLaplandHeight(-28.0f, -20.0f), -20.0f), yawRadians: 0.42f, timberMat, roofMat, stoneMat, windowGlowMat);
-        BuildLogCabin(campRoot, new Vector3(-30.0f, SampleLaplandHeight(-30.0f, 17.0f), 17.0f), yawRadians: -0.55f, timberMat, roofMat, stoneMat, windowGlowMat);
-        BuildLogCabin(campRoot, new Vector3(28.0f, SampleLaplandHeight(28.0f, 15.0f), 15.0f), yawRadians: 2.55f, timberMat, roofMat, stoneMat, windowGlowMat);
-        BuildLogCabin(campRoot, new Vector3(-16.5f, SampleLaplandHeight(-16.5f, -27.5f), -27.5f), yawRadians: 0.22f, timberMat, roofMat, stoneMat, windowGlowMat);
-        BuildLogCabin(campRoot, new Vector3(-15.0f, SampleLaplandHeight(-15.0f, 25.5f), 25.5f), yawRadians: -2.75f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-30.5f, SampleLaplandHeight(-30.5f, -20.5f), -20.5f), yawRadians: 0.42f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-31.5f, SampleLaplandHeight(-31.5f, 16.5f), 16.5f), yawRadians: -0.55f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(29.8f, SampleLaplandHeight(29.8f, 15.5f), 15.5f), yawRadians: 2.55f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-17.8f, SampleLaplandHeight(-17.8f, -29.8f), -29.8f), yawRadians: 0.22f, timberMat, roofMat, stoneMat, windowGlowMat);
+        BuildLogCabin(campRoot, new Vector3(-13.5f, SampleLaplandHeight(-13.5f, 27.8f), 27.8f), yawRadians: -2.75f, timberMat, roofMat, stoneMat, windowGlowMat);
 
         // Village Well at (-10.5, h, 13.5) with timber axle crank & hanging water bucket.
         float wellY = SampleLaplandHeight(-10.5f, 13.5f);
@@ -2414,11 +2414,11 @@ public partial class LaplandWorldBuilder : Node3D
 
         // Wooden runners + crimson sleigh carriage + snow-dusted gift sacks (Run 2 GLB when GPU active)
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.JoulupukkiCarvedSleigh, Vector3.One * 1.05f, "TownSleighGlb") is { } townSleighGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.JoulupukkiCarvedSleigh, Vector3.One * 1.22f, "TownSleighGlb") is { } townSleighGlb)
         {
             sleighNode.AddChild(townSleighGlb);
-            var sleighCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.45f, 0f) };
-            sleighCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.36f, 0.9f, 2.2f) } });
+            var sleighCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.52f, 0f) };
+            sleighCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.60f, 1.05f, 2.6f) } });
             sleighNode.AddChild(sleighCol);
         }
         else
@@ -2432,10 +2432,10 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         // Waiting Lapland Reindeer ("Valkko") hitched ahead of the town sleigh (Run 06 GLB when GPU active)
-        Node3D reindeerProp = new Node3D { Name = "ValkkoTownProp", Position = new Vector3(0f, 0f, -2.05f) };
+        Node3D reindeerProp = new Node3D { Name = "ValkkoTownProp", Position = new Vector3(0f, 0f, -2.45f) };
         sleighNode.AddChild(reindeerProp);
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ValkkoReindeerMount, Vector3.One * 1.0f, "ValkkoTownGlb") is { } valkkoGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ValkkoReindeerMount, Vector3.One * 1.25f, "ValkkoTownGlb") is { } valkkoGlb)
         {
             valkkoGlb.Rotation = new Vector3(0f, Mathf.Pi * 0.5f, 0f);
             reindeerProp.AddChild(valkkoGlb);
@@ -2542,7 +2542,7 @@ public partial class LaplandWorldBuilder : Node3D
         float sinY = MathF.Sin(yawRadians);
         float minCornerY = position.Y;
         float maxCornerY = position.Y;
-        (float lx, float lz)[] localCorners = { (-3.1f, -2.4f), (3.1f, -2.4f), (-3.1f, 2.4f), (3.1f, 2.4f), (0f, 2.5f) };
+        (float lx, float lz)[] localCorners = { (-4.6f, -3.6f), (4.6f, -3.6f), (-4.6f, 3.6f), (4.6f, 3.6f), (0f, 3.8f) };
         foreach ((float lx, float lz) in localCorners)
         {
             float wx = position.X + (lx * cosY) + (lz * sinY);
@@ -2553,7 +2553,7 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         // Seat the cabin floor slightly toward the lower slope while keeping the doorway above the upper bank,
-        // and extend a deep granite masonry foundation cellar plinth 4.2m down into the hillside!
+        // and extend a deep granite masonry foundation cellar plinth 4.6m down into the hillside!
         float seatedY = Mathf.Lerp(minCornerY, maxCornerY, 0.52f);
         Node3D cabin = new Node3D
         {
@@ -2562,25 +2562,25 @@ public partial class LaplandWorldBuilder : Node3D
         };
         parent.AddChild(cabin);
 
-        // Deep granite foundation plinth extending from Y = +0.15m down to Y = -4.05m (zero floating corners on any slope!)
-        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(7.15f, 4.20f, 6.20f) }, stoneMat, new Vector3(0f, -1.95f, 0f), withCollider: true);
+        // Deep granite foundation plinth extending well down into hillsides (zero floating corners on any slope!)
+        AddStaticBoxOrMesh(cabin, new BoxMesh { Size = new Vector3(10.5f, 4.60f, 9.10f) }, stoneMat, new Vector3(0f, -2.15f, 0f), withCollider: true);
 
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.HirsiLogCabin, Vector3.One * 1.04f, "HirsiCabinGlb") is { } cabinGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.HirsiLogCabin, Vector3.One * 1.56f, "HirsiCabinGlb") is { } cabinGlb)
         {
             cabinGlb.Position = new Vector3(0f, 0.08f, 0f);
             cabin.AddChild(cabinGlb);
-            var cabinBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.85f, 0f) };
-            cabinBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(6.40f, 3.70f, 5.20f) } });
+            var cabinBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 2.70f, 0f) };
+            cabinBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(9.60f, 5.40f, 7.80f) } });
             cabin.AddChild(cabinBody);
             cabin.AddChild(new OmniLight3D
             {
                 LightColor = new Color(1.0f, 0.68f, 0.28f),
-                LightEnergy = 1.8f,
-                OmniRange = 9.0f,
-                Position = new Vector3(0f, 1.8f, 3.2f)
+                LightEnergy = 2.1f,
+                OmniRange = 12.5f,
+                Position = new Vector3(0f, 2.4f, 4.8f)
             });
-            SpawnChimneySmokeVfx(cabin, new Vector3(1.85f, 5.10f, -1.25f));
+            SpawnChimneySmokeVfx(cabin, new Vector3(2.75f, 7.60f, -1.85f));
         }
         else
         {
@@ -2847,18 +2847,18 @@ public partial class LaplandWorldBuilder : Node3D
         {
             (string assetId, float lx, float lz, float yaw, float scale, Vector3 colSize)[] townLandmarks =
             {
-                (GeneratedAssetLibrary.LaplandSaunaHut, -24.5f, 25.5f, 0.62f, 0.92f, new Vector3(4.2f, 3.2f, 4.4f)),
-                (GeneratedAssetLibrary.ElevatedFoodStorehouseAitta, 25.5f, -27.5f, -0.45f, 0.85f, new Vector3(4.2f, 3.2f, 4.2f)),
+                (GeneratedAssetLibrary.LaplandSaunaHut, -26.2f, 26.5f, 0.62f, 1.38f, new Vector3(6.2f, 4.6f, 6.4f)),
+                (GeneratedAssetLibrary.ElevatedFoodStorehouseAitta, 27.5f, -29.5f, -0.45f, 1.28f, new Vector3(6.0f, 4.6f, 6.0f)),
                 (GeneratedAssetLibrary.CoveredMarketStall, 18.5f, 11.5f, -1.85f, 1.0f, new Vector3(2.4f, 2.6f, 2.2f)),
                 (GeneratedAssetLibrary.CoveredMarketStall, -14.2f, 1.5f, 1.48f, 0.96f, new Vector3(2.4f, 2.5f, 2.2f)),
                 (GeneratedAssetLibrary.StackedFirewoodShelter, -24.0f, -13.5f, 0.38f, 1.0f, new Vector3(1.8f, 1.5f, 1.7f)),
                 (GeneratedAssetLibrary.StackedFirewoodShelter, 6.2f, -29.8f, 0.12f, 0.96f, new Vector3(1.8f, 1.5f, 1.7f)),
                 (GeneratedAssetLibrary.StackedFirewoodShelter, 24.5f, 19.8f, -0.65f, 0.96f, new Vector3(1.8f, 1.5f, 1.7f)),
                 (GeneratedAssetLibrary.NordicFeastTableBench, -6.5f, -10.5f, 0.85f, 0.88f, new Vector3(2.1f, 0.9f, 2.8f)),
-                (GeneratedAssetLibrary.NordicMeadHallLonghouse, 13.8f, -29.2f, -0.20f, 1.08f, new Vector3(7.6f, 4.4f, 6.2f)),
-                (GeneratedAssetLibrary.WoodenWatchtowerSmall, -33.5f, -29.5f, 0.45f, 1.05f, new Vector3(3.4f, 5.2f, 3.4f)),
-                (GeneratedAssetLibrary.WoodenWatchtowerSmall, 33.5f, -26.5f, -0.55f, 1.05f, new Vector3(3.4f, 5.2f, 3.4f)),
-                (GeneratedAssetLibrary.ReindeerPaddockShelter, 32.2f, -15.5f, -1.35f, 0.96f, new Vector3(3.6f, 2.6f, 3.2f)),
+                (GeneratedAssetLibrary.NordicMeadHallLonghouse, 15.5f, -31.5f, -0.20f, 1.58f, new Vector3(11.0f, 6.4f, 9.0f)),
+                (GeneratedAssetLibrary.WoodenWatchtowerSmall, -33.5f, -29.5f, 0.45f, 1.35f, new Vector3(4.4f, 6.8f, 4.4f)),
+                (GeneratedAssetLibrary.WoodenWatchtowerSmall, 33.5f, -26.5f, -0.55f, 1.35f, new Vector3(4.4f, 6.8f, 4.4f)),
+                (GeneratedAssetLibrary.ReindeerPaddockShelter, 33.2f, -15.0f, -1.35f, 1.38f, new Vector3(5.0f, 3.8f, 4.4f)),
                 (GeneratedAssetLibrary.IronCauldronCampfire, -5.0f, -13.2f, 0.35f, 0.95f, new Vector3(1.3f, 1.1f, 1.3f)),
                 (GeneratedAssetLibrary.RunicRoadsideSignpost, -4.4f, -30.5f, 0.30f, 0.95f, new Vector3(0.6f, 2.4f, 0.6f)),
                 (GeneratedAssetLibrary.RunicRoadsideSignpost, 4.2f, 28.5f, -2.80f, 0.95f, new Vector3(0.6f, 2.4f, 0.6f)),
@@ -2878,15 +2878,15 @@ public partial class LaplandWorldBuilder : Node3D
 
                     if (assetId == GeneratedAssetLibrary.NordicMeadHallLonghouse)
                     {
-                        AddStaticBoxOrMesh(lmHost, new BoxMesh { Size = new Vector3(8.2f, 2.4f, 6.8f) }, stoneMat, new Vector3(0f, -1.10f, 0f), withCollider: true);
+                        AddStaticBoxOrMesh(lmHost, new BoxMesh { Size = new Vector3(11.8f, 2.8f, 9.6f) }, stoneMat, new Vector3(0f, -1.30f, 0f), withCollider: true);
                         lmHost.AddChild(new OmniLight3D
                         {
                             LightColor = new Color(1.0f, 0.70f, 0.30f),
-                            LightEnergy = 2.0f,
-                            OmniRange = 11.5f,
-                            Position = new Vector3(0f, 2.2f, 3.8f)
+                            LightEnergy = 2.2f,
+                            OmniRange = 14.0f,
+                            Position = new Vector3(0f, 3.0f, 5.4f)
                         });
-                        SpawnChimneySmokeVfx(lmHost, new Vector3(1.6f, 5.4f, -0.8f));
+                        SpawnChimneySmokeVfx(lmHost, new Vector3(2.3f, 7.8f, -1.2f));
                     }
                     else if (assetId == GeneratedAssetLibrary.IronCauldronCampfire)
                     {
@@ -2902,16 +2902,16 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             // Walk-through Palisade Gatehouse Arch spanning the North Village Road (twin side-pillar colliders preserve wide central passage).
-            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.PalisadeGatehouseArch, new Vector3(1.22f, 1.15f, 1.15f), "RovakylaNorthGatehouseGlb") is { } gateGlb)
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.PalisadeGatehouseArch, new Vector3(1.55f, 1.48f, 1.45f), "RovakylaNorthGatehouseGlb") is { } gateGlb)
             {
                 float gateY = SampleLaplandHeight(0f, -34.5f);
                 Node3D gateHost = new() { Name = "RovakylaNorthGatehouse", Position = new Vector3(0f, gateY, -34.5f) };
                 detailsRoot.AddChild(gateHost);
                 gateHost.AddChild(gateGlb);
-                foreach (float pillarX in new[] { -3.75f, 3.75f })
+                foreach (float pillarX in new[] { -4.75f, 4.75f })
                 {
-                    var pillarCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(pillarX, 2.1f, 0f) };
-                    pillarCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.4f, 4.2f, 1.8f) } });
+                    var pillarCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(pillarX, 2.7f, 0f) };
+                    pillarCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.8f, 5.4f, 2.2f) } });
                     gateHost.AddChild(pillarCol);
                 }
             }
@@ -3398,7 +3398,17 @@ public partial class LaplandWorldBuilder : Node3D
                 new Vector3(bx, 0.08f, bz), new Vector3(Mathf.Pi * 0.5f, yaw, 0f), withCollider: false);
         }
 
-        // Dense golden-amber & ruska-orange birch stand framing the grove.
+        // Dense golden-amber & ruska-orange birch stand framing the grove (GPU-instanced GLB birches when GPU active).
+        bool useGpuBirchBatch = RenderingServer.GetRenderingDevice() != null;
+        var groveBirchXforms = useGpuBirchBatch ? new System.Collections.Generic.List<Transform3D>(24) : null;
+        StaticBody3D? groveColliderBody = useGpuBirchBatch
+            ? new StaticBody3D { Name = "BirchGroveTrunksCollider", CollisionLayer = 1, CollisionMask = 1 }
+            : null;
+        if (groveColliderBody is not null)
+        {
+            groveRoot.AddChild(groveColliderBody);
+        }
+
         for (int i = 0; i < 24; i++)
         {
             float angle = i * (Mathf.Tau / 24f) + (float)rng.NextDouble() * 0.25f;
@@ -3408,9 +3418,32 @@ public partial class LaplandWorldBuilder : Node3D
             float ty = SampleLaplandHeight(tx, tz);
             float scale = Mathf.Lerp(0.95f, 1.45f, (float)rng.NextDouble());
 
-            Node3D birch = new Node3D { Position = new Vector3(tx, ty, tz) };
-            groveRoot.AddChild(birch);
-            BuildBirchTree(birch, scale, birchBarkMat, ruskaGoldMat, ruskaOrangeMat, rng);
+            if (useGpuBirchBatch && groveBirchXforms is not null && groveColliderBody is not null)
+            {
+                float yaw = (float)rng.NextDouble() * Mathf.Tau;
+                Basis basis = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * (scale * 0.96f));
+                groveBirchXforms.Add(new Transform3D(basis, new Vector3(tx, ty - 0.22f, tz)));
+                groveColliderBody.AddChild(new CollisionShape3D
+                {
+                    Position = new Vector3(tx, ty + 2.1f, tz),
+                    Shape = new CylinderShape3D { Radius = 0.34f * scale, Height = 4.6f }
+                });
+            }
+            else
+            {
+                Node3D birch = new Node3D { Position = new Vector3(tx, ty, tz) };
+                groveRoot.AddChild(birch);
+                BuildBirchTree(birch, scale, birchBarkMat, ruskaGoldMat, ruskaOrangeMat, rng);
+            }
+        }
+
+        if (useGpuBirchBatch && groveBirchXforms is not null)
+        {
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.RuskaGoldenBirchTree, groveBirchXforms, "BirchGroveRuskaBatched"))
+            {
+                groveRoot.AddChild(batch);
+            }
         }
     }
 
@@ -3568,31 +3601,34 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D drakkar = new Node3D
         {
             Name = "FrozenVikingLongship",
-            Position = new Vector3(shipPos.X, -0.34f, shipPos.Y),
-            Rotation = new Vector3(0.05f, 0.58f, -0.09f)
+            Position = new Vector3(shipPos.X, -0.96f, shipPos.Y),
+            Rotation = new Vector3(0.04f, 0.58f, -0.07f)
         };
         tarnRoot.AddChild(drakkar);
 
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FrozenVikingDrakkar, Vector3.One * 3.85f, "DrakkarGlb") is { } drakkarGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FrozenVikingDrakkar, Vector3.One * 3.55f, "DrakkarGlb") is { } drakkarGlb)
         {
             drakkarGlb.Position = Vector3.Zero;
             drakkarGlb.Rotation = new Vector3(0f, Mathf.Pi * 0.5f, 0f);
             drakkar.AddChild(drakkarGlb);
-            var hullBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.95f, 0f) };
-            hullBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(5.4f, 3.6f, 20.5f) } });
+            // Airtight multi-segment hull colliders extending below the ice sheet so neither heroes nor monsters pass through or beneath the Drakkar.
+            var hullBody = new StaticBody3D { Name = "DrakkarHullCollider", CollisionLayer = 1, CollisionMask = 1 };
+            hullBody.AddChild(new CollisionShape3D { Position = new Vector3(0f, 1.90f, 0f), Shape = new BoxShape3D { Size = new Vector3(8.6f, 5.4f, 13.8f) } });
+            hullBody.AddChild(new CollisionShape3D { Position = new Vector3(0f, 1.90f, -8.4f), Shape = new BoxShape3D { Size = new Vector3(5.2f, 5.4f, 4.4f) } });
+            hullBody.AddChild(new CollisionShape3D { Position = new Vector3(0f, 1.90f, 8.4f), Shape = new BoxShape3D { Size = new Vector3(5.2f, 5.4f, 4.4f) } });
             drakkar.AddChild(hullBody);
 
             // Heaved pressure-ice slabs bunched along both sides of the hull waterline.
             foreach (float sideSign in new[] { -1f, 1f })
             {
-                foreach (float zOff in new[] { -5.5f, 0f, 5.5f })
+                foreach (float zOff in new[] { -6.0f, 0f, 6.0f })
                 {
                     AddStaticBoxOrMesh(
                         drakkar,
-                        new BoxMesh { Size = new Vector3(2.2f, 0.24f, 3.4f) },
+                        new BoxMesh { Size = new Vector3(2.4f, 0.28f, 3.6f) },
                         iceSheetMat,
-                        new Vector3(sideSign * 2.45f, 0.08f, zOff),
+                        new Vector3(sideSign * 3.85f, 0.68f, zOff),
                         new Vector3(0.14f, sideSign * 0.24f, -sideSign * 0.34f),
                         withCollider: false);
                 }
@@ -4193,71 +4229,75 @@ public partial class LaplandWorldBuilder : Node3D
         AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(3.8f, 0.14f, 4.6f) }, darkWoodMat, new Vector3(-6.5f, 1.45f, -4.5f), new Vector3(0f, 0.35f, 0.62f), withCollider: true);
         AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(3.8f, 0.14f, 4.6f) }, canvasMat, new Vector3(-4.2f, 1.45f, -4.5f), new Vector3(0f, 0.35f, -0.62f), withCollider: true);
 
-        // Twin gold-panning sluice troughs (kultarännit) angled south toward the Kultajoki bank
+        // Twin gold-panning sluice troughs (kultarännit) angled south toward the Kultajoki bank, planted firmly into the slope
         foreach (float sx in new[] { -1.5f, 4.2f })
         {
-            float bankY = SampleLaplandHeight(GoldDigCenter.X + sx, GoldDigCenter.Y + 18f);
-            float sluiceMidY = ((baseY + bankY) * 0.5f) - baseY + 0.55f;
+            float sluiceWorldY = MathF.Max(RiverWaterY + 0.04f, SampleLaplandHeight(GoldDigCenter.X + sx, GoldDigCenter.Y + 12.5f));
+            float sluiceLocalY = sluiceWorldY - baseY - 0.08f;
             if (hasGpu &&
                 GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.KultajokiGoldSluice, Vector3.One * 1.25f, "GoldSluiceGlb") is { } sluiceGlb)
             {
-                sluiceGlb.Position = new Vector3(sx, sluiceMidY, 12.5f);
-                sluiceGlb.Rotation = new Vector3(0.22f, 0f, 0f);
+                sluiceGlb.Position = new Vector3(sx, sluiceLocalY, 12.5f);
+                sluiceGlb.Rotation = Vector3.Zero;
                 site.AddChild(sluiceGlb);
-                var sluiceCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(sx, sluiceMidY + 0.4f, 12.5f), Rotation = new Vector3(0.22f, 0f, 0f) };
+                var sluiceCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(sx, sluiceLocalY + 0.55f, 12.5f) };
                 sluiceCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.6f, 1.1f, 3.8f) } });
                 site.AddChild(sluiceCol);
             }
             else
             {
                 AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(1.15f, 0.16f, 8.5f) }, timberMat,
-                    new Vector3(sx, sluiceMidY, 12.5f), new Vector3(0.22f, 0f, 0f), withCollider: true);
+                    new Vector3(sx, sluiceLocalY + 0.35f, 12.5f), new Vector3(0.18f, 0f, 0f), withCollider: true);
             }
+            float panLocalY = SampleLaplandHeight(GoldDigCenter.X + sx + 1.1f, GoldDigCenter.Y + 7.6f) - baseY + 0.06f;
             AddStaticBoxOrMesh(site, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.22f, Height = 0.12f, RadialSegments = 12 }, goldVeinMat,
-                new Vector3(sx + 1.1f, 0.20f, 7.6f), withCollider: false);
+                new Vector3(sx + 1.1f, panLocalY, 7.6f), withCollider: false);
         }
 
         // Stacked Bandit Ore Crates, Gold-Vein Quartz Boulder, Loaded Minecart & Warm Campfire
+        float cartLocalY = SampleLaplandHeight(GoldDigCenter.X + 5.8f, GoldDigCenter.Y - 3.2f) - baseY;
         if (hasGpu &&
             GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.OreMinecartLoaded, Vector3.One * 1.0f, "GoldMinecartGlb") is { } minecartGlb)
         {
-            minecartGlb.Position = new Vector3(5.8f, 0f, -3.2f);
+            minecartGlb.Position = new Vector3(5.8f, cartLocalY, -3.2f);
             minecartGlb.Rotation = new Vector3(0f, -0.45f, 0f);
             site.AddChild(minecartGlb);
-            var cartCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(5.8f, 0.60f, -3.2f) };
+            var cartCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(5.8f, cartLocalY + 0.60f, -3.2f) };
             cartCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.6f, 1.2f, 1.5f) } });
             site.AddChild(cartCol);
         }
         else
         {
-            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(1.05f, 0.92f, 1.05f) }, timberMat, new Vector3(5.2f, 0.46f, -3.5f), withCollider: true);
-            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.95f, 0.88f, 0.95f) }, darkWoodMat, new Vector3(6.4f, 0.44f, -2.9f), withCollider: true);
+            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(1.05f, 0.92f, 1.05f) }, timberMat, new Vector3(5.2f, cartLocalY + 0.46f, -3.5f), withCollider: true);
+            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.95f, 0.88f, 0.95f) }, darkWoodMat, new Vector3(6.4f, cartLocalY + 0.44f, -2.9f), withCollider: true);
         }
 
+        float quartzLocalY = SampleLaplandHeight(GoldDigCenter.X + 7.5f, GoldDigCenter.Y + 3.2f) - baseY;
         if (hasGpu &&
             GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.GoldVeinQuartzOutcrop, Vector3.One * 1.05f, "GoldVeinQuartzGlb") is { } quartzGlb)
         {
-            quartzGlb.Position = new Vector3(7.5f, 0f, 3.2f);
+            quartzGlb.Position = new Vector3(7.5f, quartzLocalY, 3.2f);
             site.AddChild(quartzGlb);
-            var quartzCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(7.5f, 0.95f, 3.2f) };
+            var quartzCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(7.5f, quartzLocalY + 0.95f, 3.2f) };
             quartzCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.2f, 1.9f, 3.4f) } });
             site.AddChild(quartzCol);
         }
         else
         {
-            AddStaticBoxOrMesh(site, new SphereMesh { Radius = 1.65f, Height = 2.4f, RadialSegments = 9, Rings = 5 }, rockMat, new Vector3(7.5f, 0.72f, 3.2f), withCollider: true);
-            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.55f, 0.75f, 0.35f) }, goldVeinMat, new Vector3(6.3f, 0.85f, 2.7f), new Vector3(0.3f, 0.4f, 0.2f), withCollider: false);
+            AddStaticBoxOrMesh(site, new SphereMesh { Radius = 1.65f, Height = 2.4f, RadialSegments = 9, Rings = 5 }, rockMat, new Vector3(7.5f, quartzLocalY + 0.72f, 3.2f), withCollider: true);
+            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.55f, 0.75f, 0.35f) }, goldVeinMat, new Vector3(6.3f, quartzLocalY + 0.85f, 2.7f), new Vector3(0.3f, 0.4f, 0.2f), withCollider: false);
         }
 
         if (hasGpu)
         {
-            SpawnFireAndEmbersVfx(site, new Vector3(-0.5f, 0.25f, -0.5f), scale: 1.15f);
+            float fireLocalY = SampleLaplandHeight(GoldDigCenter.X - 0.5f, GoldDigCenter.Y - 0.5f) - baseY;
+            SpawnFireAndEmbersVfx(site, new Vector3(-0.5f, fireLocalY + 0.25f, -0.5f), scale: 1.15f);
             site.AddChild(new OmniLight3D
             {
                 LightColor = new Color(1.0f, 0.64f, 0.22f),
                 LightEnergy = 2.6f,
                 OmniRange = 16.0f,
-                Position = new Vector3(-0.5f, 1.6f, -0.5f)
+                Position = new Vector3(-0.5f, fireLocalY + 1.6f, -0.5f)
             });
         }
     }
@@ -4281,6 +4321,21 @@ public partial class LaplandWorldBuilder : Node3D
         Random rng = new Random(1939);
 
         // ~1,180 trees distributed across the widened X = -455 .. +455 Lapland expanse + 180 tall sightline-screening spruces along mountain ridges.
+        // In Forward+ GPU builds, render all 1,360 trees using sculpted 2K-PBR GLBs via 5 batched MultiMeshInstance3Ds + 1 shared trunk collider.
+        bool useGpuGlbForest = RenderingServer.GetRenderingDevice() != null;
+        var candleSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(700) : null;
+        var scotsPineXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(300) : null;
+        var ruskaBirchXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(300) : null;
+        var deadSnagXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(120) : null;
+        var ridgeSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(180) : null;
+        StaticBody3D? forestTrunksBody = useGpuGlbForest
+            ? new StaticBody3D { Name = "ForestTreeTrunksCollider", CollisionLayer = 1, CollisionMask = 1 }
+            : null;
+        if (forestTrunksBody is not null)
+        {
+            natureRoot.AddChild(forestTrunksBody);
+        }
+
         int treesPlaced = 0;
         for (int attempt = 0; attempt < 5600 && treesPlaced < 1180; attempt++)
         {
@@ -4295,34 +4350,75 @@ public partial class LaplandWorldBuilder : Node3D
             float ty = SampleLaplandHeight(tx, tz);
             float scale = Mathf.Lerp(0.85f, 1.55f, (float)rng.NextDouble());
 
-            Node3D tree = new Node3D { Position = new Vector3(tx, ty, tz) };
-            natureRoot.AddChild(tree);
-
             bool isMireZone = new Vector2(tx, tz).DistanceTo(MireBoardwalkCenter) < 62f;
             bool isDeadTree = (isMireZone && rng.NextDouble() < 0.52) || (tz <= -540f && rng.NextDouble() < 0.22);
 
-            if (isDeadTree)
+            if (useGpuGlbForest && forestTrunksBody is not null)
             {
-                AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.11f * scale, BottomRadius = 0.26f * scale, Height = 5.4f * scale }, deadBarkMat,
-                    new Vector3(0f, 2.7f * scale, 0f), withCollider: true);
-                AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.11f * scale, Height = 2.0f * scale }, deadBarkMat,
-                    new Vector3(0.55f * scale, 3.9f * scale, 0f), new Vector3(0f, 0f, -0.78f), withCollider: false);
-                AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.10f * scale, Height = 1.8f * scale }, deadBarkMat,
-                    new Vector3(-0.50f * scale, 4.4f * scale, 0.25f * scale), new Vector3(0.35f, 0f, 0.82f), withCollider: false);
-            }
-            else if (tz > -340f && rng.NextDouble() < 0.30)
-            {
-                BuildBirchTree(tree, scale, birchBarkMat, ruskaGoldMat, ruskaOrangeMat, rng);
-            }
-            else if (rng.NextDouble() < 0.22)
-            {
-                bool frostedCrown = tz < -160f || ty > 5.0f || rng.NextDouble() < 0.50;
-                BuildScotsPineTree(tree, scale, barkMat, frostedCrown ? frostedPineMat : pineMat, snowCapMat, frostedCrown, rng);
+                float yaw = (float)rng.NextDouble() * Mathf.Tau;
+                float leanX = ((float)rng.NextDouble() - 0.5f) * 0.07f;
+                float leanZ = ((float)rng.NextDouble() - 0.5f) * 0.07f;
+                float glbScale = isDeadTree
+                    ? scale * 0.95f
+                    : (tz > -340f && rng.NextDouble() < 0.30)
+                        ? scale * 0.96f
+                        : (rng.NextDouble() < 0.22 ? scale * 0.98f : scale * 0.92f);
+
+                Transform3D xform = new Transform3D(
+                    Basis.FromEuler(new Vector3(leanX, yaw, leanZ)).Scaled(Vector3.One * glbScale),
+                    new Vector3(tx, ty - 0.22f, tz));
+
+                if (isDeadTree)
+                {
+                    deadSnagXforms!.Add(xform);
+                }
+                else if (tz > -340f && rng.NextDouble() < 0.30)
+                {
+                    ruskaBirchXforms!.Add(xform);
+                }
+                else if (rng.NextDouble() < 0.22)
+                {
+                    scotsPineXforms!.Add(xform);
+                }
+                else
+                {
+                    candleSpruceXforms!.Add(xform);
+                }
+
+                forestTrunksBody.AddChild(new CollisionShape3D
+                {
+                    Position = new Vector3(tx, ty + 2.1f, tz),
+                    Shape = new CylinderShape3D { Radius = 0.34f * scale, Height = 4.6f }
+                });
             }
             else
             {
-                bool isSnowySpruce = tz < -110f || ty > 4.2f || rng.NextDouble() < 0.72;
-                BuildCandleSpruceTree(tree, scale, barkMat, isSnowySpruce ? frostedPineMat : pineMat, snowCapMat, isSnowySpruce, rng);
+                Node3D tree = new Node3D { Position = new Vector3(tx, ty, tz) };
+                natureRoot.AddChild(tree);
+
+                if (isDeadTree)
+                {
+                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.11f * scale, BottomRadius = 0.26f * scale, Height = 5.4f * scale }, deadBarkMat,
+                        new Vector3(0f, 2.7f * scale, 0f), withCollider: true);
+                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.11f * scale, Height = 2.0f * scale }, deadBarkMat,
+                        new Vector3(0.55f * scale, 3.9f * scale, 0f), new Vector3(0f, 0f, -0.78f), withCollider: false);
+                    AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.10f * scale, Height = 1.8f * scale }, deadBarkMat,
+                        new Vector3(-0.50f * scale, 4.4f * scale, 0.25f * scale), new Vector3(0.35f, 0f, 0.82f), withCollider: false);
+                }
+                else if (tz > -340f && rng.NextDouble() < 0.30)
+                {
+                    BuildBirchTree(tree, scale, birchBarkMat, ruskaGoldMat, ruskaOrangeMat, rng);
+                }
+                else if (rng.NextDouble() < 0.22)
+                {
+                    bool frostedCrown = tz < -160f || ty > 5.0f || rng.NextDouble() < 0.50;
+                    BuildScotsPineTree(tree, scale, barkMat, frostedCrown ? frostedPineMat : pineMat, snowCapMat, frostedCrown, rng);
+                }
+                else
+                {
+                    bool isSnowySpruce = tz < -110f || ty > 4.2f || rng.NextDouble() < 0.72;
+                    BuildCandleSpruceTree(tree, scale, barkMat, isSnowySpruce ? frostedPineMat : pineMat, snowCapMat, isSnowySpruce, rng);
+                }
             }
 
             treesPlaced++;
@@ -4344,10 +4440,54 @@ public partial class LaplandWorldBuilder : Node3D
             }
             float sy = SampleLaplandHeight(sx, sz);
             float tallScale = Mathf.Lerp(1.38f, 1.98f, (float)rng.NextDouble());
-            Node3D screenTree = new Node3D { Position = new Vector3(sx, sy, sz) };
-            natureRoot.AddChild(screenTree);
-            BuildCandleSpruceTree(screenTree, tallScale, barkMat, sz < -130f ? frostedPineMat : pineMat, snowCapMat, sz < -130f, rng);
+            if (useGpuGlbForest && ridgeSpruceXforms is not null && forestTrunksBody is not null)
+            {
+                float yaw = (float)rng.NextDouble() * Mathf.Tau;
+                Basis basis = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * (tallScale * 0.95f));
+                ridgeSpruceXforms.Add(new Transform3D(basis, new Vector3(sx, sy - 0.24f, sz)));
+                forestTrunksBody.AddChild(new CollisionShape3D
+                {
+                    Position = new Vector3(sx, sy + 2.1f, sz),
+                    Shape = new CylinderShape3D { Radius = 0.34f * tallScale, Height = 4.6f }
+                });
+            }
+            else
+            {
+                Node3D screenTree = new Node3D { Position = new Vector3(sx, sy, sz) };
+                natureRoot.AddChild(screenTree);
+                BuildCandleSpruceTree(screenTree, tallScale, barkMat, sz < -130f ? frostedPineMat : pineMat, snowCapMat, sz < -130f, rng);
+            }
             screenPlaced++;
+        }
+
+        if (useGpuGlbForest)
+        {
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.LaplandCandleSpruce, candleSpruceXforms!, "ForestCandleSpruceBatched"))
+            {
+                natureRoot.AddChild(batch);
+            }
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.GnarledScotsPineTree, scotsPineXforms!, "ForestScotsPineBatched"))
+            {
+                natureRoot.AddChild(batch);
+            }
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.RuskaGoldenBirchTree, ruskaBirchXforms!, "ForestRuskaBirchBatched"))
+            {
+                natureRoot.AddChild(batch);
+            }
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.DeadMireSnagTree, deadSnagXforms!, "ForestDeadMireBatched"))
+            {
+                natureRoot.AddChild(batch);
+            }
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.LaplandCandleSpruce, ridgeSpruceXforms!, "ForestRidgeSpruceBatched",
+                GeometryInstance3D.ShadowCastingSetting.Off))
+            {
+                natureRoot.AddChild(batch);
+            }
         }
 
         // ~95 Mossy Tree Stumps & Weathered Fallen Forest Logs across dark clearings
@@ -6018,7 +6158,7 @@ void fog() {
             (EnemyArchetype.VikingRaider, 4),
             (EnemyArchetype.RabidTimberWolf, 3));
 
-        SpawnEnemyPack(enemiesRoot, FrozenTarnCenter + new Vector2(-24f, -14f), 11.0f, seed: 202,
+        SpawnEnemyPack(enemiesRoot, FrozenTarnCenter + new Vector2(-29f, -4f), 8.5f, seed: 202,
             (EnemyArchetype.VikingRaider, 4),
             (EnemyArchetype.VikingRaider, 4),
             (EnemyArchetype.VikingRaider, 5),
@@ -6226,7 +6366,7 @@ void fog() {
         // --- Named [★ RARE] Overlords Roaming Key Lapland Landmarks (Tough Dual-Affix Mini-Boss Fights!) ---
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.RabidTimberWolf, 3, 126f, -104f, "Halla-Fang, Alpha of Ruska", ChampionAffixKind.Swiftstalker, ChampionAffixKind.Bloodthirsty);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.OutlawHighwayman, 3, -52f, -98f, "Korppi-Mikko the Sleigh-Robber", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Swiftstalker);
-        SpawnRareOverlord(enemiesRoot, EnemyArchetype.VikingRaider, 5, -142f, -158f, "Skarde Blood-Oar, Fjord Huscarl", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Bloodthirsty);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.VikingRaider, 5, -148.5f, -149.5f, "Skarde Blood-Oar, Fjord Huscarl", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Bloodthirsty);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.DraugrBerserker, 6, -118f, -134f, "Hrafn's Frost-Bitten Champion", ChampionAffixKind.Frostbound, ChampionAffixKind.Bloodthirsty);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.OutlawHighwayman, 7, 132f, -278f, "Kainuu Iron-Reaver Captain", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Stormcharged);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.KontioBear, 8, -144f, -288f, "Otavan-Kuningas, Star-Scarred Bear", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Bloodthirsty);

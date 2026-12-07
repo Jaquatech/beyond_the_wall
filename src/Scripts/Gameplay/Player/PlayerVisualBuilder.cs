@@ -81,7 +81,7 @@ namespace BeyondTheWall.Gameplay.Player
                 _rigRoot.QueueFree();
             }
 
-            _rigRoot = new Node3D { Name = "CharacterRig" };
+            _rigRoot = new Node3D { Name = "CharacterRig", Scale = Vector3.One * 1.20f };
             AddChild(_rigRoot);
 
             if (classType == CharacterClassType.Warrior)

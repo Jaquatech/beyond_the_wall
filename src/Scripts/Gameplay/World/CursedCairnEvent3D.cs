@@ -845,11 +845,11 @@ public partial class CursedCairnEvent3D : Node3D
         };
 
         // Towering 4.5m Corrupted Antler Cairn (Run 2 GLB when available, else procedural obelisk)
-        AddPart(new CylinderMesh { TopRadius = 1.45f, BottomRadius = 1.80f, Height = 1.6f, RadialSegments = 8 }, darkStoneMat, new Vector3(0f, -0.42f, 0f));
+        AddPart(new CylinderMesh { TopRadius = 1.50f, BottomRadius = 1.95f, Height = 3.2f, RadialSegments = 8 }, darkStoneMat, new Vector3(0f, -1.25f, 0f));
         bool usedGlb = false;
         if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.CursedAntlerCairn, Vector3.One * 1.50f, "CursedAntlerCairnGlb") is { } cairnGlb)
         {
-            cairnGlb.Position = new Vector3(0f, 0.32f, 0f);
+            cairnGlb.Position = new Vector3(0f, 0.24f, 0f);
             AddChild(cairnGlb);
             usedGlb = true;
         }

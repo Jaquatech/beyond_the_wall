@@ -428,6 +428,55 @@ public static class GeneratedAssetLibrary
     }
 
     /// <summary>
+    /// Creates GPU-instanced <see cref="MultiMeshInstance3D"/> batches for placing many copies of a sculpted
+    /// GLB asset (e.g. wilderness pines, spruces, and ruska birches) in a single draw call per mesh surface.
+    /// </summary>
+    public static List<MultiMeshInstance3D> CreateBatchedMultiMeshInstances(
+        string assetId,
+        IReadOnlyList<Transform3D> worldTransforms,
+        string namePrefix,
+        GeometryInstance3D.ShadowCastingSetting shadowSetting = GeometryInstance3D.ShadowCastingSetting.On)
+    {
+        var batches = new List<MultiMeshInstance3D>();
+        if (worldTransforms.Count == 0)
+        {
+            return batches;
+        }
+
+        List<CachedSurfacePart>? parts = GetOrLoadCachedTemplate(assetId);
+        if (parts is null || parts.Count == 0)
+        {
+            return batches;
+        }
+
+        for (int p = 0; p < parts.Count; p++)
+        {
+            CachedSurfacePart part = parts[p];
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                Mesh = part.Mesh,
+                InstanceCount = worldTransforms.Count
+            };
+
+            for (int i = 0; i < worldTransforms.Count; i++)
+            {
+                mm.SetInstanceTransform(i, worldTransforms[i] * part.LocalTransform);
+            }
+
+            batches.Add(new MultiMeshInstance3D
+            {
+                Name = $"{namePrefix}_Part{p}",
+                Multimesh = mm,
+                MaterialOverride = part.Material,
+                CastShadow = shadowSetting
+            });
+        }
+
+        return batches;
+    }
+
+    /// <summary>
     /// Verifies that all registered <c>.glb</c> files load cleanly via <see cref="GltfDocument"/>,
     /// contain valid triangle geometry, and carry embedded albedo textures (even in headless mode).
     /// </summary>

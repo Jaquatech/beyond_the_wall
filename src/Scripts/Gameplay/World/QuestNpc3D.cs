@@ -72,12 +72,12 @@ public partial class QuestNpc3D : Node3D
 
         if (_questBeaconLabel is not null && _questBeaconLabel.Visible)
         {
-            _questBeaconLabel.Position = new Vector3(0f, 3.15f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
+            _questBeaconLabel.Position = new Vector3(0f, 3.58f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
         }
 
         if (_beaconGem is not null && _beaconGem.Visible)
         {
-            _beaconGem.Position = new Vector3(0f, 2.65f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
+            _beaconGem.Position = new Vector3(0f, 3.08f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
             _beaconGem.RotateY(dt * 1.8f);
         }
 
@@ -174,7 +174,7 @@ public partial class QuestNpc3D : Node3D
         };
 
         bool attachedSculptedNpc = false;
-        if (GeneratedAssetLibrary.InstantiateAsset(npcGlbId, Vector3.One, "GeneratedNpcGlb") is { } npcGlb)
+        if (GeneratedAssetLibrary.InstantiateAsset(npcGlbId, Vector3.One * 1.28f, "GeneratedNpcGlb") is { } npcGlb)
         {
             _bodyRig.AddChild(npcGlb);
             attachedSculptedNpc = true;
@@ -403,7 +403,7 @@ public partial class QuestNpc3D : Node3D
         var nameLabel = new Label3D
         {
             Text = $"{Definition.DisplayName}\n<{Definition.RoleTitle}>",
-            Position = new Vector3(0f, 2.30f, 0f),
+            Position = new Vector3(0f, 2.72f, 0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             FontSize = 26,
@@ -425,7 +425,7 @@ public partial class QuestNpc3D : Node3D
         _beaconGem = new MeshInstance3D
         {
             Mesh = new PrismMesh { Size = new Vector3(0.26f, 0.34f, 0.26f) },
-            Position = new Vector3(0f, 2.65f, 0f),
+            Position = new Vector3(0f, 3.08f, 0f),
             MaterialOverride = _beaconGemMat
         };
         AddChild(_beaconGem);
@@ -433,7 +433,7 @@ public partial class QuestNpc3D : Node3D
         _questBeaconLabel = new Label3D
         {
             Text = "!",
-            Position = new Vector3(0f, 3.15f, 0f),
+            Position = new Vector3(0f, 3.58f, 0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             FontSize = 54,

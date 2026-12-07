@@ -728,6 +728,7 @@ namespace BeyondTheWall.Gameplay.Player
                     foreach (IDamageable enemy in targets)
                     {
                         enemy.ApplyDamage(BuildDamageInfo(dmgMult, DamageElement.Physical, 4.5f, 0f, false, actionName));
+                        CombatVfxFactory.SpawnImpactBurst(vfxParent, enemy.TargetCenterGlobal, new Color(1.0f, 0.68f, 0.24f), 7, 0.22f);
                     }
 
                     GameSession.Instance?.RestoreResource(furyGain);
@@ -747,14 +748,12 @@ namespace BeyondTheWall.Gameplay.Player
 
                     _visualBuilder.PlayOverheadSlam();
                     Vector3 slamCenter = GlobalPosition + (forward * 2.1f);
-                    CombatVfxFactory.SpawnShockwave(
+                    CombatVfxFactory.SpawnFireExplosion(
                         vfxParent,
                         slamCenter,
                         slamRadius,
-                        new Color(1.0f, 0.56f, 0.14f),
-                        new Color(0.92f, 0.32f, 0.08f),
-                        0.48f,
-                        16);
+                        0.54f,
+                        withRisingPillars: false);
                     _cameraRig.TriggerScreenShake(0.24f, 0.28f);
 
                     List<IDamageable> targets = FindEnemiesInRadius(slamCenter, slamRadius);
@@ -838,14 +837,12 @@ namespace BeyondTheWall.Gameplay.Player
                     _wrathOfKalevaTimer = 8.0f + (extra * 2.0f);
                     float ultDmg = 2.70f + (extra * 0.65f);
 
-                    CombatVfxFactory.SpawnShockwave(
+                    CombatVfxFactory.SpawnFireExplosion(
                         vfxParent,
                         GlobalPosition,
                         6.5f,
-                        new Color(1.0f, 0.76f, 0.22f),
-                        new Color(1.0f, 0.38f, 0.10f),
-                        0.62f,
-                        22);
+                        0.72f,
+                        withRisingPillars: true);
                     CombatVfxFactory.SpawnAuraPulse(
                         vfxParent,
                         this,
@@ -947,6 +944,7 @@ namespace BeyondTheWall.Gameplay.Player
                         new Color(0.80f, 0.96f, 1.0f),
                         0.40f,
                         12);
+                    CombatVfxFactory.SpawnFrostShardBurst(vfxParent, origin, 4.0f);
 
                     List<IDamageable> novaTargets = FindEnemiesInRadius(origin, 4.0f);
                     foreach (IDamageable enemy in novaTargets)
@@ -990,6 +988,7 @@ namespace BeyondTheWall.Gameplay.Player
                         new Color(0.45f, 0.88f, 1.0f),
                         0.85f,
                         2);
+                    CombatVfxFactory.SpawnFrostShardBurst(vfxParent, GlobalPosition, 4.8f);
 
                     List<IDamageable> nearby = FindEnemiesInRadius(GlobalPosition, 5.0f);
                     foreach (IDamageable enemy in nearby)
@@ -1049,14 +1048,12 @@ namespace BeyondTheWall.Gameplay.Player
             int rank = Math.Max(1, SkillTreeCatalog.GetAllocatedActionSkillRank(GameSession.Instance?.ActiveCharacter, "skill_3"));
             float leapDmg = 1.58f + ((rank - 1) * 0.28f);
 
-            CombatVfxFactory.SpawnShockwave(
+            CombatVfxFactory.SpawnFireExplosion(
                 GetVfxParent(),
                 GlobalPosition,
                 4.8f,
-                new Color(1.0f, 0.52f, 0.16f),
-                new Color(0.75f, 0.55f, 0.35f),
-                0.50f,
-                16);
+                0.56f,
+                withRisingPillars: false);
             _cameraRig.TriggerScreenShake(0.26f, 0.28f);
 
             List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 4.8f);

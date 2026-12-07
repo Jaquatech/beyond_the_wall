@@ -22,6 +22,9 @@ namespace BeyondTheWall.Gameplay.Combat
         private Action<IDamageable, Vector3>? _onHitCallback;
         private bool _initialized;
         private bool _hasHit;
+        private float _visualSpinTime;
+        private Node3D? _arcRingA;
+        private Node3D? _arcRingB;
 
         /// <summary>
         /// Configures flight parameters, payload damage, and an optional on-hit callback.
@@ -55,6 +58,25 @@ namespace BeyondTheWall.Gameplay.Combat
         }
 
         /// <inheritdoc />
+        public override void _Process(double delta)
+        {
+            if (_hasHit || !CombatVfxFactory.HasGpu)
+            {
+                return;
+            }
+            float dt = (float)delta;
+            _visualSpinTime += dt;
+            if (_arcRingA != null && IsInstanceValid(_arcRingA))
+            {
+                _arcRingA.Rotation = new Vector3(_visualSpinTime * 11f, _visualSpinTime * 7f, _visualSpinTime * 15f);
+            }
+            if (_arcRingB != null && IsInstanceValid(_arcRingB))
+            {
+                _arcRingB.Rotation = new Vector3(-_visualSpinTime * 13f, _visualSpinTime * 9f, -_visualSpinTime * 10f);
+            }
+        }
+
+        /// <inheritdoc />
         public override void _PhysicsProcess(double delta)
         {
             if (!_initialized || _hasHit)
@@ -84,7 +106,7 @@ namespace BeyondTheWall.Gameplay.Combat
                 Node? parent = GetParent();
                 if (parent != null)
                 {
-                    CombatVfxFactory.SpawnImpactBurst(parent, hitPoint, new Color(0.32f, 0.92f, 1.0f), 8, 0.25f);
+                    CombatVfxFactory.SpawnLightningImpactBurst(parent, hitPoint, new Color(0.32f, 0.94f, 1.0f), 1.0f);
                 }
 
                 QueueFree();
@@ -106,7 +128,7 @@ namespace BeyondTheWall.Gameplay.Combat
                     Node? parent = GetParent();
                     if (parent != null)
                     {
-                        CombatVfxFactory.SpawnImpactBurst(parent, worldHitPos, new Color(0.32f, 0.92f, 1.0f), 6, 0.22f);
+                        CombatVfxFactory.SpawnLightningImpactBurst(parent, worldHitPos, new Color(0.32f, 0.94f, 1.0f), 0.85f);
                     }
 
                     QueueFree();
@@ -164,10 +186,12 @@ namespace BeyondTheWall.Gameplay.Combat
         {
             StandardMaterial3D coreMat = new()
             {
-                AlbedoColor = new Color(0.78f, 0.98f, 1.0f),
+                AlbedoColor = new Color(0.92f, 1.0f, 1.0f),
                 EmissionEnabled = true,
-                Emission = new Color(0.28f, 0.90f, 1.0f),
-                EmissionEnergyMultiplier = 4.2f,
+                Emission = new Color(0.45f, 0.96f, 1.0f),
+                EmissionEnergyMultiplier = 6.0f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
             };
 
@@ -175,8 +199,8 @@ namespace BeyondTheWall.Gameplay.Combat
             {
                 Mesh = new SphereMesh
                 {
-                    Radius = 0.16f,
-                    Height = 0.32f,
+                    Radius = 0.17f,
+                    Height = 0.34f,
                     RadialSegments = 10,
                     Rings = 6
                 },
@@ -184,12 +208,66 @@ namespace BeyondTheWall.Gameplay.Combat
             };
             AddChild(coreMesh);
 
+            StandardMaterial3D haloMat = new()
+            {
+                AlbedoColor = new Color(0.30f, 0.92f, 1.0f, 0.36f),
+                EmissionEnabled = true,
+                Emission = new Color(0.28f, 0.90f, 1.0f),
+                EmissionEnergyMultiplier = 3.2f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            AddChild(new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 0.34f, Height = 0.68f, RadialSegments = 10, Rings = 6 },
+                MaterialOverride = haloMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+
+            // Orbiting crackling electric rings
+            StandardMaterial3D arcMat = new()
+            {
+                AlbedoColor = new Color(0.65f, 0.98f, 1.0f, 0.85f),
+                EmissionEnabled = true,
+                Emission = new Color(0.36f, 0.95f, 1.0f),
+                EmissionEnergyMultiplier = 4.6f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            _arcRingA = new Node3D();
+            _arcRingA.AddChild(new MeshInstance3D
+            {
+                Mesh = new TorusMesh { InnerRadius = 0.24f, OuterRadius = 0.30f, Rings = 12, RingSegments = 5 },
+                MaterialOverride = arcMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            _arcRingA.AddChild(new MeshInstance3D
+            {
+                Mesh = new PrismMesh { Size = new Vector3(0.08f, 0.56f, 0.08f) },
+                MaterialOverride = arcMat,
+                Rotation = new Vector3(0.4f, 0f, 0.8f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            AddChild(_arcRingA);
+
+            _arcRingB = new Node3D { Rotation = new Vector3(1.1f, 0.6f, -0.5f) };
+            _arcRingB.AddChild(new MeshInstance3D
+            {
+                Mesh = new TorusMesh { InnerRadius = 0.20f, OuterRadius = 0.25f, Rings = 12, RingSegments = 5 },
+                MaterialOverride = arcMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            AddChild(_arcRingB);
+
             StandardMaterial3D trailMat = new()
             {
-                AlbedoColor = new Color(0.25f, 0.85f, 1.0f, 0.72f),
+                AlbedoColor = new Color(0.28f, 0.90f, 1.0f, 0.78f),
                 EmissionEnabled = true,
-                Emission = new Color(0.20f, 0.80f, 1.0f),
-                EmissionEnergyMultiplier = 2.6f,
+                Emission = new Color(0.24f, 0.88f, 1.0f),
+                EmissionEnergyMultiplier = 3.8f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
             };
@@ -203,21 +281,55 @@ namespace BeyondTheWall.Gameplay.Combat
             {
                 Mesh = new CylinderMesh
                 {
-                    TopRadius = 0.03f,
-                    BottomRadius = 0.12f,
-                    Height = 0.75f,
+                    TopRadius = 0.025f,
+                    BottomRadius = 0.14f,
+                    Height = 1.25f,
                     RadialSegments = 8
                 },
                 MaterialOverride = trailMat,
-                Transform = new Transform3D(new Basis(tailRight, tailUp, tailForward), -_direction * 0.35f)
+                Transform = new Transform3D(new Basis(tailRight, tailUp, tailForward), -_direction * 0.58f)
             };
             AddChild(tail);
 
+            // Live trailing electric spark particles
+            var trailProcess = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+                EmissionSphereRadius = 0.16f,
+                Direction = -_direction,
+                Spread = 32f,
+                InitialVelocityMin = 1.2f,
+                InitialVelocityMax = 3.2f,
+                Gravity = Vector3.Zero,
+                ScaleMin = 0.55f,
+                ScaleMax = 1.25f,
+                Color = new Color(0.55f, 0.96f, 1.0f, 0.95f)
+            };
+            var trailDrawMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                BillboardKeepScale = true
+            };
+            AddChild(new GpuParticles3D
+            {
+                Name = "SparkTrailParticles",
+                Amount = 22,
+                Lifetime = 0.28,
+                LocalCoords = false,
+                ProcessMaterial = trailProcess,
+                DrawPass1 = new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 6, Rings = 3, Material = trailDrawMat },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+
             OmniLight3D glow = new()
             {
-                LightColor = new Color(0.35f, 0.92f, 1.0f),
-                LightEnergy = 2.2f,
-                OmniRange = 4.5f
+                LightColor = new Color(0.35f, 0.94f, 1.0f),
+                LightEnergy = 3.0f,
+                OmniRange = 5.5f
             };
             AddChild(glow);
         }
@@ -717,10 +829,11 @@ namespace BeyondTheWall.Gameplay.Combat
 
             StandardMaterial3D beamMat = new()
             {
-                AlbedoColor = new Color(0.88f, 0.99f, 1.0f, 0.96f),
+                AlbedoColor = new Color(0.92f, 0.99f, 1.0f, 0.98f),
                 EmissionEnabled = true,
                 Emission = primary,
-                EmissionEnergyMultiplier = 5.0f,
+                EmissionEnergyMultiplier = 7.5f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
             };
@@ -728,10 +841,11 @@ namespace BeyondTheWall.Gameplay.Combat
 
             StandardMaterial3D haloMat = new()
             {
-                AlbedoColor = new Color(primary.R, primary.G, primary.B, 0.45f),
+                AlbedoColor = new Color(primary.R, primary.G, primary.B, 0.52f),
                 EmissionEnabled = true,
                 Emission = primary,
-                EmissionEnergyMultiplier = 2.8f,
+                EmissionEnergyMultiplier = 3.6f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
             };
@@ -765,12 +879,26 @@ namespace BeyondTheWall.Gameplay.Combat
                         next += (orthoA * j1) + (orthoB * j2);
                     }
 
-                    AddBeamSegment(vfx, prev, next, 0.042f, beamMat);
-                    AddBeamSegment(vfx, prev, next, 0.11f, haloMat);
+                    AddBeamSegment(vfx, prev, next, 0.048f, beamMat);
+                    AddBeamSegment(vfx, prev, next, 0.135f, haloMat);
+
+                    // Forked side-branches sprouting off mid-bolt
+                    if (s == (subSegments / 2) || s == (subSegments - 1))
+                    {
+                        float bLen = 0.8f + ((float)Rng.NextDouble() * 0.8f);
+                        float bJ1 = ((float)Rng.NextDouble() * 2f - 1f);
+                        float bJ2 = ((float)Rng.NextDouble() * 2f - 1f);
+                        Vector3 forkDir = ((dir * 0.45f) + (orthoA * bJ1) + (orthoB * bJ2)).Normalized();
+                        Vector3 forkMid = next + (forkDir * (bLen * 0.55f));
+                        Vector3 forkTip = forkMid + ((forkDir + (orthoA * 0.35f)).Normalized() * (bLen * 0.5f));
+                        AddBeamSegment(vfx, next, forkMid, 0.018f, beamMat);
+                        AddBeamSegment(vfx, forkMid, forkTip, 0.012f, beamMat);
+                    }
+
                     prev = next;
                 }
 
-                // Secondary crackling lightning filament + forked spark branch
+                // Secondary crackling lightning filament
                 Vector3 prevAlt = a;
                 for (int s = 1; s <= subSegments; s++)
                 {
@@ -782,25 +910,60 @@ namespace BeyondTheWall.Gameplay.Combat
                         float j2 = ((float)Rng.NextDouble() * 2f - 1f) * jitterAmplitude * 1.45f;
                         nextAlt += (orthoA * j1) + (orthoB * j2);
                     }
-                    AddBeamSegment(vfx, prevAlt, nextAlt, 0.020f, beamMat);
+                    AddBeamSegment(vfx, prevAlt, nextAlt, 0.024f, beamMat);
                     prevAlt = nextAlt;
                 }
 
-                // Impact node orb on each hit target.
+                // Impact node orb + one-shot electric spark burst on each hit target.
                 MeshInstance3D impactOrb = new()
                 {
-                    Mesh = new SphereMesh { Radius = 0.24f, Height = 0.48f, RadialSegments = 8, Rings = 6 },
+                    Mesh = new SphereMesh { Radius = 0.28f, Height = 0.56f, RadialSegments = 8, Rings = 6 },
                     MaterialOverride = beamMat,
                     Position = b
                 };
                 vfx.AddChild(impactOrb);
+
+                var nodeSparksMat = new ParticleProcessMaterial
+                {
+                    EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+                    EmissionSphereRadius = 0.14f,
+                    Direction = Vector3.Up,
+                    Spread = 180f,
+                    InitialVelocityMin = 3.5f,
+                    InitialVelocityMax = 8.2f,
+                    Gravity = new Vector3(0f, -6.0f, 0f),
+                    ScaleMin = 0.6f,
+                    ScaleMax = 1.3f,
+                    Color = new Color(primary.R, primary.G, primary.B, 0.95f)
+                };
+                var nodeDrawMat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    VertexColorUseAsAlbedo = true,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                    BillboardKeepScale = true
+                };
+                vfx.AddChild(new GpuParticles3D
+                {
+                    Position = b,
+                    Amount = 18,
+                    Lifetime = 0.28,
+                    OneShot = true,
+                    Explosiveness = 0.95f,
+                    Emitting = true,
+                    ProcessMaterial = nodeSparksMat,
+                    DrawPass1 = new SphereMesh { Radius = 0.06f, Height = 0.12f, RadialSegments = 6, Rings = 3, Material = nodeDrawMat },
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                });
             }
 
             OmniLight3D flash = new()
             {
                 LightColor = primary,
-                LightEnergy = 3.2f,
-                OmniRange = 7.5f,
+                LightEnergy = 4.2f,
+                OmniRange = 9.0f,
                 Position = chainPoints[Mathf.Min(1, chainPoints.Count - 1)]
             };
             vfx.AddChild(flash);
@@ -810,7 +973,8 @@ namespace BeyondTheWall.Gameplay.Combat
         }
 
         /// <summary>
-        /// Spawns a sky-to-ground lightning strike bolt plus a crackling impact shockwave.
+        /// Spawns intertwined sky-to-ground forked lightning bolts, a blinding flash pillar, electric sparks,
+        /// and a cracking shockwave at the strike center.
         /// </summary>
         public static void SpawnLightningStrike(
             Node parent,
@@ -825,13 +989,413 @@ namespace BeyondTheWall.Gameplay.Combat
             }
 
             Color primary = boltColor ?? new Color(0.36f, 0.94f, 1.0f);
-            Vector3 skyOrigin = groundPosition + new Vector3(
+            Color secondary = new(0.62f, 0.78f, 1.0f);
+            Vector3 skyOriginA = groundPosition + new Vector3(
                 ((float)Rng.NextDouble() - 0.5f) * 2.2f,
                 skyHeight,
                 ((float)Rng.NextDouble() - 0.5f) * 2.2f);
+            Vector3 skyOriginB = groundPosition + new Vector3(
+                ((float)Rng.NextDouble() - 0.5f) * 3.8f,
+                skyHeight * 0.95f,
+                ((float)Rng.NextDouble() - 0.5f) * 3.8f);
 
-            SpawnLightningChain(parent, new[] { skyOrigin, groundPosition }, primary, duration, 0.48f);
-            SpawnShockwave(parent, groundPosition, 2.6f, primary, new Color(0.85f, 0.98f, 1.0f), 0.30f, 8);
+            SpawnLightningChain(parent, new[] { skyOriginA, groundPosition }, primary, duration, 0.52f);
+            SpawnLightningChain(parent, new[] { skyOriginB, groundPosition + new Vector3(0f, 0.35f, 0f) }, secondary, duration * 0.85f, 0.68f);
+
+            // Fast-fading vertical plasma core flash pillar
+            TimedVfxNode pillarVfx = new() { Position = groundPosition + new Vector3(0f, skyHeight * 0.45f, 0f) };
+            StandardMaterial3D pillarMat = new()
+            {
+                AlbedoColor = new Color(0.88f, 0.98f, 1.0f, 0.82f),
+                EmissionEnabled = true,
+                Emission = primary,
+                EmissionEnergyMultiplier = 6.5f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            pillarVfx.TrackFadeMaterial(pillarMat);
+            pillarVfx.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.24f, BottomRadius = 0.34f, Height = skyHeight * 0.95f, RadialSegments = 10 },
+                MaterialOverride = pillarMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            pillarVfx.Configure(0.16f);
+            parent.AddChild(pillarVfx);
+
+            SpawnLightningImpactBurst(parent, groundPosition + new Vector3(0f, 0.15f, 0f), primary, 1.45f);
+            SpawnShockwave(parent, groundPosition, 2.9f, primary, new Color(0.88f, 0.99f, 1.0f), 0.32f, 10);
+        }
+
+        /// <summary>
+        /// Spawns crackling radial electric arcs, bright light flash, and additive GPU spark particles at an impact point.
+        /// </summary>
+        public static void SpawnLightningImpactBurst(
+            Node parent,
+            Vector3 worldPosition,
+            Color color,
+            float scale = 1.0f)
+        {
+            if (!HasGpu)
+            {
+                return;
+            }
+
+            TimedVfxNode vfx = new() { Position = worldPosition };
+            StandardMaterial3D arcMat = new()
+            {
+                AlbedoColor = new Color(0.92f, 0.99f, 1.0f, 0.95f),
+                EmissionEnabled = true,
+                Emission = color,
+                EmissionEnergyMultiplier = 6.0f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            vfx.TrackFadeMaterial(arcMat);
+
+            for (int a = 0; a < 6; a++)
+            {
+                float yaw = (a * (Mathf.Tau / 6f)) + ((float)Rng.NextDouble() * 0.45f);
+                float pitch = 0.15f + ((float)Rng.NextDouble() * 0.75f);
+                Vector3 dir = new(Mathf.Cos(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Sin(yaw) * Mathf.Cos(pitch));
+                float len = (0.7f + ((float)Rng.NextDouble() * 0.8f)) * scale;
+                Vector3 mid = (dir * (len * 0.5f)) + new Vector3(((float)Rng.NextDouble() - 0.5f) * 0.25f, 0.12f, ((float)Rng.NextDouble() - 0.5f) * 0.25f);
+                Vector3 tip = dir * len;
+                AddBeamSegment(vfx, Vector3.Zero, mid, 0.032f * scale, arcMat);
+                AddBeamSegment(vfx, mid, tip, 0.020f * scale, arcMat);
+            }
+
+            var sparkProcess = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+                EmissionSphereRadius = 0.15f * scale,
+                Direction = Vector3.Up,
+                Spread = 160f,
+                InitialVelocityMin = 4.0f * scale,
+                InitialVelocityMax = 9.5f * scale,
+                Gravity = new Vector3(0f, -8.5f, 0f),
+                ScaleMin = 0.65f,
+                ScaleMax = 1.4f,
+                Color = new Color(color.R, color.G, color.B, 0.96f)
+            };
+            var sparkDraw = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                BillboardKeepScale = true
+            };
+            vfx.AddChild(new GpuParticles3D
+            {
+                Amount = 20,
+                Lifetime = 0.30,
+                OneShot = true,
+                Explosiveness = 0.95f,
+                Emitting = true,
+                ProcessMaterial = sparkProcess,
+                DrawPass1 = new SphereMesh { Radius = 0.06f, Height = 0.12f, RadialSegments = 6, Rings = 3, Material = sparkDraw },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+
+            OmniLight3D flash = new()
+            {
+                LightColor = color,
+                LightEnergy = 3.8f * scale,
+                OmniRange = 6.0f * scale,
+                Position = new Vector3(0f, 0.35f, 0f)
+            };
+            vfx.AddChild(flash);
+
+            vfx.Configure(0.30f, flashLight: flash);
+            parent.AddChild(vfx);
+        }
+
+        /// <summary>
+        /// Spawns a volumetric fire explosion with additive shockwave ring, molten ground fissures,
+        /// central plasma dome, rising flame cones, and a roaring GPU ember/flame burst.
+        /// </summary>
+        public static void SpawnFireExplosion(
+            Node parent,
+            Vector3 worldPosition,
+            float maxRadius,
+            float duration = 0.65f,
+            bool withRisingPillars = true)
+        {
+            if (!HasGpu)
+            {
+                return;
+            }
+
+            TimedVfxNode vfx = new() { Position = worldPosition + new Vector3(0f, 0.08f, 0f) };
+            Color fireGold = new(1.0f, 0.72f, 0.20f);
+            Color fireEmber = new(1.0f, 0.34f, 0.08f);
+
+            StandardMaterial3D ringMat = new()
+            {
+                AlbedoColor = new Color(fireGold.R, fireGold.G, fireGold.B, 0.92f),
+                EmissionEnabled = true,
+                Emission = fireGold,
+                EmissionEnergyMultiplier = 4.8f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            vfx.TrackFadeMaterial(ringMat);
+
+            MeshInstance3D ring = new()
+            {
+                Mesh = new TorusMesh { InnerRadius = 0.72f, OuterRadius = 1.0f, Rings = 28, RingSegments = 10 },
+                Scale = new Vector3(0.4f, 1f, 0.4f),
+                MaterialOverride = ringMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            vfx.AddChild(ring);
+
+            // Molten ground fissure cracks
+            for (int c = 0; c < 8; c++)
+            {
+                float cAng = (c * (Mathf.Tau / 8f)) + ((float)Rng.NextDouble() * 0.22f);
+                float crackLen = maxRadius * (0.60f + (float)Rng.NextDouble() * 0.30f);
+                vfx.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.14f, 0.05f, crackLen) },
+                    MaterialOverride = ringMat,
+                    Position = new Vector3(Mathf.Sin(cAng) * crackLen * 0.48f, 0.03f, Mathf.Cos(cAng) * crackLen * 0.48f),
+                    Rotation = new Vector3(0f, cAng, 0f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                });
+            }
+
+            // Central blazing fireball dome
+            StandardMaterial3D coreMat = new()
+            {
+                AlbedoColor = new Color(1.0f, 0.90f, 0.56f, 0.88f),
+                EmissionEnabled = true,
+                Emission = new Color(1.0f, 0.62f, 0.16f),
+                EmissionEnergyMultiplier = 5.4f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            vfx.TrackFadeMaterial(coreMat);
+            MeshInstance3D coreSphere = new()
+            {
+                Mesh = new SphereMesh { Radius = Mathf.Clamp(maxRadius * 0.26f, 0.7f, 1.8f), Height = Mathf.Clamp(maxRadius * 0.50f, 1.3f, 3.4f), RadialSegments = 14, Rings = 8 },
+                MaterialOverride = coreMat,
+                Position = new Vector3(0f, 0.45f, 0f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            vfx.AddParticle(coreSphere, new Vector3(0f, 1.6f, 0f), -1.8f);
+
+            // Rising flame plumes / cones
+            StandardMaterial3D plumeMat = new()
+            {
+                AlbedoColor = new Color(1.0f, 0.46f, 0.10f, 0.85f),
+                EmissionEnabled = true,
+                Emission = fireEmber,
+                EmissionEnergyMultiplier = 4.2f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            vfx.TrackFadeMaterial(plumeMat);
+
+            if (withRisingPillars)
+            {
+                for (int p = 0; p < 6; p++)
+                {
+                    float ang = (p * (Mathf.Tau / 6f)) + ((float)Rng.NextDouble() * 0.35f);
+                    float rad = maxRadius * (0.28f + ((float)Rng.NextDouble() * 0.28f));
+                    MeshInstance3D plume = new()
+                    {
+                        Mesh = new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.52f, Height = 2.1f, RadialSegments = 8 },
+                        MaterialOverride = plumeMat,
+                        Position = new Vector3(Mathf.Cos(ang) * rad, 0.75f, Mathf.Sin(ang) * rad),
+                        Rotation = new Vector3(((float)Rng.NextDouble() - 0.5f) * 0.35f, ang, ((float)Rng.NextDouble() - 0.5f) * 0.35f),
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                    };
+                    vfx.AddParticle(plume, new Vector3(Mathf.Cos(ang) * 1.6f, 3.8f + ((float)Rng.NextDouble() * 2.5f), Mathf.Sin(ang) * 1.6f), -3.5f);
+                }
+            }
+
+            // Roaring GPU ember & fire burst
+            var emberProcess = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+                EmissionSphereRadius = maxRadius * 0.42f,
+                Direction = Vector3.Up,
+                Spread = 75f,
+                InitialVelocityMin = 3.2f,
+                InitialVelocityMax = 8.4f,
+                Gravity = new Vector3(0f, -2.5f, 0f),
+                ScaleMin = 0.7f,
+                ScaleMax = 1.6f,
+                Color = new Color(1.0f, 0.58f, 0.14f, 0.92f)
+            };
+            var emberDraw = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                BillboardKeepScale = true
+            };
+            vfx.AddChild(new GpuParticles3D
+            {
+                Amount = 44,
+                Lifetime = MathF.Max(0.4f, duration * 0.95f),
+                OneShot = true,
+                Explosiveness = 0.88f,
+                Emitting = true,
+                ProcessMaterial = emberProcess,
+                DrawPass1 = new SphereMesh { Radius = 0.14f, Height = 0.28f, RadialSegments = 6, Rings = 4, Material = emberDraw },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+
+            OmniLight3D flash = new()
+            {
+                LightColor = new Color(1.0f, 0.54f, 0.14f),
+                LightEnergy = 5.2f,
+                OmniRange = maxRadius * 2.1f,
+                Position = new Vector3(0f, 1.3f, 0f)
+            };
+            vfx.AddChild(flash);
+
+            vfx.Configure(duration, ring, 0.40f, Mathf.Max(1.2f, maxRadius), null, flash);
+            parent.AddChild(vfx);
+        }
+
+        /// <summary>
+        /// Spawns flying crystalline ice shards, mist particles, and cold glow flash (used for Frost-Mist &amp; Permafrost).
+        /// </summary>
+        public static void SpawnFrostShardBurst(
+            Node parent,
+            Vector3 worldPosition,
+            float radius = 3.5f)
+        {
+            if (!HasGpu)
+            {
+                return;
+            }
+
+            TimedVfxNode vfx = new() { Position = worldPosition + new Vector3(0f, 0.45f, 0f) };
+            StandardMaterial3D shardMat = new()
+            {
+                AlbedoColor = new Color(0.76f, 0.96f, 1.0f, 0.90f),
+                EmissionEnabled = true,
+                Emission = new Color(0.38f, 0.92f, 1.0f),
+                EmissionEnergyMultiplier = 3.4f,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            vfx.TrackFadeMaterial(shardMat);
+
+            for (int i = 0; i < 12; i++)
+            {
+                float ang = (i * (Mathf.Tau / 12f)) + ((float)Rng.NextDouble() * 0.25f);
+                float spd = 3.8f + ((float)Rng.NextDouble() * radius * 1.15f);
+                MeshInstance3D crystal = new()
+                {
+                    Mesh = new PrismMesh { Size = new Vector3(0.16f, 0.42f, 0.16f) },
+                    MaterialOverride = shardMat,
+                    Rotation = new Vector3(0.6f, ang, 0.4f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                vfx.AddParticle(crystal, new Vector3(Mathf.Cos(ang) * spd, 2.2f + ((float)Rng.NextDouble() * 2.5f), Mathf.Sin(ang) * spd), 11f);
+            }
+
+            var frostProcess = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+                EmissionRingAxis = Vector3.Up,
+                EmissionRingRadius = radius * 0.45f,
+                EmissionRingInnerRadius = 0.2f,
+                Direction = Vector3.Up,
+                Spread = 120f,
+                InitialVelocityMin = 2.0f,
+                InitialVelocityMax = 5.5f,
+                Gravity = new Vector3(0f, -1.5f, 0f),
+                ScaleMin = 0.6f,
+                ScaleMax = 1.4f,
+                Color = new Color(0.68f, 0.94f, 1.0f, 0.85f)
+            };
+            var frostDraw = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                BillboardKeepScale = true
+            };
+            vfx.AddChild(new GpuParticles3D
+            {
+                Amount = 32,
+                Lifetime = 0.44,
+                OneShot = true,
+                Explosiveness = 0.88f,
+                Emitting = true,
+                ProcessMaterial = frostProcess,
+                DrawPass1 = new SphereMesh { Radius = 0.11f, Height = 0.22f, RadialSegments = 6, Rings = 3, Material = frostDraw },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+
+            OmniLight3D flash = new()
+            {
+                LightColor = new Color(0.45f, 0.92f, 1.0f),
+                LightEnergy = 3.2f,
+                OmniRange = radius * 1.8f,
+                Position = new Vector3(0f, 0.6f, 0f)
+            };
+            vfx.AddChild(flash);
+
+            vfx.Configure(0.45f, flashLight: flash);
+            parent.AddChild(vfx);
+        }
+
+        /// <summary>
+        /// Spawns a light snow-kick puff at a monster's or mount's running footfall.
+        /// </summary>
+        public static void SpawnStepPuff(
+            Node parent,
+            Vector3 groundPosition,
+            float scale = 1.0f)
+        {
+            if (!HasGpu)
+            {
+                return;
+            }
+
+            TimedVfxNode vfx = new() { Position = groundPosition };
+            StandardMaterial3D snowMat = new()
+            {
+                AlbedoColor = new Color(0.88f, 0.93f, 0.98f, 0.48f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            vfx.TrackFadeMaterial(snowMat);
+
+            for (int i = 0; i < 3; i++)
+            {
+                float ang = (float)(Rng.NextDouble() * Mathf.Tau);
+                float spd = (0.7f + (float)Rng.NextDouble() * 0.9f) * scale;
+                MeshInstance3D puff = new()
+                {
+                    Mesh = new SphereMesh { Radius = 0.11f * scale, Height = 0.20f * scale, RadialSegments = 6, Rings = 4 },
+                    MaterialOverride = snowMat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                vfx.AddParticle(puff, new Vector3(Mathf.Cos(ang) * spd, (0.9f + (float)Rng.NextDouble() * 0.7f) * scale, Mathf.Sin(ang) * spd), 3.5f);
+            }
+
+            vfx.Configure(0.28f);
+            parent.AddChild(vfx);
         }
 
         /// <summary>

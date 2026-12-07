@@ -133,6 +133,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private float _respawnTimer;
     private float _animTime;
     private float _strafeSign = 1.0f;
+    private float _stridePhase;
+    private float _idlePhaseOffset;
+    private float _hitRecoilTimer;
+    private int _lastStepHalfCycle;
+    private Vector3 _baseVisualScale = Vector3.One;
 
     // Choreographed attack sequence state (windup -> committed swing/rush/volley -> brief recovery)
     private ChoreographedAttackKind _activeAttackKind = ChoreographedAttackKind.None;
@@ -316,6 +321,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         if (_visualRoot is not null)
         {
             _visualRoot.Scale = new Vector3(1.38f, 1.38f, 1.38f);
+            _baseVisualScale = _visualRoot.Scale;
         }
         UpdateHealthBarVisual();
     }
@@ -360,6 +366,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         AddToGroup("damageable_enemies");
         _flankSlotIndex = Math.Abs((int)(GetInstanceId() % 6));
+        _idlePhaseOffset = (GetInstanceId() % 97UL) * 0.13f;
+        _stridePhase = _idlePhaseOffset;
         CollisionLayer = 1;
         CollisionMask = 1;
         FloorSnapLength = 0.35f;
@@ -739,6 +747,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         }
 
         _hitFlashTimer = 0.12f;
+        _hitRecoilTimer = 0.16f;
         SetHitFlash(true);
         UpdateHealthBarVisual();
 
@@ -2643,34 +2652,42 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return;
         }
 
+        if (_hitRecoilTimer > 0f)
+        {
+            _hitRecoilTimer = Mathf.Max(0f, _hitRecoilTimer - dt);
+        }
+        float recoilT = _hitRecoilTimer > 0f ? MathF.Sin((_hitRecoilTimer / 0.16f) * Mathf.Pi) : 0f;
+
         if (_activeAttackStage == ChoreographedAttackStage.Windup)
         {
             float p = Mathf.Clamp(1.0f - (_attackStageTimer / MathF.Max(0.05f, _attackStageDuration)), 0f, 1f);
-            if (Archetype is EnemyArchetype.Owlbear or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant)
+            if (Archetype is EnemyArchetype.Owlbear or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden)
             {
                 // Towering bipeds rear back before slamming or cleaving.
-                _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, 0.08f, p), Mathf.Lerp(0f, -0.14f, p));
-                _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.24f, p), 0f, 0f);
+                _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, 0.12f, p), Mathf.Lerp(0f, -0.18f, p));
+                _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.26f, p), Mathf.Lerp(0f, -0.14f, p), 0f);
             }
             else if (Archetype == EnemyArchetype.KontioBear)
             {
                 // Hulking Kontio bear rears up before bringing down its maul or ground tremor.
-                _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, 0.12f, p), Mathf.Lerp(0f, -0.16f, p));
-                _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.34f, p), 0f, 0f);
+                _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, 0.16f, p), Mathf.Lerp(0f, -0.20f, p));
+                _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.36f, p), 0f, 0f);
             }
             else
             {
-                // Coiled predator crouch before pouncing!
+                // Coiled predator/warrior windup before striking!
                 _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, -0.10f, p), Mathf.Lerp(0f, -0.16f, p));
-                _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.18f, p), 0f, 0f);
+                _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.20f, p), Mathf.Lerp(0f, -0.16f, p), 0f);
             }
+            _visualRoot.Scale = _baseVisualScale;
             return;
         }
 
         if (_activeAttackStage == ChoreographedAttackStage.ActiveMotion)
         {
-            _visualRoot.Position = new Vector3(0f, 0.12f, 0.20f);
-            _visualRoot.Rotation = new Vector3(0.26f, 0f, 0f);
+            _visualRoot.Position = new Vector3(0f, 0.12f, 0.24f);
+            _visualRoot.Rotation = new Vector3(0.28f, 0.14f, 0f);
+            _visualRoot.Scale = new Vector3(_baseVisualScale.X * 1.04f, _baseVisualScale.Y * 0.96f, _baseVisualScale.Z * 1.06f);
             return;
         }
 
@@ -2679,42 +2696,108 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             _swingAnimTimer = Mathf.Max(0f, _swingAnimTimer - dt);
             float p = 1.0f - (_swingAnimTimer / 0.30f);
             float arc = MathF.Sin(p * Mathf.Pi);
-            _visualRoot.Position = new Vector3(0f, arc * 0.06f, arc * 0.18f);
-            _visualRoot.Rotation = new Vector3(arc * 0.24f, 0f, 0f);
+            _visualRoot.Position = new Vector3(0f, arc * 0.08f, arc * 0.22f);
+            _visualRoot.Rotation = new Vector3(arc * 0.26f, arc * 0.22f, 0f);
+            _visualRoot.Scale = _baseVisualScale;
             return;
         }
 
-        if (Archetype == EnemyArchetype.IceMephit)
+        float horizSpeed = MathF.Sqrt((Velocity.X * Velocity.X) + (Velocity.Z * Velocity.Z));
+
+        if (Archetype is EnemyArchetype.IceMephit or EnemyArchetype.Banshee or EnemyArchetype.LouhiCultist)
         {
-            float hoverY = 0.06f + MathF.Sin(_animTime * 3.4f) * 0.09f;
-            _visualRoot.Position = new Vector3(0f, hoverY, 0f);
-            _visualRoot.Rotation = new Vector3(0.05f * MathF.Sin(_animTime * 2.1f), 0f, 0.04f * MathF.Cos(_animTime * 1.7f));
+            float baseHover = Archetype == EnemyArchetype.Banshee ? 0.16f : (Archetype == EnemyArchetype.IceMephit ? 0.10f : 0.06f);
+            float hoverAmp = Archetype == EnemyArchetype.Banshee ? 0.16f : (Archetype == EnemyArchetype.IceMephit ? 0.11f : 0.06f);
+            float freq = Archetype == EnemyArchetype.IceMephit ? 3.5f : 2.8f;
+            float hoverY = baseHover + (MathF.Sin((_animTime * freq) + _idlePhaseOffset) * hoverAmp);
+            float moveTilt = Mathf.Clamp(horizSpeed * 0.032f, 0f, 0.18f);
+            float fig8X = MathF.Sin((_animTime * 1.7f) + _idlePhaseOffset) * 0.05f;
+            _visualRoot.Position = new Vector3(fig8X, hoverY, -recoilT * 0.12f);
+            _visualRoot.Rotation = new Vector3(
+                moveTilt + (0.05f * MathF.Sin((_animTime * 2.1f) + _idlePhaseOffset)) - (recoilT * 0.24f),
+                0f,
+                0.06f * MathF.Cos((_animTime * 1.6f) + _idlePhaseOffset));
+            _visualRoot.Scale = _baseVisualScale;
             return;
         }
 
-        if (Archetype == EnemyArchetype.Banshee)
+        if (horizSpeed > 0.35f)
         {
-            float hoverY = 0.14f + MathF.Sin(_animTime * 2.9f) * 0.16f;
-            _visualRoot.Position = new Vector3(0f, hoverY, 0f);
-            _visualRoot.Rotation = new Vector3(0.06f * MathF.Sin(_animTime * 1.9f), 0f, 0.04f * MathF.Cos(_animTime * 1.5f));
+            bool isQuadruped = Archetype is EnemyArchetype.RabidTimberWolf or EnemyArchetype.WinterWolf or EnemyArchetype.AhmaWolverine;
+            bool isHeavyBeast = Archetype is EnemyArchetype.KontioBear or EnemyArchetype.Owlbear;
+            bool isColossus = Archetype is EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostTroll;
+
+            float strideRate = isQuadruped
+                ? 2.15f
+                : isHeavyBeast
+                    ? 1.40f
+                    : isColossus
+                        ? 1.15f
+                        : 1.85f;
+            _stridePhase += horizSpeed * dt * strideRate;
+
+            float bob;
+            float pitch;
+            float roll;
+            float yaw;
+            float stretchY;
+            float stretchZ = 1.0f;
+
+            if (isQuadruped)
+            {
+                // Bounding lupine / wolverine gallop
+                bob = MathF.Abs(MathF.Sin(_stridePhase)) * 0.21f;
+                pitch = (MathF.Cos(_stridePhase) * 0.17f) + 0.05f;
+                roll = MathF.Sin(_stridePhase) * 0.07f;
+                yaw = MathF.Sin(_stridePhase) * 0.08f;
+                stretchY = 1.0f + (MathF.Sin(_stridePhase * 2f) * 0.055f);
+                stretchZ = 1.0f - (MathF.Sin(_stridePhase * 2f) * 0.045f);
+            }
+            else if (isHeavyBeast)
+            {
+                // Weighty lumbering Kontio Bear & Owlbear gait
+                bob = MathF.Abs(MathF.Sin(_stridePhase)) * 0.20f;
+                pitch = 0.07f + (MathF.Cos(_stridePhase * 2f) * 0.055f);
+                roll = MathF.Sin(_stridePhase) * 0.13f;
+                yaw = MathF.Cos(_stridePhase) * 0.11f;
+                stretchY = 1.0f + (MathF.Abs(MathF.Sin(_stridePhase)) * 0.04f);
+            }
+            else
+            {
+                // Marching / charging humanoid, troll & frost-giant gait
+                bob = MathF.Abs(MathF.Sin(_stridePhase)) * (isColossus ? 0.20f : 0.13f);
+                pitch = Mathf.Clamp(horizSpeed * 0.022f, 0.05f, 0.14f);
+                roll = MathF.Sin(_stridePhase) * (isColossus ? 0.105f : 0.09f);
+                yaw = MathF.Cos(_stridePhase) * (isColossus ? 0.12f : 0.11f);
+                stretchY = 1.0f + (MathF.Abs(MathF.Sin(_stridePhase)) * 0.03f);
+            }
+
+            _visualRoot.Position = new Vector3(0f, bob, -recoilT * 0.12f);
+            _visualRoot.Rotation = new Vector3(pitch - (recoilT * 0.24f), yaw, roll);
+            _visualRoot.Scale = new Vector3(_baseVisualScale.X, _baseVisualScale.Y * stretchY, _baseVisualScale.Z * stretchZ);
+
+            // Kick up light snow dust on active footsteps near the camera
+            int halfCycle = (int)MathF.Floor(_stridePhase / MathF.PI);
+            if (halfCycle != _lastStepHalfCycle)
+            {
+                _lastStepHalfCycle = halfCycle;
+                if (horizSpeed > 2.0f && Combat.CombatVfxFactory.HasGpu && PlayerController3D.Instance is { } hero && IsInstanceValid(hero)
+                    && GlobalPosition.DistanceSquaredTo(hero.GlobalPosition) <= 34.0f * 34.0f)
+                {
+                    Combat.CombatVfxFactory.SpawnStepPuff(
+                        GetParent() ?? this,
+                        GlobalPosition + new Vector3(0f, 0.06f, 0f),
+                        (isHeavyBeast || isColossus) ? 1.55f : 0.90f);
+                }
+            }
             return;
         }
 
-        float horizSpeedSq = (Velocity.X * Velocity.X) + (Velocity.Z * Velocity.Z);
-        if (horizSpeedSq > 0.25f)
-        {
-            float freq = Archetype == EnemyArchetype.FrostGiant ? 6.2f : 8.5f;
-            float bobAmp = Archetype == EnemyArchetype.FrostGiant ? 0.09f : 0.065f;
-            float rollAmp = Archetype == EnemyArchetype.FrostGiant ? 0.045f : 0.032f;
-            float bob = MathF.Abs(MathF.Sin(_animTime * freq)) * bobAmp;
-            float roll = MathF.Sin(_animTime * freq) * rollAmp;
-            _visualRoot.Position = new Vector3(0f, bob, 0f);
-            _visualRoot.Rotation = new Vector3(0.04f, 0f, roll);
-            return;
-        }
-
-        _visualRoot.Position = Vector3.Zero;
-        _visualRoot.Rotation = Vector3.Zero;
+        // Rhythmic idle breathing & recoil when standing ready
+        float breath = MathF.Sin((_animTime * 2.4f) + _idlePhaseOffset);
+        _visualRoot.Position = new Vector3(0f, 0f, -recoilT * 0.12f);
+        _visualRoot.Rotation = new Vector3((breath * 0.025f) - (recoilT * 0.24f), 0f, breath * 0.015f);
+        _visualRoot.Scale = new Vector3(_baseVisualScale.X, _baseVisualScale.Y * (1.0f + (breath * 0.026f)), _baseVisualScale.Z);
     }
 
     private void SpawnSectorAttackTelegraph(float radius, float arcRadians, Color color)
@@ -3561,6 +3644,20 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             _ => 2.0f
         };
 
+        float sizeMult = Archetype switch
+        {
+            EnemyArchetype.KontioBear or EnemyArchetype.Owlbear or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden => 1.65f,
+            EnemyArchetype.RimeSwornGeneral => 1.40f,
+            EnemyArchetype.TrainingDummy => 1.0f,
+            _ => 1.22f
+        };
+        colRadius *= sizeMult;
+        colHeight *= sizeMult;
+        if (Archetype != EnemyArchetype.TrainingDummy)
+        {
+            _targetCenterHeight = colHeight * 0.56f;
+        }
+
         _collisionShape = new CollisionShape3D
         {
             Name = "BodyCollider",
@@ -3662,6 +3759,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             _visualRoot.Scale = new Vector3(1.38f, 1.38f, 1.38f);
         }
+        if (_visualRoot is not null)
+        {
+            _baseVisualScale = _visualRoot.Scale;
+        }
 
         if (Archetype != EnemyArchetype.TrainingDummy && _visualRoot is not null && RenderingServer.GetRenderingDevice() is not null)
         {
@@ -3746,7 +3847,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildWolfMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DireTimberWolf))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DireTimberWolf, 1.22f))
         {
             return;
         }
@@ -3790,7 +3891,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildBanditMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.OutlawHighwayman, 1.0f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.OutlawHighwayman, 1.24f))
         {
             return;
         }
@@ -3834,7 +3935,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         string vikingAsset = IsRareMonster || ChampionAffix != ChampionAffixKind.None
             ? GeneratedAssetLibrary.VikingHuscarlShield
             : GeneratedAssetLibrary.VikingFjordRaider;
-        if (TryAttachGeneratedMonsterMesh(root, vikingAsset, 1.0f))
+        if (TryAttachGeneratedMonsterMesh(root, vikingAsset, 1.24f))
         {
             return;
         }
@@ -3883,7 +3984,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildDraugrBerserkerMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DraugrFrostChampion, 1.12f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DraugrFrostChampion, 1.36f))
         {
             return;
         }
@@ -3951,7 +4052,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             Position = new Vector3(0f, 0.9f, 0f)
         });
 
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.RimeSwornGeneral, 1.08f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.RimeSwornGeneral, 1.55f))
         {
             return;
         }
@@ -4011,7 +4112,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             Position = new Vector3(0f, 2.2f, 0f)
         });
 
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.VornaWardenV2Sharp, 1.15f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.VornaWardenV2Sharp, 1.95f))
         {
             return;
         }
@@ -4064,7 +4165,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildBearMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.KontioGrizzlyBear))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.KontioGrizzlyBear, 1.80f))
         {
             return;
         }
@@ -4115,7 +4216,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildWolverineMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.AhmaWolverine))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.AhmaWolverine, 1.22f))
         {
             return;
         }
@@ -4178,7 +4279,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         root.AddChild(_castChargeOrb);
 
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.LouhiFrostCultist, 1.04f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.LouhiFrostCultist, 1.26f))
         {
             return;
         }
@@ -4279,7 +4380,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         root.AddChild(_castChargeOrb);
 
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.IceMephit))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.IceMephit, 1.20f))
         {
             return;
         }
@@ -4303,7 +4404,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildWinterWolfMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.WinterWolf))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.WinterWolf, 1.32f))
         {
             return;
         }
@@ -4339,7 +4440,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildOwlbearMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.Owlbear))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.Owlbear, 1.85f))
         {
             return;
         }
@@ -4391,7 +4492,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         root.AddChild(_castChargeOrb);
 
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.Banshee))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.Banshee, 1.26f))
         {
             return;
         }
@@ -4412,7 +4513,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildFrostTrollMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.FrostTroll))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.FrostTroll, 1.85f))
         {
             return;
         }
@@ -4444,7 +4545,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildFrostGiantMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.FrostGiant))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.FrostGiant, 1.95f))
         {
             return;
         }

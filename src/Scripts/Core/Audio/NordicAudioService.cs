@@ -349,7 +349,14 @@ public partial class NordicAudioService : Node
         AudioStreamPlayer channel = svc._players[svc._nextPlayerIdx];
         svc._nextPlayerIdx = (svc._nextPlayerIdx + 1) % svc._players.Count;
 
-        float linear = Mathf.Clamp(svc._masterVolume * volumeScale * 0.72f, 0.001f, 1.0f);
+        float kindGain = kind switch
+        {
+            NordicSfxKind.ForgeAnvilClang => 0.48f,
+            NordicSfxKind.LevelUpHorn => 0.52f,
+            NordicSfxKind.ForgeSalvageCrunch => 0.72f,
+            _ => 1.0f
+        };
+        float linear = Mathf.Clamp(svc._masterVolume * volumeScale * kindGain * 0.72f, 0.001f, 1.0f);
         channel.Stream = stream;
         channel.VolumeDb = Mathf.LinearToDb(linear);
         channel.PitchScale = 1.0f + ((Random.Shared.NextSingle() * 2f - 1f) * pitchJitter);
