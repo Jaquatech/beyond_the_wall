@@ -1346,6 +1346,13 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				GD.Print("[SelfTest] Verified all 9 sculpted enemy archetypes with GeneratedMonsterGlb attachments (RabidTimberWolf, KontioBear, AhmaWolverine, IceMephit, WinterWolf, Owlbear, Banshee, FrostTroll, FrostGiant).");
 
+				// 36b. Nordic Soundtrack Assets: Verify all 4 music tracks exist under res://Assets/Audio/Music/
+				if (!NordicAudioService.VerifyMusicAssetsPresent(out string musicDiag))
+				{
+					throw new InvalidOperationException($"NordicAudioService music verification failed: {musicDiag}");
+				}
+				GD.Print($"[SelfTest] Verified Nordic music tracks: {musicDiag}");
+
 				// 37. Challenge Rift Boss Walkability (#77031 & others), 2.5x Mob Density (>= 72), and Abandon-to-Town Retreat
 				riftHero.Gold += 2000L;
 				ChallengeDungeonPlan abandonPlan = ChallengeDungeonService.GeneratePreviewPlan(9, forcedSeed: 77031);

@@ -10,26 +10,28 @@
 1. **3D Generated Assets (50 GLBs):** All Run 1–5 GLBs integrated in `src\Assets\Models\Generated\` and `src\Scripts\Gameplay\World\GeneratedAssetLibrary.cs`, wired across Rovakylä, Strongholds, Caches, Cairns, Challenge Rifts, the 6 Monster Manual enemies, and the 3 Lapland frontier beasts (`RabidTimberWolf`, `KontioBear`, `AhmaWolverine`) in `EnemyAgent3D.cs`.
 2. **D&D *Monster Manual* Enemies (6 Archetypes):** `IceMephit`, `WinterWolf`, `Owlbear`, `Banshee`, `FrostTroll`, and `FrostGiant` wired into `EnemyAgent3D.cs`, `SquadTacticsService.cs`, `ChallengeDungeonService.cs`, `CursedCairnEvent3D.cs`, and `LaplandWorldBuilder.cs`.
 3. **Weekly Colab Pipeline & Master Queue (`Run_03`–`Run_17`):** Located in `research\colab_h100_asset_tests\weekly_colab_runs\` (`INDEX.md`), including unified A100/H100-ready `Run_Master_Queue_06_to_17.ipynb` with Colab Secrets `HF_TOKEN`, adaptive VRAM scaling, and resume-safe per-asset Drive sync.
-4. **Opening Prologue Cinematics & Narration:**
+4. **Music & Studio Pipeline (`beyond-macmini`):**
+   - M4 Mac Mini (`ssh beyond-macmini`, `~/btw_studio`) provisioned with `ffmpeg 9.1`, `.venv-audio` (PyTorch MPS + MusicGen), and `.venv-2d` (`mflux`).
+   - 4 original Nordic dark-fantasy `.mp3` loops (`music_prologue_theme.mp3`, `music_rovakyla_town.mp3`, `music_lapland_wilds.mp3`, `music_boss_crucible.mp3`) in `src\Assets\Audio\Music\`, wired into `StoryScreenOverlay.cs` and dynamic Town/Wilds/Boss crossfading in `NordicAudioService.cs`.
+5. **Opening Prologue Cinematics & Narration:**
    - All 4 scenes / 6 clips (`prologue_s0.ogv` at `0.68x` = `11.52s`, `prologue_s0_b1.ogv`, `prologue_s1_b0.ogv`, `prologue_s1_b1.ogv`, `prologue_s2.ogv`, `prologue_s3.ogv`) live in `src\Assets\Cinematics\` (raw `.mp4` sources in `src\Assets\Cinematics\raw\`).
    - `StoryScreenOverlay.cs` supports per-beat `.ogv` resolution, play-once with final-frame hold & slow drift (`1.00x -> 1.04x`), smooth crossfade to next beat, and `StoryMusicPlayer`.
    - All **48 story narration MP3s** regenerated in `src\Assets\Audio\Narration\` using `en-US-ChristopherNeural` (`-3Hz`) via `scripts\generate_story_narration.py`.
-5. **World, Pathways, Distance Detail & *Usva* Mist:**
+6. **World, Pathways, Distance Detail & *Usva* Mist:**
    - `LaplandWorldBuilder.cs`: Snowy Rovakylä village yards, batched `MultiMeshInstance3D` granite flagstone & timber-plank walkways, Depth-based atmospheric fog (`FogDepthBegin=34m`, `FogDepthEnd~203m`), 6 drifting `FogVolume` *usva* basins, and `[Esc]` controls in `SystemPausePanel.cs` for **Distance Detail (LOD)** presets & **Lapland Usva** slider.
-6. **Bug Fixes Verified:**
+7. **Bug Fixes Verified:**
    - Removed duplicate Ice Mephit Death Burst inside `_PhysicsProcess` (fixed 8 FPS drop & 60 Hz noise spam).
    - Softened & rate-limited spawn/portal/horn/frost SFX in `NordicAudioService.cs`.
    - Fixed `QuestNpc3D.cs` so only `_bodyRig` rotates toward the player (lantern posts stay bolted in place for all NPCs) and aligned `EmbeddedAxe` on Ilmari's chopping block.
    - Fixed Challenge Rift boss walkability, 2.5x density, mob-level drop rolling, Rift retreat option, and reload spawn safety.
-7. **Cloth Physics Decision (`feat/cloth-movement-test`, unmerged benchmark):**
+8. **Cloth Physics Decision (`feat/cloth-movement-test`, unmerged benchmark):**
    - Selected **`SpringBoneSimulator3D`** (over `SoftBody3D`) for Lapland character cloaks and heavy winter fur coats (`0.00 cm` clipping, `1.00x` bone lengths, `1`-frame teleport recovery, no Jolt 20-FPS jitter).
    - Required Godot 4.7.2 settings for rigged characters: `Skeleton3D.ModifierCallbackModeProcess = Physics`, explicit `MeshInstance3D.Skeleton = mesh.GetPathTo(skeleton)`, curved 5×5 cloak chains with progressive stiffness (`4.0 → 0.85`), heavy drag (`0.68 → 0.45`), strong downward gravity (`2.6 → 2.3`), `ExternalForce` scaled relative to gravity (`~10–35%`), `SpringBoneCollisionCapsule3D` body capsules (`Chest`, `Pelvis`, `ThighL/R`, `UpperArmL/R`), and `.Reset()` on teleports.
 
 ## Next Up Queue
 1. **Implement Remaining Pre-Registered D&D Archetypes:** Wire `AbominableYeti`, `BarrowWight`, `Remorhaz`, and `YoungWhiteDragon` (`Run_03` `r03_07`–`r03_10`), Wave 2 Undead/Blights/Fey (`Run_04` `r04_01`–`r04_10`), and Wave 3 beasts/lycanthropes/titans (`Run_05` `r05_04`–`r05_10`), all pre-loaded and registered in `GeneratedAssetLibrary.cs`.
 2. **Run `Run_07_Heroes_And_Rovakyla_NPCs.ipynb`:** Generate sculpted A-pose Tietäjä/Soturi & town NPCs, rig with `Skeleton3D` + `AnimationPlayer` in `PlayerVisualBuilder.cs`, and wire `SpringBoneSimulator3D` heavy-winter cloaks/fur coats per the benchmarked setup on `feat/cloth-movement-test`.
-3. **Optional Flow Music:** Drop `music_prologue_theme.mp3` into `src\Assets\Audio\Music\` (auto-plays in `StoryScreenOverlay.cs`) and wire gameplay Town/Wilds/Boss BGM.
-4. **Optional Town FPS Optimization Pass:** Profile Rovakylä (~40 FPS in Debug) to push toward 90+ FPS if desired.
+3. **Optional Town FPS Optimization Pass:** Profile Rovakylä (~40 FPS in Debug) to push toward 90+ FPS if desired.
 
 ## Essential Commands
 ```powershell

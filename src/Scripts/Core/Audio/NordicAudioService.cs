@@ -37,17 +37,30 @@ public partial class NordicAudioService : Node
     private const int SampleRate = 44100;
     private const int ChannelPoolSize = 10;
     public const string StudioSfxBusName = "NordicStudioSfx";
+    public const string PrologueThemePath = "res://Assets/Audio/Music/music_prologue_theme.mp3";
+    public const string TownBgmPath = "res://Assets/Audio/Music/music_rovakyla_town.mp3";
+    public const string WildsBgmPath = "res://Assets/Audio/Music/music_lapland_wilds.mp3";
+    public const string BossBgmPath = "res://Assets/Audio/Music/music_boss_crucible.mp3";
 
     private readonly Dictionary<NordicSfxKind, AudioStreamWav> _clips = new();
     private readonly Dictionary<NordicSfxKind, ulong> _lastPlayMsec = new();
     private readonly List<AudioStreamPlayer> _players = new(ChannelPoolSize);
     private AudioStreamPlayer? _townHearthPlayer;
     private AudioStreamPlayer? _arcticWindPlayer;
+    private AudioStreamPlayer? _bgmTownPlayer;
+    private AudioStreamPlayer? _bgmWildsPlayer;
+    private AudioStreamPlayer? _bgmBossPlayer;
     private float _townAmbienceBlend;
     private float _windAmbienceBlend;
+    private float _bgmTownBlend;
+    private float _bgmWildsBlend;
+    private float _bgmBossBlend;
     private int _nextPlayerIdx;
     private bool _audioAvailable;
     private float _masterVolume = 0.76f;
+
+    /// <summary>True while a fullscreen story/cinematic overlay is playing its own theme score.</summary>
+    public bool IsStoryMusicActive { get; set; }
 
     /// <summary>Active singleton instance attached to the root scene.</summary>
     public static NordicAudioService? Instance { get; private set; }
@@ -106,6 +119,78 @@ public partial class NordicAudioService : Node
 
         SynthesizeAllClips();
         SynthesizeAmbientSoundscapes();
+        _bgmTownPlayer = CreateLoopingMusicPlayer("BgmTownPlayer", TownBgmPath);
+        _bgmWildsPlayer = CreateLoopingMusicPlayer("BgmWildsPlayer", WildsBgmPath);
+        _bgmBossPlayer = CreateLoopingMusicPlayer("BgmBossPlayer", BossBgmPath);
+    }
+
+    /// <summary>
+    /// Verifies that all 4 Nordic music tracks exist under <c>res://Assets/Audio/Music/</c> with valid byte sizes.
+    /// </summary>
+    public static bool VerifyMusicAssetsPresent(out string diagnosticSummary)
+    {
+        string[] paths = { PrologueThemePath, TownBgmPath, WildsBgmPath, BossBgmPath };
+        long totalBytes = 0;
+        foreach (string path in paths)
+        {
+            if (!FileAccess.FileExists(path))
+            {
+                diagnosticSummary = $"Missing Nordic music track '{path}'.";
+                return false;
+            }
+
+            byte[] bytes = FileAccess.GetFileAsBytes(path);
+            if (bytes.Length <= 100_000)
+            {
+                diagnosticSummary = $"Nordic music track '{path}' is unexpectedly small ({bytes.Length} bytes).";
+                return false;
+            }
+
+            totalBytes += bytes.Length;
+        }
+
+        diagnosticSummary = $"{paths.Length}/4 Nordic MP3 tracks verified ({totalBytes / (1024.0 * 1024.0):F2} MB total)";
+        return true;
+    }
+
+    private AudioStreamPlayer? CreateLoopingMusicPlayer(string nodeName, string resPath)
+    {
+        AudioStream? stream = LoadLoopingMp3Stream(resPath);
+        if (stream is null)
+        {
+            return null;
+        }
+
+        var player = new AudioStreamPlayer
+        {
+            Name = nodeName,
+            Stream = stream,
+            Bus = "Master",
+            ProcessMode = ProcessModeEnum.Always
+        };
+        AddChild(player);
+        return player;
+    }
+
+    private static AudioStream? LoadLoopingMp3Stream(string resPath)
+    {
+        if (FileAccess.FileExists(resPath))
+        {
+            try
+            {
+                byte[] bytes = FileAccess.GetFileAsBytes(resPath);
+                if (bytes.Length > 128)
+                {
+                    return new AudioStreamMP3 { Data = bytes, Loop = true };
+                }
+            }
+            catch
+            {
+                // Fall back to ResourceLoader below
+            }
+        }
+
+        return ResourceLoader.Exists(resPath) ? GD.Load<AudioStream>(resPath) : null;
     }
 
     private static string EnsureStudioBusConfigured()
@@ -171,10 +256,29 @@ public partial class NordicAudioService : Node
 
         ApplyLoopVolume(_townHearthPlayer, _townAmbienceBlend * _masterVolume * 0.17f);
         ApplyLoopVolume(_arcticWindPlayer, _windAmbienceBlend * _masterVolume * 0.15f);
+
+        bool inBoss = !IsStoryMusicActive
+            && inActiveWorld
+            && !string.IsNullOrEmpty(GameSession.Instance?.CurrentBossName);
+        float targetBgmTown = (!IsStoryMusicActive && inActiveWorld && inTown && !inBoss) ? 1.0f : 0.0f;
+        float targetBgmWilds = (!IsStoryMusicActive && inActiveWorld && !inTown && !inBoss) ? 1.0f : 0.0f;
+        float targetBgmBoss = inBoss ? 1.0f : 0.0f;
+
+        _bgmTownBlend = Mathf.MoveToward(_bgmTownBlend, targetBgmTown, dt * 0.55f);
+        _bgmWildsBlend = Mathf.MoveToward(_bgmWildsBlend, targetBgmWilds, dt * 0.55f);
+        _bgmBossBlend = Mathf.MoveToward(_bgmBossBlend, targetBgmBoss, dt * 0.55f);
+
+        ApplyLoopVolume(_bgmTownPlayer, _bgmTownBlend * _masterVolume * 0.26f);
+        ApplyLoopVolume(_bgmWildsPlayer, _bgmWildsBlend * _masterVolume * 0.26f);
+        ApplyLoopVolume(_bgmBossPlayer, _bgmBossBlend * _masterVolume * 0.34f);
     }
 
-    private static void ApplyLoopVolume(AudioStreamPlayer loopPlayer, float linearGain)
+    private static void ApplyLoopVolume(AudioStreamPlayer? loopPlayer, float linearGain)
     {
+        if (loopPlayer is null)
+        {
+            return;
+        }
         if (linearGain <= 0.002f)
         {
             if (loopPlayer.Playing)

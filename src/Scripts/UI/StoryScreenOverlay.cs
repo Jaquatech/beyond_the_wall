@@ -180,6 +180,15 @@ public partial class StoryScreenOverlay : Control
     }
 
     /// <inheritdoc />
+    public override void _ExitTree()
+    {
+        if (NordicAudioService.Instance is { } audio)
+        {
+            audio.IsStoryMusicActive = false;
+        }
+    }
+
+    /// <inheritdoc />
     public override void _Process(double delta)
     {
         if (!Visible || _activeStory is null)
@@ -239,6 +248,10 @@ public partial class StoryScreenOverlay : Control
         EnsureNarratorVoiceResolved();
         _activeStory = story;
         _slideIndex = 0;
+        if (NordicAudioService.Instance is { } audio)
+        {
+            audio.IsStoryMusicActive = true;
+        }
         StartStoryMusicIfAvailable(story.StoryId);
         StartSlide();
     }
@@ -560,6 +573,10 @@ public partial class StoryScreenOverlay : Control
         if (_musicPlayer is not null && IsInstanceValid(_musicPlayer) && _musicPlayer.Playing)
         {
             _musicPlayer.Stop();
+        }
+        if (NordicAudioService.Instance is { } audio)
+        {
+            audio.IsStoryMusicActive = false;
         }
     }
 
