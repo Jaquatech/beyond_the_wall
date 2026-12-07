@@ -1528,24 +1528,32 @@ public partial class LaplandWorldBuilder : Node3D
         float shoreRock = (tarnDist > 21f && tarnDist < 31f)
             ? (1.0f - SmoothStep(25f, 31f, tarnDist)) * 0.72f
             : (riverDist < 15.5f ? (1.0f - SmoothStep(8.5f, 15.5f, riverDist)) * 0.78f : 0f);
-        float rockWeight = Mathf.Max(SmoothStep(0.065f, 0.22f, slope), shoreRock);
+        float rockWeight = Mathf.Max(SmoothStep(0.145f, 0.34f, slope), shoreRock);
+        if (h > 13.0f)
+        {
+            rockWeight *= SmoothStep(0.18f, 0.36f, slope);
+        }
 
-        // Snowy Lapland winter coverage across all latitudes (cold snowdrifts framing southern woods -> deep snow north).
+        // Deep Finnish Lapland winter snow blanket across valleys and summits (thick snowdrifts everywhere, 100% snow domes on bare hilltops).
         float driftNoise =
             MathF.Sin(x * 0.048f + 0.7f) * MathF.Cos(z * 0.044f - 0.5f) * 0.5f +
             MathF.Sin((x - z) * 0.085f) * 0.25f + 0.40f;
-        float northSnowProgress = SmoothStep(55f, -310f, z);
-        float elevationSnow = Mathf.Clamp((h - 3.6f) / 4.2f, 0f, 1f);
+        float northSnowProgress = SmoothStep(75f, -210f, z);
+        float elevationSnow = Mathf.Clamp((h - 1.8f) / 4.2f, 0f, 1f);
         float snowWeight = Mathf.Clamp(
-            (driftNoise * 0.62f) + (northSnowProgress * 0.76f) + (elevationSnow * 0.58f) - 0.04f,
+            0.62f + (driftNoise * 0.28f) + (northSnowProgress * 0.32f) + (elevationSnow * 0.42f),
             0f,
             1f);
+        if (h >= 11.0f)
+        {
+            snowWeight = MathF.Max(snowWeight, SmoothStep(11.0f, 14.5f, h));
+        }
 
         // Keep clean packed snow across Rovakylä village yards, melting tightly only right beside the Campfire and Forge Hearth.
         float campDist = MathF.Sqrt(x * x + z * z);
         if (campDist < 58f)
         {
-            float townSnowFloor = 0.78f * (1.0f - SmoothStep(42f, 58f, campDist));
+            float townSnowFloor = 0.84f * (1.0f - SmoothStep(42f, 58f, campDist));
             snowWeight = MathF.Max(snowWeight, townSnowFloor);
         }
 
@@ -1578,7 +1586,7 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             // Keep packed frost-snow patches across frontier footpaths alike
-            float trailSnow = Mathf.Clamp(snowWeight * 0.72f, 0f, 0.82f);
+            float trailSnow = Mathf.Clamp(snowWeight * 0.88f, 0.48f, 0.94f);
             if (trailSnow > 0.15f)
             {
                 int stIdx = Mathf.Clamp(Mathf.RoundToInt(trailSnow * steps), 0, steps);
@@ -1892,11 +1900,11 @@ public partial class LaplandWorldBuilder : Node3D
             groundColor = groundColor.Lerp(new Color(0.24f, 0.31f, 0.36f), rBlend * 0.88f);
         }
 
-        // Exposed dark granite crags & frosted mountain rock along high fells (above 14.5m).
-        if (height > 14.5f)
+        // High treeless fells above 12.0m transition smoothly into clean windswept arctic summit snow.
+        if (height > 12.0f)
         {
-            float ridgeBlend = SmoothStep(14.5f, 22.0f, height);
-            groundColor = groundColor.Lerp(new Color(0.36f, 0.39f, 0.44f), ridgeBlend * 0.72f);
+            float summitSnowBlend = SmoothStep(12.0f, 16.5f, height);
+            groundColor = groundColor.Lerp(new Color(0.94f, 0.97f, 1.00f), summitSnowBlend * 0.88f);
         }
 
         // Rovakylä Village & Outpost Camp dark wet charcoal-slate cobble courtyards (firelight contrasts warmly!).
@@ -1928,8 +1936,9 @@ public partial class LaplandWorldBuilder : Node3D
 
         // Moon-tinted Arctic Snow drifts across fells, town perimeter & northern approaches.
         float drift = MathF.Sin(x * 0.048f + 0.7f) * MathF.Cos(z * 0.044f - 0.5f) * 0.5f + 0.5f;
-        float snowFactor = Mathf.Clamp((height - 3.8f) / 4.8f, 0f, 1f);
-        snowFactor = MathF.Max(snowFactor, SmoothStep(50f, -310f, z) * 0.80f + drift * 0.36f - 0.04f);
+        float snowFactor = MathF.Max(
+            0.66f + drift * 0.24f,
+            MathF.Max((height - 2.0f) / 4.5f, SmoothStep(65f, -210f, z) * 0.92f + drift * 0.22f));
         if (townDist < 12f)
         {
             snowFactor *= SmoothStep(4.0f, 12f, townDist);
@@ -1938,9 +1947,9 @@ public partial class LaplandWorldBuilder : Node3D
         {
             snowFactor *= SmoothStep(9.5f, 21f, outpostDist) * 0.72f;
         }
-        snowFactor = Mathf.Clamp(snowFactor, 0f, 0.96f);
+        snowFactor = Mathf.Clamp(snowFactor, 0f, 1.0f);
 
-        Color moonlitSnow = new Color(0.82f, 0.88f, 0.96f);
+        Color moonlitSnow = new Color(0.90f, 0.94f, 0.99f);
         return groundColor.Lerp(moonlitSnow, snowFactor);
     }
 
@@ -4425,21 +4434,23 @@ public partial class LaplandWorldBuilder : Node3D
 
         Random rng = new Random(1939);
 
-        // ~2,250 trees (GPU) / 1,180 (headless) distributed across X = -455..+455 + 280 ridge spruces + 700 understory shrubs.
-        // Reject steep cliff slopes & compute species-aware slope sinking so wide snow bases never overhang hillsides.
+        // Dense Lapland boreal valley & lower-slope forest (3,600 GPU / 1,450 headless) + 420 flank spruces + 1,000 understory shrubs.
+        // Enforces paljakka treeline elevation cutoff so high windswept fells remain open, bare, and snow-covered.
+        const float TreelineStartY = 11.5f;
+        const float TreelineMaxY = 14.8f;
         bool useGpuGlbForest = RenderingServer.GetRenderingDevice() != null;
-        int mainTreeTarget = useGpuGlbForest ? 2250 : 1180;
-        int mainTreeAttempts = useGpuGlbForest ? 12000 : 5600;
-        int ridgeTarget = useGpuGlbForest ? 280 : 180;
-        int ridgeAttempts = useGpuGlbForest ? 2000 : 1100;
+        int mainTreeTarget = useGpuGlbForest ? 3600 : 1450;
+        int mainTreeAttempts = useGpuGlbForest ? 22000 : 8000;
+        int ridgeTarget = useGpuGlbForest ? 420 : 210;
+        int ridgeAttempts = useGpuGlbForest ? 3600 : 1400;
 
-        var candleSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(1400) : null;
-        var scotsPineXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(550) : null;
+        var candleSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(2400) : null;
+        var scotsPineXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(750) : null;
         var ruskaBirchXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(550) : null;
-        var deadSnagXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(220) : null;
-        var ridgeSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(280) : null;
-        var understorySpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(360) : null;
-        var understoryJuniperXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(340) : null;
+        var deadSnagXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(260) : null;
+        var ridgeSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(420) : null;
+        var understorySpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(640) : null;
+        var understoryJuniperXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(360) : null;
         StaticBody3D? forestTrunksBody = useGpuGlbForest
             ? new StaticBody3D { Name = "ForestTreeTrunksCollider", CollisionLayer = 1, CollisionMask = 1 }
             : null;
@@ -4466,7 +4477,22 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             float ty = SampleLaplandHeight(tx, tz);
+            if (ty >= TreelineMaxY)
+            {
+                continue;
+            }
+
+            if (ty > TreelineStartY)
+            {
+                float keepProb = 1.0f - SmoothStep(TreelineStartY, TreelineMaxY, ty);
+                if (rng.NextDouble() > keepProb)
+                {
+                    continue;
+                }
+            }
+
             float scale = Mathf.Lerp(0.85f, 1.55f, (float)rng.NextDouble());
+            scale *= Mathf.Lerp(1.0f, 0.72f, SmoothStep(10.0f, TreelineMaxY, ty));
 
             bool isMireZone = new Vector2(tx, tz).DistanceTo(MireBoardwalkCenter) < 62f;
             bool isDeadTree = (isMireZone && rng.NextDouble() < 0.52) || (tz <= -540f && rng.NextDouble() < 0.22);
@@ -4476,8 +4502,8 @@ public partial class LaplandWorldBuilder : Node3D
                 float yaw = (float)rng.NextDouble() * Mathf.Tau;
                 float leanX = ((float)rng.NextDouble() - 0.5f) * 0.07f;
                 float leanZ = ((float)rng.NextDouble() - 0.5f) * 0.07f;
-                bool isBirch = !isDeadTree && tz > -340f && rng.NextDouble() < 0.30;
-                bool isScots = !isDeadTree && !isBirch && rng.NextDouble() < 0.22;
+                bool isBirch = !isDeadTree && tz > -290f && ty < 9.5f && rng.NextDouble() < 0.16;
+                bool isScots = !isDeadTree && !isBirch && ty < 12.2f && rng.NextDouble() < 0.20;
 
                 float glbScale = isDeadTree
                     ? scale * 0.95f
@@ -4531,18 +4557,18 @@ public partial class LaplandWorldBuilder : Node3D
                     AddStaticBoxOrMesh(tree, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.10f * scale, Height = 1.8f * scale }, deadBarkMat,
                         new Vector3(-0.50f * scale, 4.4f * scale, 0.25f * scale), new Vector3(0.35f, 0f, 0.82f), withCollider: false);
                 }
-                else if (tz > -340f && rng.NextDouble() < 0.30)
+                else if (tz > -290f && ty < 9.5f && rng.NextDouble() < 0.16)
                 {
                     BuildBirchTree(tree, scale, birchBarkMat, ruskaGoldMat, ruskaOrangeMat, rng);
                 }
-                else if (rng.NextDouble() < 0.22)
+                else if (ty < 12.2f && rng.NextDouble() < 0.20)
                 {
-                    bool frostedCrown = tz < -160f || ty > 5.0f || rng.NextDouble() < 0.50;
+                    bool frostedCrown = tz < -120f || ty > 4.2f || rng.NextDouble() < 0.72;
                     BuildScotsPineTree(tree, scale, barkMat, frostedCrown ? frostedPineMat : pineMat, snowCapMat, frostedCrown, rng);
                 }
                 else
                 {
-                    bool isSnowySpruce = tz < -110f || ty > 4.2f || rng.NextDouble() < 0.72;
+                    bool isSnowySpruce = tz < -80f || ty > 3.5f || rng.NextDouble() < 0.85;
                     BuildCandleSpruceTree(tree, scale, barkMat, isSnowySpruce ? frostedPineMat : pineMat, snowCapMat, isSnowySpruce, rng);
                 }
             }
@@ -4550,16 +4576,16 @@ public partial class LaplandWorldBuilder : Node3D
             treesPlaced++;
         }
 
-        // Tall Sightline-Screening Candle-Spruces along Kuruvaara & Tunturiselkä Mountain Ridges
+        // Dense Sightline-Screening Candle-Spruces wrapping lower flanks of Kuruvaara & Tunturiselkä (strictly below bare snow summits!)
         int screenPlaced = 0;
         for (int attempt = 0; attempt < ridgeAttempts && screenPlaced < ridgeTarget; attempt++)
         {
             float sx = (attempt % 2 == 0)
-                ? Mathf.Lerp(-215f, 215f, (float)rng.NextDouble())
-                : Mathf.Lerp(-165f, 165f, (float)rng.NextDouble());
+                ? Mathf.Lerp(-280f, 280f, (float)rng.NextDouble())
+                : Mathf.Lerp(-240f, 240f, (float)rng.NextDouble());
             float sz = (attempt % 2 == 0)
-                ? Mathf.Lerp(-195f, -84f, (float)rng.NextDouble())
-                : Mathf.Lerp(-420f, -330f, (float)rng.NextDouble());
+                ? Mathf.Lerp(-220f, -75f, (float)rng.NextDouble())
+                : Mathf.Lerp(-460f, -310f, (float)rng.NextDouble());
             if (IsInProtectedClearZone(sx, sz) || GetNearestFootpathDistance(sx, sz) < 6.5f)
             {
                 continue;
@@ -4570,7 +4596,12 @@ public partial class LaplandWorldBuilder : Node3D
                 continue;
             }
             float sy = SampleLaplandHeight(sx, sz);
+            if (sy >= 13.5f)
+            {
+                continue;
+            }
             float tallScale = Mathf.Lerp(1.38f, 1.98f, (float)rng.NextDouble());
+            tallScale *= Mathf.Lerp(1.0f, 0.76f, SmoothStep(10.0f, 13.5f, sy));
             if (useGpuGlbForest && ridgeSpruceXforms is not null && forestTrunksBody is not null)
             {
                 float glbScale = tallScale * 0.95f;
@@ -4589,16 +4620,16 @@ public partial class LaplandWorldBuilder : Node3D
             {
                 Node3D screenTree = new Node3D { Position = new Vector3(sx, sy, sz) };
                 natureRoot.AddChild(screenTree);
-                BuildCandleSpruceTree(screenTree, tallScale, barkMat, sz < -130f ? frostedPineMat : pineMat, snowCapMat, sz < -130f, rng);
+                BuildCandleSpruceTree(screenTree, tallScale, barkMat, sz < -90f ? frostedPineMat : pineMat, snowCapMat, sz < -90f, rng);
             }
             screenPlaced++;
         }
 
         if (useGpuGlbForest)
         {
-            // Wild understory dwarf spruces (360) & arctic juniper bushes (340) filling open hillsides & forest edges cleanly.
+            // Sub-alpine Snow-Bent Dwarf Spruces (640) framing the treeline belt below bare summits + Arctic Junipers (360) in lower valleys.
             int dwarfPlaced = 0;
-            for (int attempt = 0; attempt < 1800 && dwarfPlaced < 360; attempt++)
+            for (int attempt = 0; attempt < 3400 && dwarfPlaced < 640; attempt++)
             {
                 float ux = Mathf.Lerp(-440f, 440f, (float)rng.NextDouble());
                 float uz = Mathf.Lerp(-680f, 52f, (float)rng.NextDouble());
@@ -4612,6 +4643,10 @@ public partial class LaplandWorldBuilder : Node3D
                     continue;
                 }
                 float uy = SampleLaplandHeight(ux, uz);
+                if (uy >= 16.0f)
+                {
+                    continue;
+                }
                 float s = Mathf.Lerp(0.85f, 1.45f, (float)rng.NextDouble());
                 float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (uNorm.Y * uNorm.Y)));
                 float sink = 0.28f + (slopeSin * 1.1f * s);
@@ -4621,7 +4656,7 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             int juniperPlaced = 0;
-            for (int attempt = 0; attempt < 1800 && juniperPlaced < 340; attempt++)
+            for (int attempt = 0; attempt < 2200 && juniperPlaced < 360; attempt++)
             {
                 float jx = Mathf.Lerp(-440f, 440f, (float)rng.NextDouble());
                 float jz = Mathf.Lerp(-660f, 52f, (float)rng.NextDouble());
@@ -4635,6 +4670,10 @@ public partial class LaplandWorldBuilder : Node3D
                     continue;
                 }
                 float jy = SampleLaplandHeight(jx, jz);
+                if (jy >= 12.8f)
+                {
+                    continue;
+                }
                 float s = Mathf.Lerp(0.85f, 1.50f, (float)rng.NextDouble());
                 float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (jNorm.Y * jNorm.Y)));
                 float sink = 0.16f + (slopeSin * 0.8f * s);
@@ -4695,6 +4734,10 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             float py = SampleLaplandHeight(px, pz);
+            if (py >= 13.5f)
+            {
+                continue;
+            }
             float yaw = (float)rng.NextDouble() * Mathf.Tau;
             if (floorPropsPlaced % 2 == 0)
             {
@@ -4849,9 +4892,9 @@ void fragment() {
             }
 
             float gy = SampleLaplandHeight(gx, gz);
-            if (gy > 15.5f || gy < RiverWaterY + 0.35f)
+            if (gy > 10.5f || gy < RiverWaterY + 0.35f)
             {
-                continue; // Above treeline snow cap or inside river channel
+                continue; // Above winter snowline or inside river channel
             }
 
             Vector3 normal = SampleLaplandNormal(gx, gz);
@@ -4884,10 +4927,8 @@ void fragment() {
                 tint = new Color(0.22f, 0.30f, 0.25f, (float)rng.NextDouble()); // Deep boreal meadow sedge
             }
 
-            if (gz < -140f)
-            {
-                tint = tint.Lerp(new Color(0.58f, 0.66f, 0.76f, tint.A), SmoothStep(-140f, -440f, gz) * 0.78f);
-            }
+            Color frostRime = new Color(0.72f, 0.80f, 0.88f, tint.A);
+            tint = tint.Lerp(frostRime, 0.38f + (SmoothStep(-60f, -340f, gz) * 0.48f));
 
             multiMesh.SetInstanceCustomData(count, tint);
             count++;
@@ -5658,7 +5699,7 @@ void sky() {
 
             // Dip slightly right at the sun/moon handoff (nightWeight ~ 0.52) so shadows never pop harshly
             float handoffDip = 1.0f - (0.38f * MathF.Exp(-MathF.Pow((nightWeight - 0.52f) / 0.11f, 2f)));
-            float baseEnergy = (0.76f * dayWeight) + (0.84f * duskDawnWeight) + (0.50f * nightWeight);
+            float baseEnergy = (0.86f * dayWeight) + (0.92f * duskDawnWeight) + (0.58f * nightWeight);
             _celestialLight.LightEnergy = baseEnergy * handoffDip;
             _celestialLight.ShadowOpacity = Mathf.Lerp(0.68f, 0.66f, nightWeight);
         }
@@ -5673,7 +5714,7 @@ void sky() {
             env.AmbientLightColor = new Color(0.46f, 0.52f, 0.64f) * dayWeight
                                   + new Color(0.42f, 0.38f, 0.52f) * duskDawnWeight
                                   + new Color(0.20f, 0.29f, 0.46f) * nightWeight;
-            env.AmbientLightEnergy = (0.38f * dayWeight) + (0.45f * duskDawnWeight) + (0.30f * nightWeight);
+            env.AmbientLightEnergy = (0.45f * dayWeight) + (0.52f * duskDawnWeight) + (0.36f * nightWeight);
 
             // Depth-based atmospheric fog: crystal-clear 0..34m around the hero, rolling smoothly across distant ridges (~175..260m)
             Color fogTint = new Color(0.46f, 0.54f, 0.64f) * dayWeight
@@ -5854,18 +5895,18 @@ void fog() {
 
                 float slope = 1.0f - n.Y;
                 float northness = SmoothStep(180f, -650f, pos.Z);
-                float snowLine = Mathf.Lerp(20f, 7.5f, northness);
+                float snowLine = Mathf.Lerp(9.0f, 2.5f, northness);
                 float drift = MathF.Sin(pos.X * 0.012f + 0.6f) * MathF.Cos(pos.Z * 0.011f - 0.4f) * 4.5f;
                 float snowMask = SmoothStep(snowLine - 6f, snowLine + 14f, pos.Y + drift);
 
                 Color borealBase = new Color(0.16f, 0.22f, 0.21f).Lerp(new Color(0.28f, 0.24f, 0.21f),
                     0.45f * (0.5f + 0.5f * MathF.Sin(pos.X * 0.009f - pos.Z * 0.008f)));
                 Color slateRock = new Color(0.22f, 0.26f, 0.34f);
-                Color tunturiSnow = new Color(0.72f, 0.79f, 0.90f);
+                Color tunturiSnow = new Color(0.86f, 0.91f, 0.98f);
 
-                Color c = borealBase.Lerp(tunturiSnow, MathF.Max(snowMask, northness * 0.72f));
+                Color c = borealBase.Lerp(tunturiSnow, MathF.Max(MathF.Max(snowMask, 0.50f), northness * 0.88f));
                 float cragMask = SmoothStep(0.18f, 0.46f, slope);
-                c = c.Lerp(slateRock, cragMask * 0.68f);
+                c = c.Lerp(slateRock, cragMask * 0.42f);
 
                 // Cold Nordic misty aerial perspective beyond 750m
                 float haze = SmoothStep(750f, 2300f, outDist) * 0.46f;

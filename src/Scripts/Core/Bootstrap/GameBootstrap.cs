@@ -1315,11 +1315,15 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException($"GeneratedAssetLibrary verification failed: {glbDiag}");
 				}
+				if (!GeneratedAssetLibrary.VerifyFullPbrHeroAssets(out string pbrDiag))
+				{
+					throw new InvalidOperationException($"GeneratedAssetLibrary Full-PBR verification failed: {pbrDiag}");
+				}
 				if (world.GetNodeOrNull<Node3D>("RovakylaFrontierCamp/RovakylaGeneratedAssetGallery") is null)
 				{
 					throw new InvalidOperationException("RovakylaGeneratedAssetGallery node missing from RovakylaFrontierCamp.");
 				}
-				GD.Print($"[SelfTest] Verified all {GeneratedAssetLibrary.AllAssetIds.Length} generated .glb assets: {glbDiag}");
+				GD.Print($"[SelfTest] Verified all {GeneratedAssetLibrary.AllAssetIds.Length} generated .glb assets: {glbDiag} | {pbrDiag}");
 
 				// 36. Sculpted Enemy Archetypes: Verify all 23 combat enemy archetypes instantiate with sculpted GLBs, tactics & colossal Vorna boss scale
 				EnemyArchetype[] monsterManualTypes =
@@ -1363,7 +1367,7 @@ namespace BeyondTheWall.Core.Bootstrap
 					}
 					if (mmArch == EnemyArchetype.VornaGateWarden)
 					{
-						if (mmProbe.BodyHitRadius < 2.5f || mmProbe.MaxHealth < 70000f || glbVisual.Scale.X < 5.5f)
+						if (mmProbe.BodyHitRadius < 2.5f || mmProbe.MaxHealth < 70000f || glbVisual.Scale.X < 3.5f)
 						{
 							throw new InvalidOperationException($"VornaGateWarden colossal validation failed (radius={mmProbe.BodyHitRadius}, hp={mmProbe.MaxHealth}, glbScale={glbVisual.Scale.X}).");
 						}

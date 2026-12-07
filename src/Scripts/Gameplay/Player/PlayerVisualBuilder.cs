@@ -696,13 +696,24 @@ namespace BeyondTheWall.Gameplay.Player
             heroGlb.Rotation = new Vector3(0f, Mathf.Pi, 0f);
             _torsoPivot.AddChild(heroGlb);
 
+            _torsoPivot.AddChild(new OmniLight3D
+            {
+                Name = "HeroReadabilityFillLight",
+                Position = new Vector3(0.35f, 2.05f, 1.35f),
+                LightColor = new Color(0.88f, 0.91f, 0.98f),
+                LightEnergy = 0.58f,
+                OmniRange = 4.2f,
+                OmniAttenuation = 1.6f,
+                ShadowEnabled = false
+            });
+
             _leftArmPivot = new Node3D { Name = "LeftArmPivot", Position = new Vector3(-0.36f, 1.30f, -0.05f) };
             _torsoPivot.AddChild(_leftArmPivot);
 
             _rightArmPivot = new Node3D
             {
                 Name = "RightArmPivot",
-                Position = new Vector3(isWarrior ? 0.46f : 0.42f, isWarrior ? 1.32f : 1.28f, isWarrior ? -0.10f : -0.08f)
+                Position = new Vector3(isWarrior ? 0.48f : 0.44f, isWarrior ? 1.30f : 1.28f, isWarrior ? -0.06f : -0.08f)
             };
             _torsoPivot.AddChild(_rightArmPivot);
 
@@ -1025,7 +1036,7 @@ namespace BeyondTheWall.Gameplay.Player
             root.AddChild(_reindeerRoot);
 
             if (RenderingServer.GetRenderingDevice() != null &&
-                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ValkkoReindeerMount, Vector3.One * 1.02f, "SculptedValkkoMountGlb") is { } valkkoGlb)
+                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ValkkoReindeerMount, Vector3.One * 1.05f, "SculptedValkkoMountGlb") is { } valkkoGlb)
             {
                 _isSculptedReindeer = true;
                 // Valkko GLB faces -X in model space; -90 deg Y aims antlers toward -Z forward.

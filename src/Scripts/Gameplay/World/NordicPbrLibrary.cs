@@ -165,7 +165,7 @@ public static class NordicPbrLibrary
             id: 0,
             name: "Nordic Forest Moss & Needles",
             slug: "forrest_ground_01",
-            albedoTint: new Color(0.88f, 0.94f, 0.86f),
+            albedoTint: new Color(0.86f, 0.91f, 0.94f),
             uvScale: 0.14,
             normalDepth: 1.20,
             detilingRot: 0.18);
@@ -183,7 +183,7 @@ public static class NordicPbrLibrary
             id: 2,
             name: "Wind-Packed Arctic Snow",
             slug: "snow_02",
-            albedoTint: new Color(0.95f, 0.97f, 1.00f),
+            albedoTint: new Color(0.98f, 0.99f, 1.00f),
             uvScale: 0.11,
             normalDepth: 0.95,
             detilingRot: 0.22);

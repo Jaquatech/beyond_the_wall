@@ -177,6 +177,16 @@ public partial class QuestNpc3D : Node3D
         if (GeneratedAssetLibrary.InstantiateAsset(npcGlbId, Vector3.One * 1.28f, "GeneratedNpcGlb") is { } npcGlb)
         {
             _bodyRig.AddChild(npcGlb);
+            _bodyRig.AddChild(new OmniLight3D
+            {
+                Name = "NpcPortraitFillLight",
+                Position = new Vector3(0.38f, 2.15f, 1.30f),
+                LightColor = new Color(1.0f, 0.91f, 0.78f),
+                LightEnergy = 0.65f,
+                OmniRange = 4.4f,
+                OmniAttenuation = 1.6f,
+                ShadowEnabled = false
+            });
             attachedSculptedNpc = true;
         }
 

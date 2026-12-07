@@ -518,6 +518,73 @@ public static class GeneratedAssetLibrary
         return true;
     }
 
+    private static readonly string[] FullPbrHeroAssetIds =
+    {
+        IlmariBlacksmithNpc,
+        UkkoJoulupukkiNpc,
+        AinoHealerShamanNpc,
+        JarlElderChieftainNpc,
+        KultajokiProspectorNpc,
+        FrozenSeerOracleNpc,
+        VornaWardenV2Sharp,
+        RimeSwornGeneral,
+        DraugrFrostChampion,
+        FrostGiant,
+        DireTimberWolf,
+        WinterWolf,
+        KontioGrizzlyBear,
+        Owlbear,
+        FrostTroll,
+        ValkkoReindeerMount,
+        SoturiWarriorApose,
+        TietajaSorcererHero,
+        SoturiBerserkerAlt,
+        Banshee
+    };
+
+    /// <summary>
+    /// Verifies that all 20 Hunyuan3D-2.1 upgraded character, boss, creature, and mount GLBs
+    /// contain embedded Albedo, Roughness, and Metallic PBR textures.
+    /// </summary>
+    public static bool VerifyFullPbrHeroAssets(out string diagnosticSummary)
+    {
+        int verifiedCount = 0;
+        int totalTris = 0;
+        foreach (string assetId in FullPbrHeroAssetIds)
+        {
+            List<CachedSurfacePart>? parts = GetOrLoadCachedTemplate(assetId);
+            if (parts is null || parts.Count == 0)
+            {
+                diagnosticSummary = $"Full-PBR hero asset '{assetId}' failed to load.";
+                return false;
+            }
+
+            bool hasAlbedo = false;
+            bool hasRoughness = false;
+            bool hasMetallic = false;
+            int assetTris = 0;
+            foreach (CachedSurfacePart part in parts)
+            {
+                assetTris += part.Mesh.GetFaces().Length / 3;
+                if (part.Material.AlbedoTexture is not null) hasAlbedo = true;
+                if (part.Material.RoughnessTexture is not null) hasRoughness = true;
+                if (part.Material.MetallicTexture is not null) hasMetallic = true;
+            }
+
+            if (assetTris <= 0 || !hasAlbedo || !hasRoughness || !hasMetallic)
+            {
+                diagnosticSummary = $"Full-PBR hero asset '{assetId}' incomplete: tris={assetTris}, albedo={hasAlbedo}, rough={hasRoughness}, metal={hasMetallic}.";
+                return false;
+            }
+
+            totalTris += assetTris;
+            verifiedCount++;
+        }
+
+        diagnosticSummary = $"{verifiedCount}/{FullPbrHeroAssetIds.Length} Full-PBR Hunyuan3D-2.1 assets verified ({totalTris:N0} smoothed tris, Albedo+MetallicRoughness)";
+        return true;
+    }
+
     private static List<CachedSurfacePart>? GetOrLoadCachedTemplate(string assetId)
     {
         if (_cache.TryGetValue(assetId, out List<CachedSurfacePart>? cached))
@@ -821,9 +888,11 @@ public static class GeneratedAssetLibrary
         var mat = new StandardMaterial3D
         {
             AlbedoTexture = albedoTex,
-            AlbedoColor = assetId is ArcticJuniperBush or SnowBentDwarfSpruce or GnarledScotsPineTree or LaplandCandleSpruce
-                ? new Color(0.84f, 0.87f, 0.84f)
-                : Colors.White,
+            AlbedoColor = assetId is LaplandCandleSpruce or SnowBentDwarfSpruce
+                ? new Color(0.92f, 0.95f, 0.98f)
+                : assetId is ArcticJuniperBush or GnarledScotsPineTree
+                    ? new Color(0.86f, 0.89f, 0.88f)
+                    : Colors.White,
             Metallic = metallic,
             Roughness = roughness,
             MetallicSpecular = specular,
@@ -851,6 +920,13 @@ public static class GeneratedAssetLibrary
                 mat.MetallicTexture = rawBaseMat.MetallicTexture;
                 mat.MetallicTextureChannel = rawBaseMat.MetallicTextureChannel;
                 mat.Metallic = 1.0f;
+            }
+            if (rawBaseMat.RoughnessTexture is not null || rawBaseMat.MetallicTexture is not null)
+            {
+                mat.MetallicSpecular = 0.62f;
+                mat.RimEnabled = true;
+                mat.Rim = 0.28f;
+                mat.RimTint = 0.42f;
             }
             if (rawBaseMat.AOTexture is not null)
             {
@@ -1009,7 +1085,7 @@ public static class GeneratedAssetLibrary
             or SampoFragmentRelic or UkonkiviThunderStone or GlowingFrostMushroomCluster
             or ElderRiftPortalObelisk or CursedSoulBrazier or CrackedRuneFloorPedestal
             or RoutamuuriGateDoors or PermafrostCrucibleObelisk or ShatteredFrostMonolith
-            or FrostCrystalCitadelSpire or FrostQuartzGemCluster;
+            or FrostCrystalCitadelSpire or FrostQuartzGemCluster or Banshee or WinterWolf;
         bool isRedRuneAsset = assetId is CursedAntlerCairn or NeedleBlight or FrostTreant
             or CrimsonHealthElixirFlask or RitualBloodFontBasin or CorruptedBlightTree;
         bool isWarmGlowAsset = assetId is HirsiLogCabin or Remorhaz or ThunderAmberStaff

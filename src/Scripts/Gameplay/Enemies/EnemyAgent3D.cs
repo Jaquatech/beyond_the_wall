@@ -4455,7 +4455,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildDraugrBerserkerMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DraugrFrostChampion, 1.36f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DraugrFrostChampion, 1.24f))
         {
             return;
         }
@@ -4583,7 +4583,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             Position = new Vector3(0f, 5.5f, 0f)
         });
 
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.VornaWardenV2Sharp, 6.20f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.VornaWardenV2Sharp, 3.85f))
         {
             return;
         }
@@ -4636,7 +4636,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildBearMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.KontioGrizzlyBear, 1.80f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.KontioGrizzlyBear, 1.75f))
         {
             return;
         }
@@ -4795,7 +4795,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         Node3D root,
         string assetId,
         float uniformScale = 1.0f,
-        float yOffset = 0f)
+        float yOffset = 0f,
+        float yawOffsetRad = 0f)
     {
         Node3D? glbNode = GeneratedAssetLibrary.InstantiateAsset(assetId, Vector3.One * uniformScale, "GeneratedMonsterGlb");
         if (glbNode is null)
@@ -4804,6 +4805,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         }
 
         glbNode.Position = new Vector3(0f, yOffset, 0f);
+        if (MathF.Abs(yawOffsetRad) > 0.001f)
+        {
+            glbNode.Rotation = new Vector3(0f, yawOffsetRad, 0f);
+        }
         CloneFlashableMaterialsRecursive(glbNode);
         root.AddChild(glbNode);
         return true;
@@ -4815,8 +4820,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             var instMat = (StandardMaterial3D)sharedMat.Duplicate(false);
             instMat.RimEnabled = true;
-            instMat.Rim = 0.22f;
-            instMat.RimTint = 0.38f;
+            instMat.Rim = 0.28f;
+            instMat.RimTint = 0.42f;
             if (instMat.EmissionEnabled)
             {
                 instMat.SetMeta("base_emission", instMat.Emission);
@@ -4875,7 +4880,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildWinterWolfMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.WinterWolf, 1.32f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.WinterWolf, 1.38f, yawOffsetRad: -Mathf.Pi * 0.5f))
         {
             return;
         }
@@ -4984,7 +4989,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildFrostTrollMesh(Node3D root)
     {
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.FrostTroll, 1.85f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.FrostTroll, 1.90f))
         {
             return;
         }
