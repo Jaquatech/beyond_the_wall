@@ -5514,6 +5514,55 @@ float value_noise(vec2 p) {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+vec3 sample_aurora_curtains(vec3 dir, float t) {
+    if (dir.y <= 0.015) {
+        return vec3(0.0);
+    }
+
+    vec3 accum = vec3(0.0);
+    float denom = max(dir.y, 0.085);
+
+    for (int i = 0; i < 16; i++) {
+        float s = float(i) / 15.0;
+        float alt = 1.05 + s * 1.65;
+        vec2 p = dir.xz * (alt / denom);
+
+        vec2 q = p * 0.42;
+        float warp = (value_noise(q * 1.45 + vec2(t * 0.055, -t * 0.035)) - 0.5) * 0.46;
+        float fold1 = q.y + 0.52 + sin(q.x * 1.35 + t * 0.20) * 0.54 + sin(q.x * 2.85 - t * 0.14) * 0.22 + warp;
+        float fold2 = q.y - 0.36 + cos(q.x * 1.12 - t * 0.17 + 1.4) * 0.62 + sin(q.x * 2.35 + t * 0.13) * 0.24 - warp * 0.85;
+        float fold3 = q.y + 1.38 + sin(q.x * 0.92 + t * 0.12 - 0.8) * 0.58 + warp * 0.65;
+
+        float sheet = exp(-abs(fold1) * 5.2) + exp(-abs(fold2) * 4.6) * 0.86 + exp(-abs(fold3) * 4.2) * 0.62;
+
+        float rayA = value_noise(vec2(p.x * 6.8 + sin(p.y * 2.1) * 0.75 + t * 0.16, p.y * 2.3 - t * 0.08));
+        float rayB = value_noise(vec2(p.x * 15.5 - t * 0.24, p.y * 4.6 + t * 0.11));
+        float striations = mix(0.28, 1.30, pow(rayA, 1.55) * 0.64 + pow(rayB, 2.2) * 0.56);
+
+        float bottomEdge = smoothstep(0.0, 0.11, s) * exp(-s * 2.25);
+        float skirtHighlight = exp(-pow((s - 0.085) / 0.07, 2.0)) * 0.68;
+        float sliceWeight = (bottomEdge + skirtHighlight) / 16.0;
+
+        vec3 limeSkirt = vec3(0.56, 0.98, 0.42);
+        vec3 emeraldLow = vec3(0.20, 0.90, 0.54);
+        vec3 mintMid = vec3(0.38, 0.88, 0.68);
+        vec3 orchidHigh = vec3(0.64, 0.16, 0.56);
+        vec3 violetCrown = vec3(0.32, 0.08, 0.44);
+
+        vec3 lowCol = mix(limeSkirt, emeraldLow, smoothstep(0.04, 0.24, s));
+        vec3 midCol = mix(lowCol, mintMid, smoothstep(0.22, 0.52, s));
+        vec3 upperCol = mix(orchidHigh, violetCrown, smoothstep(0.58, 1.0, s));
+        vec3 curtainCol = mix(midCol, upperCol, smoothstep(0.46, 0.86, s));
+
+        vec3 pocketGlow = vec3(0.30, 0.06, 0.28) * smoothstep(0.28, 0.82, s) * 0.22 * exp(-min(abs(fold1), abs(fold2)) * 1.4);
+        accum += ((curtainCol * sheet * striations) + pocketGlow) * sliceWeight * 4.6;
+    }
+
+    float horizonFade = smoothstep(0.025, 0.14, dir.y);
+    float domeBias = mix(0.50, 1.20, smoothstep(0.68, -0.45, dir.z));
+    return accum * horizonFade * domeBias;
+}
+
 void sky() {
     vec3 dir = normalize(EYEDIR);
     float up = clamp(dir.y, -1.0, 1.0);
@@ -5530,18 +5579,34 @@ void sky() {
             col += sun_color * glowBand * 0.28;
         }
 
-        // Crisp twinkling Polar night stars
+        // Faint Milky Way & dual-layer crisp twinkling Polar night stars
         if (star_visibility > 0.01 && up > 0.04) {
+            float starFade = star_visibility * smoothstep(0.04, 0.26, up);
+            float bandDist = abs((dir.x * 0.72 + dir.z * 0.45) - 0.12);
+            float milkyWay = exp(-bandDist * 4.6) * value_noise(dir.xz * 3.8 + 7.2) * smoothstep(0.10, 0.55, up);
+            col += vec3(0.11, 0.08, 0.18) * milkyWay * 0.42 * starFade;
+
+            vec2 starUvFine = dir.xz / (up + 0.36) * 235.0;
+            vec2 fineCell = floor(starUvFine);
+            vec2 fineFrac = fract(starUvFine) - 0.5;
+            float rndFine = hash21(fineCell + vec2(17.3, 9.1));
+            if (rndFine > 0.962) {
+                float twinkleF = 0.65 + 0.35 * sin(TIME * 2.9 + rndFine * 71.3);
+                float sparkF = smoothstep(0.20, 0.02, length(fineFrac)) * twinkleF;
+                vec3 fineTint = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.90, 0.86), fract(rndFine * 41.9));
+                col += fineTint * sparkF * starFade * 0.65;
+            }
+
             vec2 starUv = dir.xz / (up + 0.38) * 145.0;
             vec2 starCell = floor(starUv);
             vec2 starFrac = fract(starUv) - 0.5;
             float rnd = hash21(starCell);
-            if (rnd > 0.968) {
+            if (rnd > 0.970) {
                 float dist = length(starFrac);
-                float twinkle = 0.68 + 0.32 * sin(TIME * 2.4 + rnd * 62.8);
-                float spark = smoothstep(0.24, 0.02, dist) * twinkle;
-                vec3 starTint = mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.94, 0.82), fract(rnd * 31.7));
-                col += starTint * spark * star_visibility * smoothstep(0.05, 0.28, up) * 1.15;
+                float twinkle = 0.70 + 0.30 * sin(TIME * 2.4 + rnd * 62.8);
+                float spark = smoothstep(0.24, 0.015, dist) * twinkle;
+                vec3 starTint = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.94, 0.84), fract(rnd * 31.7));
+                col += starTint * spark * starFade * 1.25;
             }
         }
 
@@ -5551,19 +5616,9 @@ void sky() {
         float cloudMask = smoothstep(0.54, 0.84, cNoise) * smoothstep(0.04, 0.28, up) * 0.30;
         col = mix(col, cloud_tint, cloudMask);
 
-        // Shimmering Northern Aurora Borealis (Revontulet) across the Lapland sky
-        float northFactor = smoothstep(0.25, -0.55, dir.z) * smoothstep(0.05, 0.22, up) * smoothstep(0.88, 0.26, up);
-        if (northFactor > 0.001 && aurora_strength > 0.01) {
-            float wave1 = sin(dir.x * 8.5 + TIME * 0.36 + sin(dir.z * 5.0 - TIME * 0.20) * 1.6);
-            float wave2 = sin(dir.x * 14.0 - TIME * 0.28 + cos(dir.z * 7.2 + TIME * 0.16) * 1.3);
-            float curtain = pow(0.5 + 0.5 * wave1, 2.3) * 0.72 + pow(0.5 + 0.5 * wave2, 3.0) * 0.38;
-            float vertical = smoothstep(0.06, 0.28, up) * (1.0 - smoothstep(0.32, 0.76, up));
-            vec3 auroraEmerald = vec3(0.12, 0.95, 0.62);
-            vec3 auroraCyan = vec3(0.20, 0.76, 1.00);
-            vec3 auroraViolet = vec3(0.58, 0.26, 0.88);
-            vec3 baseAurora = mix(auroraEmerald, auroraCyan, 0.5 + 0.5 * sin(dir.x * 4.0 - TIME * 0.24));
-            vec3 finalAurora = mix(baseAurora, auroraViolet, smoothstep(0.42, 0.72, up) * 0.45);
-            col += finalAurora * curtain * vertical * northFactor * aurora_strength;
+        // Layered Volumetric Aurora Borealis (Revontulet) curtains with luminous lime-emerald skirts & violet upper rays
+        if (aurora_strength > 0.01) {
+            col += sample_aurora_curtains(dir, TIME) * aurora_strength;
         }
 
         // Low-angle Nordic Sun disc & soft corona
@@ -5643,15 +5698,15 @@ void sky() {
         // Palette keyframes: Cold Overcast Day -> Misty Nordic Twilight Dusk -> Moonlit Aurora Night
         Color zenith = new Color(0.055f, 0.135f, 0.30f) * dayWeight
                      + new Color(0.038f, 0.068f, 0.165f) * duskDawnWeight
-                     + new Color(0.012f, 0.026f, 0.068f) * nightWeight;
+                     + new Color(0.008f, 0.012f, 0.036f) * nightWeight;
 
         Color midSky = new Color(0.14f, 0.25f, 0.42f) * dayWeight
                      + new Color(0.14f, 0.14f, 0.26f) * duskDawnWeight
-                     + new Color(0.028f, 0.058f, 0.135f) * nightWeight;
+                     + new Color(0.024f, 0.040f, 0.082f) * nightWeight;
 
         Color horizon = new Color(0.27f, 0.34f, 0.44f) * dayWeight
                       + new Color(0.38f, 0.26f, 0.28f) * duskDawnWeight
-                      + new Color(0.065f, 0.115f, 0.205f) * nightWeight;
+                      + new Color(0.145f, 0.095f, 0.125f) * nightWeight;
 
         Color groundCol = new Color(0.12f, 0.15f, 0.20f) * dayWeight
                         + new Color(0.10f, 0.10f, 0.14f) * duskDawnWeight
@@ -5665,7 +5720,7 @@ void sky() {
         float sunVis = SmoothStep(-0.14f, 0.18f, sunElevSin);
         float moonVis = SmoothStep(0.02f, -0.32f, sunElevSin);
         float starVis = SmoothStep(-0.04f, -0.42f, sunElevSin);
-        float auroraStr = Mathf.Lerp(0.28f, 0.72f, duskDawnWeight) + (nightWeight * 1.25f);
+        float auroraStr = (0.04f * dayWeight) + (0.62f * duskDawnWeight) + (1.38f * nightWeight);
 
         if (_skyShaderMaterial is not null)
         {
