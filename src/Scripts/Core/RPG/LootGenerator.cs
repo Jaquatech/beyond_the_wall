@@ -266,7 +266,7 @@ public static class LootGenerator
         string displayName = BuildProceduralName(slot, preferredClass, rarity, random);
         string templateId = $"{rarity.ToString().ToLowerInvariant()}_{slot.ToString().ToLowerInvariant()}_{clampedLevel}";
 
-        return new ItemData
+        var item = new ItemData
         {
             InstanceId = Guid.NewGuid(),
             TemplateId = templateId,
@@ -279,6 +279,8 @@ public static class LootGenerator
             Affixes = affixes,
             MythicLoreText = null
         };
+        item.ItemType = item.ResolveItemType();
+        return item;
     }
 
     /// <summary>
@@ -326,7 +328,7 @@ public static class LootGenerator
         List<ItemAffix> affixes = RollAffixes(clampedLevel, preferredClass, rarity, affixCount, random);
         string displayName = BuildProceduralName(slot, preferredClass, rarity, random);
 
-        return new ItemData
+        var item = new ItemData
         {
             InstanceId = Guid.NewGuid(),
             TemplateId = $"gamble_{rarity.ToString().ToLowerInvariant()}_{slot.ToString().ToLowerInvariant()}_{clampedLevel}",
@@ -341,6 +343,8 @@ public static class LootGenerator
                 ? "Pulled from an unmarked Korvatunturi spoils crate in Rovakylä—fortune favors the stubborn."
                 : null
         };
+        item.ItemType = item.ResolveItemType();
+        return item;
     }
 
     /// <summary>
@@ -355,7 +359,7 @@ public static class LootGenerator
         int itemPower = ComputeItemPower(clampedLevel, ItemRarity.Mythic);
         float scale = 1f + (clampedLevel - 1) * 0.085f;
 
-        return normalizedId switch
+        ItemData mythic = normalizedId switch
         {
             "ukon_vasara" => new ItemData
             {
@@ -559,6 +563,8 @@ public static class LootGenerator
             },
             _ => throw new ArgumentException($"Unknown mythic item template '{templateId}'.", nameof(templateId))
         };
+        mythic.ItemType = mythic.ResolveItemType();
+        return mythic;
     }
 
     /// <summary>
@@ -635,7 +641,7 @@ public static class LootGenerator
         float scale = 1f + (areaLevel - 1) * 0.08f;
         int choice = random.Next(20);
 
-        return choice switch
+        ItemData unique = choice switch
         {
             0 => new ItemData
             {
@@ -1018,6 +1024,8 @@ public static class LootGenerator
                 MythicLoreText = "Splintered from the Gate-Warden's bog-iron antlers when he rammed the Routamuuri."
             }
         };
+        unique.ItemType = unique.ResolveItemType();
+        return unique;
     }
 
     private static int ComputeItemPower(int areaLevel, ItemRarity rarity)

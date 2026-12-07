@@ -37,7 +37,7 @@ public partial class ActOneVictoryOverlay : Control
         int cachesOpened = character.OpenedCacheIds?.Count ?? 0;
         int cairnsPurified = character.CompletedCairnIds?.Count ?? 0;
         int avgItemPwr = character.EquippedItems is { Count: > 0 }
-            ? (int)MathF.Round((float)character.EquippedItems.Values.Average(i => i.ItemPower + i.UpgradeRank * 2))
+            ? (int)MathF.Round((float)character.EquippedItems.Values.Average(i => i.EffectiveItemPower))
             : 0;
 
         string classTitle = UiThemeHelper.FormatClassName(character.ClassType);

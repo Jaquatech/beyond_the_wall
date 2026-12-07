@@ -632,6 +632,7 @@ public static class CraftingService
             Affixes = affixes,
             MythicLoreText = diagram.LoreText
         };
+        forgedItem.ItemType = forgedItem.ResolveItemType();
 
         message = $"★ Forged [{forgedItem.Rarity}] {forgedItem.DisplayName} (iPwr {forgedItem.ItemPower}, Lv {forgedItem.RequiredLevel})!";
         return true;
@@ -1159,6 +1160,7 @@ public static class CraftingService
             Rarity = baseItem.Rarity,
             RequiredLevel = baseItem.RequiredLevel,
             Slot = baseItem.Slot,
+            ItemType = baseItem.ResolveItemType(),
             ItemPower = baseItem.ItemPower,
             BaseStatValue = baseItem.BaseStatValue,
             UpgradeRank = baseItem.UpgradeRank,
@@ -1184,6 +1186,7 @@ public static class CraftingService
             Rarity = baseItem.Rarity,
             RequiredLevel = baseItem.RequiredLevel,
             Slot = baseItem.Slot,
+            ItemType = baseItem.ResolveItemType(),
             ItemPower = baseItem.ItemPower,
             BaseStatValue = baseItem.BaseStatValue,
             UpgradeRank = baseItem.UpgradeRank,

@@ -149,9 +149,9 @@ public static class ChallengeDungeonService
         EnemyArchetype[] bracketPool = clampedLvl switch
         {
             <= 4 => new[] { EnemyArchetype.RabidTimberWolf, EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.IceMephit },
-            <= 9 => new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear, EnemyArchetype.DraugrBerserker, EnemyArchetype.WinterWolf, EnemyArchetype.Owlbear, EnemyArchetype.IceMephit },
-            <= 14 => new[] { EnemyArchetype.AhmaWolverine, EnemyArchetype.VikingRaider, EnemyArchetype.LouhiCultist, EnemyArchetype.DraugrBerserker, EnemyArchetype.WinterWolf, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll },
-            _ => new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.AhmaWolverine, EnemyArchetype.RimeSwornGeneral, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll, EnemyArchetype.FrostGiant }
+            <= 9 => new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear, EnemyArchetype.DraugrBerserker, EnemyArchetype.WinterWolf, EnemyArchetype.Owlbear, EnemyArchetype.IceMephit, EnemyArchetype.WerewolfBerserker, EnemyArchetype.BarrowWight, EnemyArchetype.FrostTreant },
+            <= 14 => new[] { EnemyArchetype.AhmaWolverine, EnemyArchetype.VikingRaider, EnemyArchetype.LouhiCultist, EnemyArchetype.DraugrBerserker, EnemyArchetype.WinterWolf, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll, EnemyArchetype.WerewolfBerserker, EnemyArchetype.BarrowWight, EnemyArchetype.RevenantKnight, EnemyArchetype.AbominableYeti, EnemyArchetype.FrostTreant },
+            _ => new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.AhmaWolverine, EnemyArchetype.RimeSwornGeneral, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll, EnemyArchetype.FrostGiant, EnemyArchetype.RevenantKnight, EnemyArchetype.AbominableYeti, EnemyArchetype.FrostTreant, EnemyArchetype.IceDevil, EnemyArchetype.Remorhaz, EnemyArchetype.YoungWhiteDragon }
         };
 
         // Pick 3 randomized existing enemy archetypes
@@ -166,8 +166,8 @@ public static class ChallengeDungeonService
         }
 
         EnemyArchetype[] bossCandidates = clampedLvl <= 6
-            ? new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear, EnemyArchetype.Owlbear, EnemyArchetype.WinterWolf }
-            : new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.RimeSwornGeneral, EnemyArchetype.KontioBear, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll, EnemyArchetype.FrostGiant };
+            ? new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear, EnemyArchetype.Owlbear, EnemyArchetype.WinterWolf, EnemyArchetype.WerewolfBerserker, EnemyArchetype.BarrowWight }
+            : new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.RimeSwornGeneral, EnemyArchetype.KontioBear, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll, EnemyArchetype.FrostGiant, EnemyArchetype.RevenantKnight, EnemyArchetype.AbominableYeti, EnemyArchetype.FrostTreant, EnemyArchetype.IceDevil, EnemyArchetype.Remorhaz, EnemyArchetype.YoungWhiteDragon };
         EnemyArchetype bossArch = bossCandidates[rng.Next(bossCandidates.Length)];
 
         int aff1 = 1 + rng.Next(5);
@@ -623,6 +623,14 @@ public static class ChallengeDungeonService
         EnemyArchetype.Banshee => "Banshees",
         EnemyArchetype.FrostTroll => "Frost Trolls",
         EnemyArchetype.FrostGiant => "Frost Giants",
+        EnemyArchetype.WerewolfBerserker => "Werewolves",
+        EnemyArchetype.BarrowWight => "Barrow Wights",
+        EnemyArchetype.RevenantKnight => "Revenant Knights",
+        EnemyArchetype.AbominableYeti => "Abominable Yetis",
+        EnemyArchetype.FrostTreant => "Frost Treants",
+        EnemyArchetype.IceDevil => "Ice Devils",
+        EnemyArchetype.Remorhaz => "Remorhazes",
+        EnemyArchetype.YoungWhiteDragon => "White Dragons",
         _ => arch.ToString()
     };
 

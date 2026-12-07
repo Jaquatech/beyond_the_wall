@@ -1,7 +1,9 @@
 using System;
 using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.Combat;
 using BeyondTheWall.Gameplay.Enemies;
+using BeyondTheWall.Gameplay.Player;
 using Godot;
 using TokisanGames;
 
@@ -119,6 +121,10 @@ public partial class LaplandWorldBuilder : Node3D
     private Godot.Environment? _worldEnvironment;
     private ShaderMaterial? _usvaFogVolumeMaterial;
     private MultiMeshInstance3D? _instancedGrassNode;
+    private bool _watchtowerAmbushTriggered;
+    private Node3D? _watchtowerLurkerEyes;
+    private Node3D? _frontierEnemiesRoot;
+    private float _lurkerBobPhase;
 
     /// <summary>
     /// Active sky and sun/moon lighting mode (defaults to atmospheric <see cref="LaplandLightingMode.RuskaGoldenDusk"/>).
@@ -245,6 +251,7 @@ public partial class LaplandWorldBuilder : Node3D
         BuildWesternFrozenTarn();
         BuildKainuuWatchtowerAndBearWoods();
         BuildMustanevaMireAndSeitaCircle();
+        BuildVainamoSageCamp(hasGpu);
         BuildKultajokiRiverAndBridges(hasGpu);
         BuildGraniteRockFormations();
         BuildGoldProspectorDigSite(hasGpu);
@@ -283,7 +290,72 @@ public partial class LaplandWorldBuilder : Node3D
         UpdateCelestialLighting(dt);
         UpdateWaypointBeacon3D(dt);
         CheckPlayerSignpostDiscovery();
+        StepWatchtowerAmbushTrigger(dt);
         ChallengeDungeonService.Tick(dt);
+    }
+
+    private void StepWatchtowerAmbushTrigger(float dt)
+    {
+        if (_watchtowerAmbushTriggered)
+        {
+            return;
+        }
+
+        if (_watchtowerLurkerEyes is not null && IsInstanceValid(_watchtowerLurkerEyes))
+        {
+            _lurkerBobPhase += dt * 3.1f;
+            _watchtowerLurkerEyes.Position = new Vector3(0f, 3.6f + MathF.Sin(_lurkerBobPhase) * 0.14f, 5.6f);
+        }
+
+        if (PlayerController3D.Instance is not { IsAlive: true } player)
+        {
+            return;
+        }
+
+        float dist = new Vector2(player.GlobalPosition.X, player.GlobalPosition.Z).DistanceTo(WatchtowerCenter);
+        if (dist > 15.0f)
+        {
+            return;
+        }
+
+        _watchtowerAmbushTriggered = true;
+        if (_watchtowerLurkerEyes is not null && IsInstanceValid(_watchtowerLurkerEyes))
+        {
+            _watchtowerLurkerEyes.QueueFree();
+            _watchtowerLurkerEyes = null;
+        }
+
+        float spawnX = WatchtowerCenter.X;
+        float spawnZ = WatchtowerCenter.Y + 9.2f;
+        float spawnY = SampleLaplandHeight(spawnX, spawnZ);
+
+        NordicAudioService.Play(NordicSfxKind.HeavySlam, 1.0f);
+        NordicAudioService.Play(NordicSfxKind.FrostWind, 0.95f);
+        if (RenderingServer.GetRenderingDevice() is not null)
+        {
+            CombatVfxFactory.SpawnShockwave(
+                this,
+                new Vector3(spawnX, spawnY + 0.4f, spawnZ),
+                8.5f,
+                new Color(1.0f, 0.34f, 0.16f),
+                new Color(0.95f, 0.82f, 0.48f),
+                0.55f);
+        }
+
+        GameSession.Instance?.PostNotification(
+            "☠ THE IRON BARS SHATTER — KAINUU'S IMPRISONED ABOMINATION BURSTS FROM THE WATCHTOWER!");
+
+        EnemyAgent3D ambushBoss = EnemyAgent3D.Create(
+            EnemyArchetype.AbominableYeti,
+            10,
+            new Vector3(spawnX, spawnY, spawnZ),
+            canRespawn: false,
+            championAffix: ChampionAffixKind.Bloodthirsty,
+            isRare: true,
+            secondaryAffix: ChampionAffixKind.Frostbound,
+            rareTitle: "Kainuu's Chained Abomination");
+        (_frontierEnemiesRoot ?? this).AddChild(ambushBoss);
+        ambushBoss.AlertFromSquad(ambushBoss);
     }
 
     /// <summary>
@@ -3721,26 +3793,39 @@ public partial class LaplandWorldBuilder : Node3D
         midRoot.AddChild(tower);
 
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.KainuuStoneWatchtower, Vector3.One * 1.25f, "KainuuWatchtowerGlb") is { } towerGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.KainuuStoneWatchtower, Vector3.One * 2.50f, "KainuuWatchtowerGlb") is { } towerGlb)
         {
-            towerGlb.Position = new Vector3(0f, -0.25f, 0f);
+            towerGlb.Position = new Vector3(0f, -0.45f, 0f);
             tower.AddChild(towerGlb);
-            var towerCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 4.2f, 0f) };
-            towerCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(6.8f, 8.8f, 6.8f) } });
+            var towerCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 8.2f, 0f) };
+            towerCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(13.0f, 16.5f, 13.0f) } });
             tower.AddChild(towerCol);
 
             foreach (float bxSide in new[] { -1f, 1f })
             {
-                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.BarricadeChevalDeFrise, Vector3.One * 1.0f, $"KainuuBarricade_{bxSide}") is { } barGlb)
+                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.BarricadeChevalDeFrise, Vector3.One * 1.65f, $"KainuuBarricade_{bxSide}") is { } barGlb)
                 {
-                    barGlb.Position = new Vector3(bxSide * 4.8f, 0f, 5.2f);
+                    barGlb.Position = new Vector3(bxSide * 8.8f, 0f, 9.2f);
                     barGlb.Rotation = new Vector3(0f, bxSide * -0.42f, 0f);
                     tower.AddChild(barGlb);
-                    var barCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(bxSide * 4.8f, 0.7f, 5.2f), Rotation = new Vector3(0f, bxSide * -0.42f, 0f) };
-                    barCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.4f, 1.4f, 0.8f) } });
+                    var barCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(bxSide * 8.8f, 1.1f, 9.2f), Rotation = new Vector3(0f, bxSide * -0.42f, 0f) };
+                    barCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.6f, 2.0f, 1.2f) } });
                     tower.AddChild(barCol);
                 }
             }
+
+            // Glowing crimson eyes & dim furnace light peering out from behind the barred tower archway!
+            _watchtowerLurkerEyes = new Node3D { Name = "WatchtowerLurkerEyes", Position = new Vector3(0f, 3.6f, 5.6f) };
+            var lurkerEyeMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new Color(1.0f, 0.24f, 0.14f)
+            };
+            var eyeMesh = new SphereMesh { Radius = 0.22f, Height = 0.44f, RadialSegments = 10, Rings = 6 };
+            _watchtowerLurkerEyes.AddChild(new MeshInstance3D { Mesh = eyeMesh, MaterialOverride = lurkerEyeMat, Position = new Vector3(-0.34f, 0f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            _watchtowerLurkerEyes.AddChild(new MeshInstance3D { Mesh = eyeMesh, MaterialOverride = lurkerEyeMat, Position = new Vector3(0.34f, 0f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            _watchtowerLurkerEyes.AddChild(new OmniLight3D { LightColor = new Color(1.0f, 0.26f, 0.14f), LightEnergy = 3.2f, OmniRange = 10.5f, Position = new Vector3(0f, 0f, 0.4f) });
+            tower.AddChild(_watchtowerLurkerEyes);
         }
         else
         {
@@ -3771,25 +3856,25 @@ public partial class LaplandWorldBuilder : Node3D
             AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.5f, -1.2f), new Vector3(0f, 0.08f, 0.06f), withCollider: false);
             AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.6f, 1.0f), new Vector3(0f, -0.10f, -0.04f), withCollider: false);
         }
-        float brazierGroundY = SampleLaplandHeight(WatchtowerCenter.X, WatchtowerCenter.Y + 4.6f) - towerY;
+        float brazierGroundY = SampleLaplandHeight(WatchtowerCenter.X, WatchtowerCenter.Y + 8.8f) - towerY;
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronBrazierWarBeacon, Vector3.One * 0.90f, "KainuuWarBrazierGlb") is { } kainuuBrazierGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronBrazierWarBeacon, Vector3.One * 1.45f, "KainuuWarBrazierGlb") is { } kainuuBrazierGlb)
         {
-            kainuuBrazierGlb.Position = new Vector3(0f, brazierGroundY, 4.6f);
+            kainuuBrazierGlb.Position = new Vector3(0f, brazierGroundY, 8.8f);
             tower.AddChild(kainuuBrazierGlb);
         }
         else
         {
-            AddStaticBoxOrMesh(tower, new CylinderMesh { TopRadius = 0.55f, BottomRadius = 0.72f, Height = 0.35f }, emberMat, new Vector3(0f, brazierGroundY + 0.18f, 4.6f), withCollider: false);
+            AddStaticBoxOrMesh(tower, new CylinderMesh { TopRadius = 0.75f, BottomRadius = 0.95f, Height = 0.50f }, emberMat, new Vector3(0f, brazierGroundY + 0.25f, 8.8f), withCollider: false);
         }
         tower.AddChild(new OmniLight3D
         {
             LightColor = new Color(1.0f, 0.56f, 0.18f),
-            LightEnergy = 2.8f,
-            OmniRange = 16.0f,
-            Position = new Vector3(0f, brazierGroundY + 1.4f, 4.6f)
+            LightEnergy = 4.5f,
+            OmniRange = 24.0f,
+            Position = new Vector3(0f, brazierGroundY + 2.2f, 8.8f)
         });
-        SpawnFireAndEmbersVfx(tower, new Vector3(0f, brazierGroundY + 0.34f, 4.6f), scale: 1.12f);
+        SpawnFireAndEmbersVfx(tower, new Vector3(0f, brazierGroundY + 1.45f, 8.8f), scale: 1.55f);
 
         // Scattered fallen masonry blocks around the watchtower (each grounded to exact local terrain height!).
         Random rng = new Random(1952);
@@ -5200,15 +5285,133 @@ void fragment() {
         }
 
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.VornaTrophyAntlerThrone, Vector3.One * 1.35f, "VornaThroneGlb") is { } throneGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.VornaTrophyAntlerThrone, Vector3.One * 4.05f, "VornaThroneGlb") is { } throneGlb)
         {
-            float tz = CrucibleCenterZ - 14.5f;
+            float tz = CrucibleCenterZ - 18.0f;
             float ty = SampleLaplandHeight(0f, tz);
             throneGlb.Position = new Vector3(0f, ty, tz);
             arenaRoot.AddChild(throneGlb);
-            var throneCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, ty + 1.8f, tz) };
-            throneCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.4f, 3.6f, 3.4f) } });
+            var throneCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, ty + 4.8f, tz) };
+            throneCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(8.5f, 9.6f, 8.2f) } });
             arenaRoot.AddChild(throneCol);
+
+            foreach (float sideSign in new[] { -1f, 1f })
+            {
+                float fx = sideSign * 6.2f;
+                float fz = tz + 4.2f;
+                float fy = SampleLaplandHeight(fx, fz);
+                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronBrazierWarBeacon, Vector3.One * 1.45f, $"ThroneFireBrazier_{sideSign}") is { } brazierGlb)
+                {
+                    brazierGlb.Position = new Vector3(fx, fy, fz);
+                    arenaRoot.AddChild(brazierGlb);
+                }
+                else
+                {
+                    AddStaticBoxOrMesh(arenaRoot, new CylinderMesh { TopRadius = 0.65f, BottomRadius = 0.85f, Height = 1.6f }, stoneMat, new Vector3(fx, fy + 0.8f, fz), withCollider: true);
+                }
+                SpawnFireAndEmbersVfx(arenaRoot, new Vector3(fx, fy + 1.85f, fz), scale: 1.60f, frostTint: false);
+                arenaRoot.AddChild(new OmniLight3D
+                {
+                    LightColor = new Color(1.0f, 0.56f, 0.22f),
+                    LightEnergy = 4.2f,
+                    OmniRange = 22.0f,
+                    Position = new Vector3(fx, fy + 2.8f, fz)
+                });
+            }
+        }
+    }
+
+    private void BuildVainamoSageCamp(bool hasGpu)
+    {
+        Node3D campRoot = new Node3D { Name = "VainamoSeitaSageCamp" };
+        AddChild(campRoot);
+
+        float fireX = 19.4f;
+        float fireZ = -350.0f;
+        float fireY = SampleLaplandHeight(fireX, fireZ);
+
+        if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronCauldronCampfire, Vector3.One * 1.15f, "VainamoCampfireGlb") is { } fireGlb)
+        {
+            fireGlb.Position = new Vector3(fireX, fireY, fireZ);
+            campRoot.AddChild(fireGlb);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(campRoot, new CylinderMesh { TopRadius = 0.6f, BottomRadius = 0.8f, Height = 0.4f }, NordicPbrLibrary.GraniteRock, new Vector3(fireX, fireY + 0.2f, fireZ), withCollider: false);
+        }
+        SpawnFireAndEmbersVfx(campRoot, new Vector3(fireX, fireY + 0.35f, fireZ), scale: 1.15f, frostTint: false);
+        campRoot.AddChild(new OmniLight3D
+        {
+            LightColor = new Color(1.0f, 0.62f, 0.28f),
+            LightEnergy = 3.4f,
+            OmniRange = 18.0f,
+            Position = new Vector3(fireX, fireY + 1.4f, fireZ)
+        });
+
+        if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.RaiderWarTentCanvas, Vector3.One * 0.95f, "VainamoShelterGlb") is { } tentGlb)
+        {
+            float tx = 26.2f;
+            float tz = -355.6f;
+            float ty = SampleLaplandHeight(tx, tz);
+            tentGlb.Position = new Vector3(tx, ty, tz);
+            tentGlb.Rotation = new Vector3(0f, -0.68f, 0f);
+            campRoot.AddChild(tentGlb);
+            var tentCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(tx, ty + 1.5f, tz) };
+            tentCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.6f, 3.0f, 3.6f) } });
+            campRoot.AddChild(tentCol);
+        }
+
+        if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.SeitaRunestone, Vector3.One * 1.15f, "VainamoSeitaStoneGlb") is { } stoneGlb)
+        {
+            float sx = 17.2f;
+            float sz = -355.2f;
+            float sy = SampleLaplandHeight(sx, sz);
+            stoneGlb.Position = new Vector3(sx, sy, sz);
+            stoneGlb.Rotation = new Vector3(0f, 0.45f, 0f);
+            campRoot.AddChild(stoneGlb);
+            campRoot.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(0.32f, 0.85f, 1.0f),
+                LightEnergy = 1.6f,
+                OmniRange = 10.0f,
+                Position = new Vector3(sx, sy + 1.8f, sz)
+            });
+        }
+
+        if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.NordicFeastTableBench, Vector3.One * 0.90f, "VainamoBenchGlb") is { } benchGlb)
+        {
+            float bx = 25.2f;
+            float bz = -349.0f;
+            float by = SampleLaplandHeight(bx, bz);
+            benchGlb.Position = new Vector3(bx, by, bz);
+            benchGlb.Rotation = new Vector3(0f, -0.52f, 0f);
+            campRoot.AddChild(benchGlb);
+        }
+
+        if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.StackedFirewoodShelter, Vector3.One * 0.85f, "VainamoFirewoodGlb") is { } woodGlb)
+        {
+            float wx = 16.5f;
+            float wz = -350.2f;
+            float wy = SampleLaplandHeight(wx, wz);
+            woodGlb.Position = new Vector3(wx, wy, wz);
+            woodGlb.Rotation = new Vector3(0f, 0.95f, 0f);
+            campRoot.AddChild(woodGlb);
+        }
+
+        if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.HangingIronLanternPost, Vector3.One * 1.0f, "VainamoLanternPostGlb") is { } lanternGlb)
+        {
+            float lx = 20.8f;
+            float lz = -346.4f;
+            float ly = SampleLaplandHeight(lx, lz);
+            lanternGlb.Position = new Vector3(lx, ly, lz);
+            campRoot.AddChild(lanternGlb);
+            campRoot.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(1.0f, 0.68f, 0.30f),
+                LightEnergy = 2.4f,
+                OmniRange = 14.0f,
+                Position = new Vector3(lx, ly + 2.4f, lz)
+            });
         }
     }
 
@@ -6113,22 +6316,56 @@ void fog() {
             Position = new Vector3(0f, gateGroundY + 6.0f, RoutamuuriWallZ - 10f)
         });
 
-        // Twin Frozen Warden Statue Colossi flanking the Routamuuri Permafrost Gate approach
+        // Twin Colossal Fire-Lit Frozen Warden Statues flanking the Routamuuri Permafrost Gate approach
         if (RenderingServer.GetRenderingDevice() != null)
         {
             foreach (float sideSign in new[] { -1f, 1f })
             {
-                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FrozenWardenStatueColossus, Vector3.One * 1.45f, $"WardenColossus_{sideSign}") is { } colossusGlb)
+                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FrozenWardenStatueColossus, Vector3.One * 5.10f, $"WardenColossus_{sideSign}") is { } colossusGlb)
                 {
-                    float cx = sideSign * 11.5f;
-                    float cz = RoutamuuriWallZ + 8.5f;
+                    float cx = sideSign * 16.5f;
+                    float cz = RoutamuuriWallZ + 11.5f;
                     float cy = SampleLaplandHeight(cx, cz);
                     colossusGlb.Position = new Vector3(cx, cy, cz);
                     colossusGlb.Rotation = new Vector3(0f, sideSign * -0.25f, 0f);
                     wallRoot.AddChild(colossusGlb);
-                    var colBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(cx, cy + 3.2f, cz) };
-                    colBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.6f, 6.4f, 3.6f) } });
+                    var colBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(cx, cy + 10.5f, cz) };
+                    colBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(9.5f, 21.0f, 9.5f) } });
                     wallRoot.AddChild(colBody);
+
+                    // Blazing war-fire braziers + upper uplight illuminating every colossus against the black Routamuuri wall
+                    (float txOff, float tzOff)[] torchOffsets =
+                    {
+                        (-sideSign * 4.6f, 5.6f),
+                        (sideSign * 4.6f, 4.8f)
+                    };
+                    foreach ((float dx, float dz) in torchOffsets)
+                    {
+                        float tx = cx + dx;
+                        float tz = cz + dz;
+                        float ty = SampleLaplandHeight(tx, tz);
+                        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronBrazierWarBeacon, Vector3.One * 1.65f, $"ColossusTorch_{sideSign}_{dx}") is { } torchGlb)
+                        {
+                            torchGlb.Position = new Vector3(tx, ty, tz);
+                            wallRoot.AddChild(torchGlb);
+                        }
+                        SpawnFireAndEmbersVfx(wallRoot, new Vector3(tx, ty + 2.15f, tz), scale: 1.85f, frostTint: false);
+                        wallRoot.AddChild(new OmniLight3D
+                        {
+                            LightColor = new Color(1.0f, 0.56f, 0.22f),
+                            LightEnergy = 5.5f,
+                            OmniRange = 30.0f,
+                            Position = new Vector3(tx, ty + 3.2f, tz)
+                        });
+                    }
+
+                    wallRoot.AddChild(new OmniLight3D
+                    {
+                        LightColor = new Color(1.0f, 0.62f, 0.28f),
+                        LightEnergy = 6.0f,
+                        OmniRange = 34.0f,
+                        Position = new Vector3(cx, cy + 11.5f, cz + 6.5f)
+                    });
                 }
             }
         }
@@ -6227,6 +6464,7 @@ void fog() {
     private void SpawnFrontierEnemies()
     {
         Node3D enemiesRoot = new Node3D { Name = "FrontierEnemies" };
+        _frontierEnemiesRoot = enemiesRoot;
         AddChild(enemiesRoot);
 
         // Safe Camp Training Dummy inside Rovakylä Homestead.
@@ -6547,6 +6785,73 @@ void fog() {
             (EnemyArchetype.FrostGiant, 18),
             (EnemyArchetype.FrostTroll, 18),
             (EnemyArchetype.Banshee, 18));
+
+        // --- Terrifying Colossal Monster Packs & Werebeast/Undead Encounters Across All Frontier Zones ---
+        // Frozen Tarn & Ruska Fringe (Lv 5-7)
+        SpawnEnemyPack(enemiesRoot, new Vector2(-78f, -152f), 10.5f, seed: 908,
+            (EnemyArchetype.WerewolfBerserker, 5),
+            (EnemyArchetype.WerewolfBerserker, 6),
+            (EnemyArchetype.WinterWolf, 5));
+        SpawnEnemyPack(enemiesRoot, new Vector2(96f, -172f), 10.5f, seed: 909,
+            (EnemyArchetype.BarrowWight, 6),
+            (EnemyArchetype.BarrowWight, 6),
+            (EnemyArchetype.Owlbear, 7));
+
+        // Kainuu Watchtower & Kontio Bear Woods (Lv 7-11)
+        SpawnEnemyPack(enemiesRoot, BearWoodsCenter + new Vector2(-28f, -34f), 11.5f, seed: 910,
+            (EnemyArchetype.FrostTreant, 9),
+            (EnemyArchetype.Owlbear, 8),
+            (EnemyArchetype.WerewolfBerserker, 8));
+        SpawnEnemyPack(enemiesRoot, WatchtowerCenter + new Vector2(32f, -26f), 11.5f, seed: 911,
+            (EnemyArchetype.RevenantKnight, 9),
+            (EnemyArchetype.BarrowWight, 8),
+            (EnemyArchetype.BarrowWight, 9));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-110f, -305f), 12.0f, seed: 912,
+            (EnemyArchetype.AbominableYeti, 10),
+            (EnemyArchetype.Owlbear, 9),
+            (EnemyArchetype.WinterWolf, 9));
+
+        // Mustaneva Mire & Ancient Seita Circle (Lv 11-15)
+        SpawnEnemyPack(enemiesRoot, MireBoardwalkCenter + new Vector2(-34f, -24f), 12.0f, seed: 913,
+            (EnemyArchetype.FrostTreant, 12),
+            (EnemyArchetype.FrostTroll, 12),
+            (EnemyArchetype.Banshee, 11));
+        SpawnEnemyPack(enemiesRoot, SeitaCircleCenter + new Vector2(32f, -18f), 12.0f, seed: 914,
+            (EnemyArchetype.IceDevil, 14),
+            (EnemyArchetype.RevenantKnight, 13),
+            (EnemyArchetype.Banshee, 13));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-78f, -490f), 12.5f, seed: 915,
+            (EnemyArchetype.Remorhaz, 14),
+            (EnemyArchetype.AbominableYeti, 14),
+            (EnemyArchetype.FrostTroll, 13));
+        SpawnEnemyPack(enemiesRoot, new Vector2(86f, -468f), 12.5f, seed: 916,
+            (EnemyArchetype.FrostGiant, 15),
+            (EnemyArchetype.FrostTroll, 14),
+            (EnemyArchetype.RevenantKnight, 14));
+
+        // Northern Snow Tundra & Routamuuri Approaches (Lv 16-19)
+        SpawnEnemyPack(enemiesRoot, new Vector2(-132f, -558f), 12.5f, seed: 917,
+            (EnemyArchetype.YoungWhiteDragon, 17),
+            (EnemyArchetype.IceDevil, 16),
+            (EnemyArchetype.Banshee, 16));
+        SpawnEnemyPack(enemiesRoot, new Vector2(138f, -562f), 12.5f, seed: 918,
+            (EnemyArchetype.Remorhaz, 17),
+            (EnemyArchetype.AbominableYeti, 17),
+            (EnemyArchetype.FrostTroll, 17));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-46f, -608f), 12.5f, seed: 919,
+            (EnemyArchetype.FrostGiant, 18),
+            (EnemyArchetype.IceDevil, 18),
+            (EnemyArchetype.RimeSwornGeneral, 18));
+        SpawnEnemyPack(enemiesRoot, new Vector2(54f, -618f), 12.5f, seed: 920,
+            (EnemyArchetype.YoungWhiteDragon, 19),
+            (EnemyArchetype.FrostGiant, 19),
+            (EnemyArchetype.RevenantKnight, 18));
+
+        // Named [★ RARE] Colossal Overlords roaming frontier landmarks
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.FrostTreant, 10, -158f, -236f, "Kelo-Jätti, Ancient Frost-Bough", ChampionAffixKind.BogIronPlated, ChampionAffixKind.Frostbound);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.AbominableYeti, 13, 38f, -474f, "Tunturi-Mörkö, Horned Yeti Tyrant", ChampionAffixKind.Frostbound, ChampionAffixKind.Bloodthirsty);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.IceDevil, 17, -96f, -622f, "Louhi's Glacial Arch-Fiend", ChampionAffixKind.Frostbound, ChampionAffixKind.Stormcharged);
+        SpawnRareOverlord(enemiesRoot, EnemyArchetype.YoungWhiteDragon, 19, 102f, -636f, "Halla-Lohikäärme, Routamuuri Wyrm", ChampionAffixKind.Frostbound, ChampionAffixKind.BogIronPlated);
     }
 
     private void SpawnRareOverlord(
@@ -6654,9 +6959,16 @@ void fog() {
         {
             return true;
         }
-        if (pos.DistanceTo(WatchtowerCenter) < 16.0f)
+        if (pos.DistanceTo(WatchtowerCenter) < 22.0f)
         {
             return true;
+        }
+        foreach (NpcDefinition npc in QuestCatalog.Npcs)
+        {
+            if (pos.DistanceTo(npc.WorldXZ) < 15.0f)
+            {
+                return true;
+            }
         }
         if (pos.DistanceTo(BearWoodsCenter) < 18.0f)
         {
@@ -6690,7 +7002,7 @@ void fog() {
         {
             return true;
         }
-        if (z < RoutamuuriWallZ + 10f)
+        if (z < RoutamuuriWallZ + 18f)
         {
             return true;
         }

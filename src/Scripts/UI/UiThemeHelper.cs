@@ -693,7 +693,8 @@ public static class UiThemeHelper
         bool isEquipped,
         ItemData? compareAgainst = null,
         string? customLocationTag = null,
-        EquipmentComparisonDelta? comparisonDelta = null)
+        EquipmentComparisonDelta? comparisonDelta = null,
+        CharacterClassType? viewerClass = null)
     {
         var sb = new StringBuilder();
         string rarityHex = GetRarityHex(item.Rarity);
@@ -703,6 +704,17 @@ public static class UiThemeHelper
                 ? "[color=#f0dcad][lb]EQUIPPED[rb][/color]"
                 : "[color=#96948c][lb]IN BAG[rb][/color]";
         string slotLabel = FormatItemSlotCategory(item.Slot, isEquippedSlotLabel: isEquipped);
+        string itemTypeLabel = item.GetItemTypeDisplayName();
+        string typeHeader = string.Equals(itemTypeLabel, slotLabel, StringComparison.OrdinalIgnoreCase)
+            ? slotLabel
+            : $"{itemTypeLabel} ({slotLabel})";
+        string classTag = "";
+        if (item.RequiredClass is { } reqClass)
+        {
+            string reqLabel = reqClass == CharacterClassType.Warrior ? "Warrior Only" : "Sorcerer Only";
+            string classColor = viewerClass.HasValue && viewerClass.Value != reqClass ? "df4646" : "d8b455";
+            classTag = $"  [color=#{classColor}][lb]{reqLabel}[rb][/color]";
+        }
         string upgradeTitleSuffix = item.UpgradeRank > 0
             ? $"  [color=#5ee27a][lb]+{item.UpgradeRank} / 20 • +{item.UpgradeRank}% Stats[rb][/color]"
             : "";
@@ -713,10 +725,10 @@ public static class UiThemeHelper
             : "  [color=#848a94][lb]Untempered 0/1[rb][/color]";
 
         sb.AppendLine($"[font_size=20][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]{upgradeTitleSuffix}");
-        sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {slotLabel}[/color]  {statusTag}{temperHeaderBadge}");
+        sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {typeHeader}[/color]  {statusTag}{classTag}{temperHeaderBadge}");
 
-        int effectiveItemPower = item.ItemPower + (item.UpgradeRank * 2);
-        int compareItemPower = compareAgainst is not null ? compareAgainst.ItemPower + (compareAgainst.UpgradeRank * 2) : 0;
+        int effectiveItemPower = item.EffectiveItemPower;
+        int compareItemPower = compareAgainst?.EffectiveItemPower ?? 0;
 
         string deltaPwrTag = "";
         if (!isEquipped && compareAgainst is not null)
@@ -774,9 +786,20 @@ public static class UiThemeHelper
             float baseDiff = effBase - compareAgainst.EffectiveBaseStatValue;
             if (MathF.Abs(baseDiff) >= 0.1f)
             {
-                baseDeltaTag = baseDiff > 0f
-                    ? $" [color=#5ee27a](+{baseDiff:0.#}{suffixUnit})[/color]"
-                    : $" [color=#ff6464]({baseDiff:0.#}{suffixUnit})[/color]";
+                if (item.Slot == EquipmentSlot.Relic)
+                {
+                    float apDiff = MathF.Max(1f, effBase * 0.25f) - MathF.Max(1f, compareAgainst.EffectiveBaseStatValue * 0.25f);
+                    string col = baseDiff > 0f ? "#5ee27a" : "#ff6464";
+                    string hpSign = baseDiff > 0f ? "+" : "";
+                    string apSign = apDiff > 0f ? "+" : "";
+                    baseDeltaTag = $" [color={col}]({hpSign}{baseDiff:0.#} HP / {apSign}{apDiff:0.#} AP)[/color]";
+                }
+                else
+                {
+                    baseDeltaTag = baseDiff > 0f
+                        ? $" [color=#5ee27a](+{baseDiff:0.#}{suffixUnit})[/color]"
+                        : $" [color=#ff6464]({baseDiff:0.#}{suffixUnit})[/color]";
+                }
             }
         }
         sb.AppendLine($"[b][color=#ffd257]{baseStatLabel}[/color][/b]{baseDeltaTag}");

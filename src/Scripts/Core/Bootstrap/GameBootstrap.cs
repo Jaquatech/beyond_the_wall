@@ -232,6 +232,14 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException("Equipping Mythic Ukon Vasara did not activate HasUkonVasaraMythic.");
 				}
+				var sorcStaffProbe = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "Lævateinn Rune-Stave", Rarity = ItemRarity.Legendary, RequiredLevel = 1, Slot = EquipmentSlot.MainHand, ItemPower = 150, BaseStatValue = 45f };
+				sorcStaffProbe.ItemType = sorcStaffProbe.ResolveItemType();
+				warrior.InventoryItems.Add(sorcStaffProbe);
+				if (sorcStaffProbe.ItemType != ItemCategoryType.SeidrStaff || session.TryEquipInventoryItem(sorcStaffProbe.InstanceId))
+				{
+					throw new InvalidOperationException("Warrior was incorrectly allowed to equip a Seidr Staff.");
+				}
+				warrior.InventoryItems.Remove(sorcStaffProbe);
 
 				warrior.Gold += 5000;
 				warrior.CraftingMaterials["iron_scraps"] = 50;
@@ -290,6 +298,14 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException("Sorcerer Lv 2 failed to unlock and cast Chain Lightning.");
 				}
+				var warhammerProbe = new ItemData { InstanceId = Guid.NewGuid(), DisplayName = "Norse Warhammer", Rarity = ItemRarity.Magic, RequiredLevel = 1, Slot = EquipmentSlot.MainHand, ItemPower = 40, BaseStatValue = 20f };
+				warhammerProbe.ItemType = warhammerProbe.ResolveItemType();
+				sorcerer.InventoryItems.Add(warhammerProbe);
+				if (warhammerProbe.ItemType != ItemCategoryType.Warhammer || session.TryEquipInventoryItem(warhammerProbe.InstanceId))
+				{
+					throw new InvalidOperationException("Sorcerer was incorrectly allowed to equip a Warhammer.");
+				}
+				sorcerer.InventoryItems.Remove(warhammerProbe);
 
 				// 5. Verify Forge proximity & Routamuuri Gate opening
 				if (!world.IsPlayerNearForge(world.ForgeWorldPosition + new Vector3(1f, 0f, 1f)))
@@ -524,6 +540,10 @@ namespace BeyondTheWall.Core.Bootstrap
 				if (ukonVasara.UpgradeRank != 20 || MathF.Abs(ukonVasara.EffectiveBaseStatValue - baseBefore * 1.20f) > 0.05f)
 				{
 					throw new InvalidOperationException("Rank 20 item did not reach +20% EffectiveBaseStatValue.");
+				}
+				if (ukonVasara.EffectiveItemPower != ukonVasara.ItemPower + 40)
+				{
+					throw new InvalidOperationException($"Rank 20 item EffectiveItemPower mismatch: got {ukonVasara.EffectiveItemPower}, expected {ukonVasara.ItemPower + 40}.");
 				}
 
 				// 19. Verify Frontier Runic Treasure Caches & Bulk Salvage
@@ -1301,7 +1321,7 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				GD.Print($"[SelfTest] Verified all {GeneratedAssetLibrary.AllAssetIds.Length} generated .glb assets: {glbDiag}");
 
-				// 36. Sculpted Enemy Archetypes: Verify all 15 combat enemy archetypes instantiate with sculpted GLBs, tactics & FrostTroll fire-suppression
+				// 36. Sculpted Enemy Archetypes: Verify all 23 combat enemy archetypes instantiate with sculpted GLBs, tactics & colossal Vorna boss scale
 				EnemyArchetype[] monsterManualTypes =
 				{
 					EnemyArchetype.RabidTimberWolf,
@@ -1318,7 +1338,15 @@ namespace BeyondTheWall.Core.Bootstrap
 					EnemyArchetype.Owlbear,
 					EnemyArchetype.Banshee,
 					EnemyArchetype.FrostTroll,
-					EnemyArchetype.FrostGiant
+					EnemyArchetype.FrostGiant,
+					EnemyArchetype.WerewolfBerserker,
+					EnemyArchetype.BarrowWight,
+					EnemyArchetype.RevenantKnight,
+					EnemyArchetype.AbominableYeti,
+					EnemyArchetype.FrostTreant,
+					EnemyArchetype.IceDevil,
+					EnemyArchetype.Remorhaz,
+					EnemyArchetype.YoungWhiteDragon
 				};
 				foreach (EnemyArchetype mmArch in monsterManualTypes)
 				{
@@ -1332,6 +1360,13 @@ namespace BeyondTheWall.Core.Bootstrap
 					if (glbVisual is null || !glbVisual.GetChildren().OfType<MeshInstance3D>().Any())
 					{
 						throw new InvalidOperationException($"Sculpted enemy archetype '{mmArch}' missing GeneratedMonsterGlb mesh.");
+					}
+					if (mmArch == EnemyArchetype.VornaGateWarden)
+					{
+						if (mmProbe.BodyHitRadius < 2.5f || mmProbe.MaxHealth < 70000f || glbVisual.Scale.X < 5.5f)
+						{
+							throw new InvalidOperationException($"VornaGateWarden colossal validation failed (radius={mmProbe.BodyHitRadius}, hp={mmProbe.MaxHealth}, glbScale={glbVisual.Scale.X}).");
+						}
 					}
 					_ = SquadTacticsService.GetRoleForArchetype(mmArch);
 					if (mmArch == EnemyArchetype.FrostTroll)

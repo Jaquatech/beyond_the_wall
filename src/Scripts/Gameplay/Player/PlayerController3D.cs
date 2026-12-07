@@ -5,6 +5,7 @@ using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Combat;
+using BeyondTheWall.Gameplay.Enemies;
 using BeyondTheWall.Gameplay.World;
 using Godot;
 
@@ -1492,7 +1493,6 @@ namespace BeyondTheWall.Gameplay.Player
                 return new List<IDamageable>();
             }
 
-            float radiusSq = (radius + 0.5f) * (radius + 0.5f);
             foreach (Node node in tree.GetNodesInGroup("damageable_enemies"))
             {
                 if (node is not IDamageable enemy || !enemy.IsEnemy || !enemy.IsAlive)
@@ -1500,11 +1500,13 @@ namespace BeyondTheWall.Gameplay.Player
                     continue;
                 }
 
+                float extraRadius = enemy is EnemyAgent3D agent ? MathF.Max(0f, agent.BodyHitRadius - 0.55f) : 0f;
+                float effR = radius + 0.5f + extraRadius;
                 Vector3 pos = enemy.TargetCenterGlobal;
                 float dx = pos.X - center.X;
                 float dz = pos.Z - center.Z;
                 float horizSq = (dx * dx) + (dz * dz);
-                if (horizSq <= radiusSq && Mathf.Abs(pos.Y - center.Y) <= 5.5f)
+                if (horizSq <= (effR * effR) && Mathf.Abs(pos.Y - center.Y) <= 8.5f)
                 {
                     hits.Add((enemy, horizSq));
                 }
@@ -1529,7 +1531,6 @@ namespace BeyondTheWall.Gameplay.Player
                 return new List<IDamageable>();
             }
 
-            float rangeSq = range * range;
             float minDot = Mathf.Cos(Mathf.DegToRad(halfAngleDegrees));
 
             foreach (Node node in tree.GetNodesInGroup("damageable_enemies"))
@@ -1539,14 +1540,17 @@ namespace BeyondTheWall.Gameplay.Player
                     continue;
                 }
 
+                float extraRadius = enemy is EnemyAgent3D agent ? MathF.Max(0f, agent.BodyHitRadius - 0.55f) : 0f;
+                float effRange = range + extraRadius;
                 Vector3 diff = enemy.TargetCenterGlobal - origin;
                 float horizSq = (diff.X * diff.X) + (diff.Z * diff.Z);
-                if (horizSq > rangeSq || Mathf.Abs(diff.Y) > 4.5f)
+                if (horizSq > (effRange * effRange) || Mathf.Abs(diff.Y) > 7.5f)
                 {
                     continue;
                 }
 
-                if (horizSq < 0.8f)
+                float closeThreshold = 0.9f + extraRadius;
+                if (horizSq < (closeThreshold * closeThreshold))
                 {
                     hits.Add((enemy, horizSq));
                     continue;

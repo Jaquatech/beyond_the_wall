@@ -839,7 +839,7 @@ public partial class CharacterInventoryPanel : Control
                     btn,
                     slot,
                     item,
-                    $"{UiThemeHelper.FormatSlotName(slot).ToUpperInvariant()}  •  iPwr {item.ItemPower + item.UpgradeRank * 2}{temperIcon}",
+                    $"{UiThemeHelper.FormatSlotName(slot).ToUpperInvariant()}  •  iPwr {item.EffectiveItemPower}{temperIcon}",
                     $"{item.DisplayName}{upgBadge}",
                     rarityColor);
             }
@@ -1149,19 +1149,31 @@ public partial class CharacterInventoryPanel : Control
             inner.AddChild(nameLbl);
 
             ItemData? baseline = GetComparisonEquippedItem(character, item);
-            int pwrDelta = baseline is null ? item.ItemPower : item.ItemPower - baseline.ItemPower;
-            string deltaBadge = pwrDelta > 0 ? $" ▲+{pwrDelta}" : pwrDelta < 0 ? $" ▼{pwrDelta}" : "";
-            string lockTag = character.Level >= item.RequiredLevel ? "" : " (Locked)";
-            string slotTypeLabel = UiThemeHelper.FormatItemSlotCategory(item.Slot, isEquippedSlotLabel: false);
+            bool classAllowed = item.CanBeEquippedBy(character.ClassType);
+            int itemEffPwr = item.EffectiveItemPower;
+            int pwrDelta = baseline is null ? itemEffPwr : itemEffPwr - baseline.EffectiveItemPower;
+            string deltaBadge = !classAllowed
+                ? ""
+                : pwrDelta > 0
+                    ? $" ▲+{pwrDelta}"
+                    : pwrDelta < 0
+                        ? $" ▼{pwrDelta}"
+                        : "";
+            string lockTag = !classAllowed
+                ? $" ({(item.RequiredClass == CharacterClassType.Warrior ? "Warrior Only" : "Sorcerer Only")})"
+                : character.Level >= item.RequiredLevel
+                    ? ""
+                    : " (Locked)";
+            string slotTypeLabel = item.GetItemTypeDisplayName();
 
-            Color subColor = character.Level < item.RequiredLevel
+            Color subColor = !classAllowed || character.Level < item.RequiredLevel
                 ? UiThemeHelper.DangerRed
                 : pwrDelta > 0
                     ? new Color(0.42f, 0.88f, 0.52f)
                     : UiThemeHelper.MutedText;
 
             Label subLbl = UiThemeHelper.CreateStyledLabel(
-                $"{slotTypeLabel} • iPwr {item.ItemPower}{deltaBadge} • Lv {item.RequiredLevel}{lockTag}",
+                $"{slotTypeLabel} • iPwr {itemEffPwr}{deltaBadge} • Lv {item.RequiredLevel}{lockTag}",
                 subColor,
                 11);
             subLbl.MouseFilter = MouseFilterEnum.Ignore;
@@ -1185,17 +1197,17 @@ public partial class CharacterInventoryPanel : Control
         {
             BagSortMode.RarityDesc => query
                 .OrderByDescending(i => i.Rarity)
-                .ThenByDescending(i => i.ItemPower)
+                .ThenByDescending(i => i.EffectiveItemPower)
                 .ThenBy(i => NormalizeSlotGroupOrder(i.Slot)),
             BagSortMode.SlotGroup => query
                 .OrderBy(i => NormalizeSlotGroupOrder(i.Slot))
-                .ThenByDescending(i => i.ItemPower)
+                .ThenByDescending(i => i.EffectiveItemPower)
                 .ThenByDescending(i => i.Rarity),
             BagSortMode.LevelDesc => query
                 .OrderByDescending(i => i.RequiredLevel)
-                .ThenByDescending(i => i.ItemPower),
+                .ThenByDescending(i => i.EffectiveItemPower),
             _ => query
-                .OrderByDescending(i => i.ItemPower)
+                .OrderByDescending(i => i.EffectiveItemPower)
                 .ThenByDescending(i => i.Rarity)
                 .ThenBy(i => NormalizeSlotGroupOrder(i.Slot))
         };
@@ -1298,7 +1310,13 @@ public partial class CharacterInventoryPanel : Control
                 : item.Slot;
             swapDelta = StatCalculator.SimulateEquipDelta(character, item, targetSlot);
         }
-        _inspectionText.Text = UiThemeHelper.BuildItemRichBbcode(item, character.Level, isEquipped, compareTarget, comparisonDelta: swapDelta);
+        _inspectionText.Text = UiThemeHelper.BuildItemRichBbcode(
+            item,
+            character.Level,
+            isEquipped,
+            compareTarget,
+            comparisonDelta: swapDelta,
+            viewerClass: character.ClassType);
 
         _sendToForgeButton.Disabled = !inTownForForge;
 
@@ -1347,7 +1365,7 @@ public partial class CharacterInventoryPanel : Control
             sb.AppendLine($"[b][color=#d8b455]COMPARING AGAINST {activeLabel}[/color][/b]");
             if (activeRing is not null)
             {
-                sb.AppendLine(UiThemeHelper.BuildItemRichBbcode(activeRing, character.Level, isEquipped: true));
+                sb.AppendLine(UiThemeHelper.BuildItemRichBbcode(activeRing, character.Level, isEquipped: true, viewerClass: character.ClassType));
             }
             else
             {
@@ -1370,7 +1388,7 @@ public partial class CharacterInventoryPanel : Control
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GetRarityBorderColor(compareTarget.Rarity), 1, 4, 12, 10));
             _compareText.Text =
                 "[b][color=#d8b455]CURRENTLY EQUIPPED IN SLOT[/color][/b]\n" +
-                UiThemeHelper.BuildItemRichBbcode(compareTarget, character.Level, isEquipped: true);
+                UiThemeHelper.BuildItemRichBbcode(compareTarget, character.Level, isEquipped: true, viewerClass: character.ClassType);
         }
         else
         {
@@ -1385,26 +1403,30 @@ public partial class CharacterInventoryPanel : Control
         }
 
         bool meetsLevel = character.Level >= item.RequiredLevel;
+        bool meetsClass = item.CanBeEquippedBy(character.ClassType);
+        bool canEquip = meetsLevel && meetsClass;
         if (isRing)
         {
             _equipUnequipButton.Text = "Equip to Ring 1";
             UiThemeHelper.ApplyButtonTheme(_equipUnequipButton, isPrimary: _ringCompareSlot == EquipmentSlot.Ring1, fontSize: 15);
-            _equipUnequipButton.Disabled = !meetsLevel;
+            _equipUnequipButton.Disabled = !canEquip;
             _equipRing2Button.Visible = true;
             _equipRing2Button.Text = "Equip to Ring 2";
             UiThemeHelper.ApplyButtonTheme(_equipRing2Button, isPrimary: _ringCompareSlot == EquipmentSlot.Ring2, fontSize: 15);
-            _equipRing2Button.Disabled = !meetsLevel;
+            _equipRing2Button.Disabled = !canEquip;
         }
         else
         {
             _equipUnequipButton.Text = "Equip";
             UiThemeHelper.ApplyButtonTheme(_equipUnequipButton, isPrimary: true, fontSize: 15);
-            _equipUnequipButton.Disabled = !meetsLevel;
+            _equipUnequipButton.Disabled = !canEquip;
             _equipRing2Button.Visible = false;
         }
 
-        _actionHintLabel.Visible = !meetsLevel;
-        _actionHintLabel.Text = $"Requires Level {item.RequiredLevel} to equip.";
+        _actionHintLabel.Visible = !canEquip;
+        _actionHintLabel.Text = !meetsClass
+            ? $"Only a {(item.RequiredClass == CharacterClassType.Warrior ? "Warrior (Soturi)" : "Sorcerer (Tietäjä)")} can equip a {item.GetItemTypeDisplayName()}."
+            : $"Requires Level {item.RequiredLevel} to equip.";
     }
 
     private static void AppendCompactRingSummary(
@@ -1421,13 +1443,17 @@ public partial class CharacterInventoryPanel : Control
         }
 
         string hex = UiThemeHelper.GetRarityHex(ring.Rarity);
-        sb.AppendLine($"[b][color=#{hex}]{UiThemeHelper.EscapeBbcode(ring.DisplayName)}[/color][/b]  [color=#d8b455](iPwr {ring.ItemPower})[/color]");
-        sb.AppendLine($"[color=#f0dcad]+{ring.BaseStatValue:0.#}% Elemental Resist[/color]");
+        string upgTag = ring.UpgradeRank > 0 ? $" [color=#5ee27a][lb]+{ring.UpgradeRank}[rb][/color]" : "";
+        sb.AppendLine($"[b][color=#{hex}]{UiThemeHelper.EscapeBbcode(ring.DisplayName)}[/color][/b]{upgTag}  [color=#d8b455](iPwr {ring.EffectiveItemPower})[/color]");
+        sb.AppendLine($"[color=#f0dcad]+{ring.EffectiveBaseStatValue:0.#}% Elemental Resist[/color]");
         if (ring.Affixes is { Count: > 0 })
         {
             foreach (ItemAffix affix in ring.Affixes)
             {
-                sb.AppendLine($"[color=#c5d4ec]• {UiThemeHelper.EscapeBbcode(LootGenerator.FormatStatLabel(affix.StatId, affix.Value))}[/color]");
+                float effVal = ring.GetEffectiveAffixValue(affix);
+                string star = affix.IsCrafted ? "★ " : "";
+                string col = affix.IsCrafted ? "5ce8ff" : "c5d4ec";
+                sb.AppendLine($"[color=#{col}]• {star}{UiThemeHelper.EscapeBbcode(LootGenerator.FormatStatLabel(affix.StatId, effVal))}[/color]");
             }
         }
     }

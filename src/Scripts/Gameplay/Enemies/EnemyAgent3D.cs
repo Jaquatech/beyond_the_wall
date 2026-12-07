@@ -31,7 +31,15 @@ public enum EnemyArchetype
     Owlbear = 12,
     Banshee = 13,
     FrostTroll = 14,
-    FrostGiant = 15
+    FrostGiant = 15,
+    WerewolfBerserker = 16,
+    BarrowWight = 17,
+    RevenantKnight = 18,
+    AbominableYeti = 19,
+    FrostTreant = 20,
+    IceDevil = 21,
+    Remorhaz = 22,
+    YoungWhiteDragon = 23
 }
 
 /// <summary>
@@ -60,7 +68,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         None = 0,
         GroundSlam = 1,
-        FrostNova = 2
+        FrostNova = 2,
+        AntlerStorm = 3
     }
 
     private enum ChoreographedAttackKind
@@ -176,10 +185,17 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     // Boss special ability timers and telegraph state.
     private BossPhaseKind _activeBossPhase = BossPhaseKind.None;
     private float _bossPhaseTimer;
-    private float _bossSlamCooldown = 6.5f;
-    private float _bossNovaCooldown = 10.5f;
+    private float _bossPhaseTotalDuration = 1.30f;
+    private float _bossPhaseRadius = 7.0f;
+    private float _bossSlamCooldown = 4.8f;
+    private float _bossNovaCooldown = 8.5f;
+    private float _bossStormCooldown = 8.5f;
+    private int _bossStage = 1;
     private bool _triggeredHalfHpNova;
     private bool _isStrongholdBoss;
+
+    /// <summary>Horizontal body collider radius in meters, used by melee/AoE reach checks against colossal bosses.</summary>
+    public float BodyHitRadius { get; private set; } = 0.6f;
 
     /// <summary>Loot table drop tier for this enemy.</summary>
     public EnemyDropTier DropTier { get; set; } = EnemyDropTier.NormalMob;
@@ -732,10 +748,13 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             float kbScale = Archetype switch
             {
-                EnemyArchetype.VornaGateWarden => 0.10f,
-                EnemyArchetype.FrostGiant => 0.18f,
-                EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostTroll => 0.35f,
-                EnemyArchetype.KontioBear or EnemyArchetype.Owlbear => 0.45f,
+                EnemyArchetype.VornaGateWarden => 0.05f,
+                EnemyArchetype.FrostGiant or EnemyArchetype.YoungWhiteDragon or EnemyArchetype.FrostTreant
+                    or EnemyArchetype.AbominableYeti or EnemyArchetype.Remorhaz => 0.16f,
+                EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostTroll
+                    or EnemyArchetype.IceDevil or EnemyArchetype.RevenantKnight => 0.32f,
+                EnemyArchetype.KontioBear or EnemyArchetype.Owlbear or EnemyArchetype.WerewolfBerserker => 0.45f,
+                EnemyArchetype.BarrowWight => 0.65f,
                 _ => 1.0f
             } * ccScale;
             Vector3 pushDir = GlobalPosition - damage.HitOrigin;
@@ -940,18 +959,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             case EnemyArchetype.VornaGateWarden:
                 DisplayName = "Vorna, the Iron-Antlered Warden";
                 DropTier = EnemyDropTier.ZoneFinalBoss;
-                MaxHealth = 15500f;
-                _moveSpeed = 4.6f;
-                _attackRange = 4.85f;
-                _standOffDistance = 3.45f;
-                _attackDamage = 155f;
-                _attackCooldown = 1.35f;
-                _aggroRadius = 24f;
-                _leashRadius = 40f;
-                _targetCenterHeight = 2.15f;
-                _physicalMitigation = 0.30f;
-                _coldMitigation = 0.35f;
-                _hpBarWidth = 3.0f;
+                MaxHealth = 78000f;
+                _moveSpeed = 6.8f;
+                _attackRange = 7.2f;
+                _standOffDistance = 5.0f;
+                _attackDamage = 195f;
+                _attackCooldown = 0.88f;
+                _aggroRadius = 30f;
+                _leashRadius = 48f;
+                _targetCenterHeight = 3.4f;
+                _physicalMitigation = 0.36f;
+                _coldMitigation = 0.42f;
+                _hpBarWidth = 5.2f;
                 _canRespawn = false;
                 break;
 
@@ -1115,10 +1134,166 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _hpBarWidth = 2.40f;
                 RespawnSeconds = 95.0f;
                 break;
+
+            case EnemyArchetype.WerewolfBerserker:
+                DisplayName = "Werewolf Berserker";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = MathF.Round(340f * hpScale);
+                _moveSpeed = 6.9f;
+                _attackRange = 3.40f;
+                _standOffDistance = 2.45f;
+                _attackDamage = MathF.Round(21.0f * atkScale);
+                _attackCooldown = 1.12f;
+                _aggroRadius = 19.0f;
+                _leashRadius = 38f;
+                _targetCenterHeight = 1.65f;
+                _physicalMitigation = 0.18f;
+                _coldMitigation = 0.24f;
+                _hpBarWidth = 1.85f;
+                RespawnSeconds = 75.0f;
+                break;
+
+            case EnemyArchetype.BarrowWight:
+                DisplayName = "Barrow Wight";
+                DropTier = EnemyDropTier.NormalMob;
+                MaxHealth = MathF.Round(305f * hpScale);
+                _moveSpeed = 5.2f;
+                _attackRange = 3.45f;
+                _standOffDistance = 2.50f;
+                _attackDamage = MathF.Round(20.0f * atkScale);
+                _attackCooldown = 1.28f;
+                _aggroRadius = 18.5f;
+                _leashRadius = 36f;
+                _targetCenterHeight = 1.60f;
+                _physicalMitigation = 0.22f;
+                _coldMitigation = 0.48f;
+                _hpBarWidth = 1.75f;
+                RespawnSeconds = 75.0f;
+                break;
+
+            case EnemyArchetype.RevenantKnight:
+                DisplayName = "Revenant Death-Knight";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = MathF.Round(465f * hpScale);
+                _moveSpeed = 5.0f;
+                _attackRange = 3.80f;
+                _standOffDistance = 2.75f;
+                _attackDamage = MathF.Round(24.0f * atkScale);
+                _attackCooldown = 1.25f;
+                _aggroRadius = 19.5f;
+                _leashRadius = 38f;
+                _targetCenterHeight = 1.85f;
+                _physicalMitigation = 0.30f;
+                _coldMitigation = 0.44f;
+                _hpBarWidth = 2.05f;
+                RespawnSeconds = 90.0f;
+                break;
+
+            case EnemyArchetype.AbominableYeti:
+                DisplayName = "Abominable Yeti";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = MathF.Round(610f * hpScale);
+                _moveSpeed = 5.1f;
+                _attackRange = 4.35f;
+                _standOffDistance = 3.15f;
+                _attackDamage = MathF.Round(27.5f * atkScale);
+                _attackCooldown = 1.38f;
+                _aggroRadius = 20.0f;
+                _leashRadius = 40f;
+                _targetCenterHeight = 2.65f;
+                _physicalMitigation = 0.26f;
+                _coldMitigation = 0.58f;
+                _hpBarWidth = 2.40f;
+                RespawnSeconds = 95.0f;
+                break;
+
+            case EnemyArchetype.FrostTreant:
+                DisplayName = "Ancient Frost-Treant";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = MathF.Round(660f * hpScale);
+                _moveSpeed = 4.1f;
+                _attackRange = 4.65f;
+                _standOffDistance = 3.35f;
+                _attackDamage = MathF.Round(28.0f * atkScale);
+                _attackCooldown = 1.52f;
+                _aggroRadius = 20.0f;
+                _leashRadius = 38f;
+                _targetCenterHeight = 3.00f;
+                _physicalMitigation = 0.32f;
+                _coldMitigation = 0.40f;
+                _hpBarWidth = 2.55f;
+                RespawnSeconds = 95.0f;
+                break;
+
+            case EnemyArchetype.IceDevil:
+                DisplayName = "Gelugon Ice Devil";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = MathF.Round(575f * hpScale);
+                _moveSpeed = 5.2f;
+                _attackRange = 4.25f;
+                _standOffDistance = 3.05f;
+                _attackDamage = MathF.Round(26.5f * atkScale);
+                _attackCooldown = 1.32f;
+                _aggroRadius = 21.0f;
+                _leashRadius = 40f;
+                _targetCenterHeight = 2.45f;
+                _physicalMitigation = 0.26f;
+                _coldMitigation = 0.60f;
+                _hpBarWidth = 2.35f;
+                RespawnSeconds = 95.0f;
+                break;
+
+            case EnemyArchetype.Remorhaz:
+                DisplayName = "Polar Remorhaz";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = MathF.Round(630f * hpScale);
+                _moveSpeed = 5.4f;
+                _attackRange = 4.40f;
+                _standOffDistance = 3.20f;
+                _attackDamage = MathF.Round(28.5f * atkScale);
+                _attackCooldown = 1.36f;
+                _aggroRadius = 20.5f;
+                _leashRadius = 40f;
+                _targetCenterHeight = 2.50f;
+                _physicalMitigation = 0.28f;
+                _coldMitigation = 0.25f;
+                _hpBarWidth = 2.45f;
+                RespawnSeconds = 95.0f;
+                break;
+
+            case EnemyArchetype.YoungWhiteDragon:
+                DisplayName = "Arctic White Dragon";
+                DropTier = EnemyDropTier.EliteGeneral;
+                MaxHealth = MathF.Round(760f * hpScale);
+                _moveSpeed = 5.4f;
+                _attackRange = 4.85f;
+                _standOffDistance = 3.55f;
+                _attackDamage = MathF.Round(31.5f * atkScale);
+                _attackCooldown = 1.42f;
+                _aggroRadius = 23.0f;
+                _leashRadius = 44f;
+                _targetCenterHeight = 2.95f;
+                _physicalMitigation = 0.30f;
+                _coldMitigation = 0.65f;
+                _hpBarWidth = 2.75f;
+                RespawnSeconds = 105.0f;
+                break;
         }
 
         if (Archetype is not EnemyArchetype.VornaGateWarden and not EnemyArchetype.TrainingDummy)
         {
+            float tierHpMult = Archetype switch
+            {
+                EnemyArchetype.FrostGiant or EnemyArchetype.AbominableYeti or EnemyArchetype.FrostTreant
+                    or EnemyArchetype.IceDevil or EnemyArchetype.Remorhaz or EnemyArchetype.YoungWhiteDragon => 2.60f,
+                EnemyArchetype.DraugrBerserker or EnemyArchetype.RimeSwornGeneral
+                    or EnemyArchetype.FrostTroll or EnemyArchetype.RevenantKnight => 2.40f,
+                EnemyArchetype.VikingRaider or EnemyArchetype.WinterWolf or EnemyArchetype.KontioBear
+                    or EnemyArchetype.Owlbear or EnemyArchetype.WerewolfBerserker or EnemyArchetype.BarrowWight => 2.15f,
+                _ => 1.85f
+            };
+            MaxHealth = MathF.Round(MaxHealth * tierHpMult);
+
             ApplySingleAffixStats(ChampionAffix);
             if (SecondaryAffix != ChampionAffix)
             {
@@ -1132,7 +1307,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                     DisplayName = RareCustomTitle!;
                 }
                 DropTier = EnemyDropTier.MiniBoss;
-                MaxHealth = MathF.Round(MaxHealth * 2.45f);
+                MaxHealth = MathF.Round(MaxHealth * 2.85f);
                 _attackDamage = MathF.Round(_attackDamage * 1.22f);
                 _physicalMitigation = MathF.Min(0.58f, _physicalMitigation + 0.10f);
                 _coldMitigation = MathF.Min(0.58f, _coldMitigation + 0.10f);
@@ -1380,7 +1555,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         Vector3 dirToPlayer = toPlayer.LengthSquared() > 0.0001f ? toPlayer.Normalized() : Vector3.Forward;
         float speedScale = (_slowTimer > 0f ? 0.55f : 1.0f) * (_packRallyTimer > 0f ? 1.18f : 1.0f);
 
-        bool isPriorityBoss = Archetype is EnemyArchetype.VornaGateWarden or EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostGiant || IsRareMonster;
+        bool isPriorityBoss = Archetype is EnemyArchetype.VornaGateWarden
+            or EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostGiant
+            or EnemyArchetype.YoungWhiteDragon or EnemyArchetype.IceDevil
+            or EnemyArchetype.AbominableYeti or EnemyArchetype.Remorhaz
+            or EnemyArchetype.FrostTreant || IsRareMonster;
 
         // Squad Support & Token-Gated Attack Selection (prevents chaotic simultaneous stacking!)
         if (_attackTimer <= 0f)
@@ -1401,7 +1580,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _nearbyAggroCount >= 2 &&
                 distToPlayer <= 13.5f &&
                 (IsRareMonster || ChampionAffix != ChampionAffixKind.None ||
-                 Archetype is EnemyArchetype.KontioBear or EnemyArchetype.RimeSwornGeneral or EnemyArchetype.WinterWolf or EnemyArchetype.FrostGiant) &&
+                 Archetype is EnemyArchetype.KontioBear or EnemyArchetype.RimeSwornGeneral
+                     or EnemyArchetype.WinterWolf or EnemyArchetype.FrostGiant
+                     or EnemyArchetype.RevenantKnight or EnemyArchetype.AbominableYeti
+                     or EnemyArchetype.IceDevil or EnemyArchetype.YoungWhiteDragon
+                     or EnemyArchetype.WerewolfBerserker) &&
                 SquadTacticsService.TryTriggerSquadRally())
             {
                 StartPackHowlRally(dirToPlayer);
@@ -1414,7 +1597,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             {
                 bool wantsRanged = Archetype is EnemyArchetype.LouhiCultist or EnemyArchetype.IceMephit or EnemyArchetype.Banshee
                     || canThrowBanditAxe
-                    || (Archetype == EnemyArchetype.FrostGiant && distToPlayer > _attackRange);
+                    || (Archetype is EnemyArchetype.FrostGiant or EnemyArchetype.FrostTreant
+                        or EnemyArchetype.IceDevil or EnemyArchetype.YoungWhiteDragon && distToPlayer > _attackRange);
                 if (SquadTacticsService.TryAcquireAttackToken(GetInstanceId(), wantsRanged, isPriorityBoss, _nearbyAggroCount))
                 {
                     _holdsAttackToken = true;
@@ -1605,9 +1789,24 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return (_comboSequenceStep % 3 == 1) && distToPlayer is >= 2.2f and <= 6.4f;
         }
 
-        if (Archetype == EnemyArchetype.FrostGiant)
+        if (Archetype is EnemyArchetype.FrostGiant or EnemyArchetype.FrostTreant)
         {
             return (_comboSequenceStep % 3 == 2) && distToPlayer is >= 5.5f and <= 14.5f;
+        }
+
+        if (Archetype is EnemyArchetype.AbominableYeti or EnemyArchetype.IceDevil or EnemyArchetype.YoungWhiteDragon)
+        {
+            return (_comboSequenceStep % 3 == 2) && distToPlayer is >= 4.2f and <= 13.0f;
+        }
+
+        if (Archetype == EnemyArchetype.Remorhaz)
+        {
+            return (_comboSequenceStep % 3 == 2) && distToPlayer is >= 4.5f and <= 11.5f;
+        }
+
+        if (Archetype == EnemyArchetype.WerewolfBerserker)
+        {
+            return (_comboSequenceStep % 3 == 2) && distToPlayer is >= 3.6f and <= 9.5f;
         }
 
         return false;
@@ -1652,7 +1851,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         bool leadTarget = forceBanditAxe ||
             Archetype is EnemyArchetype.LouhiCultist or EnemyArchetype.IceMephit or EnemyArchetype.Banshee
-                or EnemyArchetype.RimeSwornGeneral or EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostGiant;
+                or EnemyArchetype.RimeSwornGeneral or EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostGiant
+                or EnemyArchetype.IceDevil or EnemyArchetype.YoungWhiteDragon or EnemyArchetype.FrostTreant;
         _lockedAttackForward = leadTarget
             ? EnemyFrostProjectile3D.ComputePredictedInterceptDirection(
                 GlobalPosition,
@@ -1712,6 +1912,75 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 0 => ChoreographedAttackKind.MeleeSlashArc,
                 1 => ChoreographedAttackKind.CrushingMaulSlam,
                 _ => ChoreographedAttackKind.BoulderThrowLob
+            };
+        }
+        else if (Archetype == EnemyArchetype.WerewolfBerserker)
+        {
+            chosen = (_comboSequenceStep % 3) switch
+            {
+                0 => ChoreographedAttackKind.SavagePounceBite,
+                1 => ChoreographedAttackKind.MeleeSlashArc,
+                _ => ChoreographedAttackKind.WolverineFlankDash
+            };
+        }
+        else if (Archetype == EnemyArchetype.BarrowWight)
+        {
+            chosen = (_comboSequenceStep % 3 == 2)
+                ? ChoreographedAttackKind.BansheeWailBurst
+                : ChoreographedAttackKind.MeleeSlashArc;
+        }
+        else if (Archetype == EnemyArchetype.RevenantKnight)
+        {
+            chosen = (_comboSequenceStep % 3) switch
+            {
+                0 => ChoreographedAttackKind.MeleeSlashArc,
+                1 => ChoreographedAttackKind.ShieldBashAdvance,
+                _ => ChoreographedAttackKind.CrushingMaulSlam
+            };
+        }
+        else if (Archetype == EnemyArchetype.AbominableYeti)
+        {
+            chosen = (_comboSequenceStep % 3) switch
+            {
+                0 => ChoreographedAttackKind.CrushingMaulSlam,
+                1 => ChoreographedAttackKind.FrostBreathCone,
+                _ => ChoreographedAttackKind.BearGroundTremor
+            };
+        }
+        else if (Archetype == EnemyArchetype.FrostTreant)
+        {
+            chosen = (_comboSequenceStep % 3) switch
+            {
+                0 => ChoreographedAttackKind.CrushingMaulSlam,
+                1 => ChoreographedAttackKind.BearGroundTremor,
+                _ => ChoreographedAttackKind.BoulderThrowLob
+            };
+        }
+        else if (Archetype == EnemyArchetype.IceDevil)
+        {
+            chosen = (_comboSequenceStep % 3) switch
+            {
+                0 => ChoreographedAttackKind.MeleeSlashArc,
+                1 => ChoreographedAttackKind.FrostBreathCone,
+                _ => ChoreographedAttackKind.RangedFrostCast
+            };
+        }
+        else if (Archetype == EnemyArchetype.Remorhaz)
+        {
+            chosen = (_comboSequenceStep % 3) switch
+            {
+                0 => ChoreographedAttackKind.SavagePounceBite,
+                1 => ChoreographedAttackKind.BearGroundTremor,
+                _ => ChoreographedAttackKind.BullChargeRush
+            };
+        }
+        else if (Archetype == EnemyArchetype.YoungWhiteDragon)
+        {
+            chosen = (_comboSequenceStep % 3) switch
+            {
+                0 => ChoreographedAttackKind.CrushingMaulSlam,
+                1 => ChoreographedAttackKind.FrostBreathCone,
+                _ => ChoreographedAttackKind.RangedFrostCast
             };
         }
         else if (Archetype is EnemyArchetype.RabidTimberWolf or EnemyArchetype.AhmaWolverine)
@@ -1898,19 +2167,30 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             default: // MeleeSlashArc
                 _attackStageDuration = Archetype switch
                 {
-                    EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostGiant => 0.58f,
-                    EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker or EnemyArchetype.FrostTroll => 0.50f,
+                    EnemyArchetype.VornaGateWarden => _bossStage >= 2 ? 0.32f : 0.42f,
+                    EnemyArchetype.FrostGiant or EnemyArchetype.YoungWhiteDragon or EnemyArchetype.FrostTreant
+                        or EnemyArchetype.AbominableYeti or EnemyArchetype.Remorhaz => 0.58f,
+                    EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker or EnemyArchetype.FrostTroll
+                        or EnemyArchetype.IceDevil or EnemyArchetype.RevenantKnight => 0.50f,
                     _ => 0.44f
                 };
                 _committedReach = (_attackRange + 0.55f) * (IsRareMonster ? 1.08f : 1.0f);
-                _committedHalfArcRad = Mathf.DegToRad(Archetype is EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostGiant ? 64f : 54f);
-                Color arcHue = Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostGiant
+                _committedHalfArcRad = Mathf.DegToRad(Archetype is EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostGiant
+                    or EnemyArchetype.YoungWhiteDragon or EnemyArchetype.FrostTreant
+                    or EnemyArchetype.AbominableYeti or EnemyArchetype.Remorhaz ? 64f : 54f);
+                Color arcHue = Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.VornaGateWarden
+                    or EnemyArchetype.FrostGiant or EnemyArchetype.IceDevil or EnemyArchetype.YoungWhiteDragon
+                    or EnemyArchetype.RevenantKnight or EnemyArchetype.BarrowWight or EnemyArchetype.AbominableYeti
                     ? new Color(0.32f, 0.86f, 1.0f)
                     : new Color(1.0f, 0.36f, 0.18f);
                 SpawnSectorAttackTelegraph(_committedReach, _committedHalfArcRad * 2f, arcHue);
                 break;
         }
 
+        if (Archetype == EnemyArchetype.VornaGateWarden && _bossStage >= 2)
+        {
+            _attackStageDuration *= 0.78f;
+        }
         _attackStageTimer = _attackStageDuration;
     }
 
@@ -2168,9 +2448,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                     14);
                 if (player.IsAlive && FlatDistance(player.GlobalPosition, GlobalPosition) <= _committedReach)
                 {
-                    string tremorTitle = Archetype == EnemyArchetype.Owlbear
-                        ? "Owlbear Screech-Slam"
-                        : "Kontio Earth-Tremor";
+                    string tremorTitle = Archetype switch
+                    {
+                        EnemyArchetype.Owlbear => "Owlbear Screech-Slam",
+                        EnemyArchetype.AbominableYeti => "Yeti Avalanche-Slam",
+                        EnemyArchetype.FrostTreant => "Treant Root-Quake",
+                        EnemyArchetype.Remorhaz => "Remorhaz Magma-Burst",
+                        _ => "Kontio Earth-Tremor"
+                    };
                     ApplyConfiguredHitToPlayer(player, 1.35f, 6.8f, tremorTitle);
                 }
                 _activeAttackStage = ChoreographedAttackStage.Recovery;
@@ -2462,6 +2747,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         DamageElement element = Archetype switch
         {
+            EnemyArchetype.Remorhaz => DamageElement.Fire,
             EnemyArchetype.RimeSwornGeneral => DamageElement.Cold,
             EnemyArchetype.VornaGateWarden => DamageElement.Cold,
             EnemyArchetype.LouhiCultist => DamageElement.Cold,
@@ -2469,6 +2755,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             EnemyArchetype.WinterWolf => DamageElement.Cold,
             EnemyArchetype.Banshee => DamageElement.Cold,
             EnemyArchetype.FrostGiant => DamageElement.Cold,
+            EnemyArchetype.BarrowWight => DamageElement.Cold,
+            EnemyArchetype.RevenantKnight => DamageElement.Cold,
+            EnemyArchetype.AbominableYeti => DamageElement.Cold,
+            EnemyArchetype.IceDevil => DamageElement.Cold,
+            EnemyArchetype.YoungWhiteDragon => DamageElement.Cold,
             _ => DamageElement.Physical
         };
 
@@ -2489,6 +2780,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             EnemyArchetype.Banshee => "Banshee Wail-Bolt",
             EnemyArchetype.FrostTroll => "Frost Troll Rending Claw",
             EnemyArchetype.FrostGiant => "Frost Giant Greataxe",
+            EnemyArchetype.WerewolfBerserker => "Werewolf Rending Claws",
+            EnemyArchetype.BarrowWight => "Barrow Wight Chill-Blade",
+            EnemyArchetype.RevenantKnight => "Revenant Greatsword",
+            EnemyArchetype.AbominableYeti => "Abominable Yeti Crush",
+            EnemyArchetype.FrostTreant => "Frost-Treant Bough Slam",
+            EnemyArchetype.IceDevil => "Ice Devil Frost-Spear",
+            EnemyArchetype.Remorhaz => "Remorhaz Magma-Fangs",
+            EnemyArchetype.YoungWhiteDragon => "White Dragon Glacial Claws",
             _ => "Enemy Strike"
         };
 
@@ -2501,6 +2800,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             EnemyArchetype.WinterWolf => 1.0f,
             EnemyArchetype.Banshee => 1.1f,
             EnemyArchetype.FrostGiant => 1.2f,
+            EnemyArchetype.BarrowWight => 1.0f,
+            EnemyArchetype.RevenantKnight => 1.2f,
+            EnemyArchetype.AbominableYeti => 1.25f,
+            EnemyArchetype.IceDevil => 1.3f,
+            EnemyArchetype.YoungWhiteDragon => 1.5f,
             _ => 0f
         };
 
@@ -2661,7 +2965,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         if (_activeAttackStage == ChoreographedAttackStage.Windup)
         {
             float p = Mathf.Clamp(1.0f - (_attackStageTimer / MathF.Max(0.05f, _attackStageDuration)), 0f, 1f);
-            if (Archetype is EnemyArchetype.Owlbear or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden)
+            if (Archetype is EnemyArchetype.Owlbear or EnemyArchetype.FrostTroll
+                or EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden
+                or EnemyArchetype.AbominableYeti or EnemyArchetype.FrostTreant
+                or EnemyArchetype.IceDevil or EnemyArchetype.YoungWhiteDragon
+                or EnemyArchetype.RevenantKnight or EnemyArchetype.Remorhaz)
             {
                 // Towering bipeds rear back before slamming or cleaving.
                 _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, 0.12f, p), Mathf.Lerp(0f, -0.18f, p));
@@ -2724,8 +3032,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         if (horizSpeed > 0.35f)
         {
             bool isQuadruped = Archetype is EnemyArchetype.RabidTimberWolf or EnemyArchetype.WinterWolf or EnemyArchetype.AhmaWolverine;
-            bool isHeavyBeast = Archetype is EnemyArchetype.KontioBear or EnemyArchetype.Owlbear;
-            bool isColossus = Archetype is EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden or EnemyArchetype.FrostTroll;
+            bool isHeavyBeast = Archetype is EnemyArchetype.KontioBear or EnemyArchetype.Owlbear
+                or EnemyArchetype.WerewolfBerserker or EnemyArchetype.RevenantKnight;
+            bool isColossus = Archetype is EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden
+                or EnemyArchetype.FrostTroll or EnemyArchetype.AbominableYeti
+                or EnemyArchetype.FrostTreant or EnemyArchetype.IceDevil
+                or EnemyArchetype.Remorhaz or EnemyArchetype.YoungWhiteDragon;
 
             float strideRate = isQuadruped
                 ? 2.15f
@@ -2978,27 +3290,96 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         _bossSlamCooldown -= dt;
         _bossNovaCooldown -= dt;
-
-        // Enraged half-health Frost Nova trigger.
-        if (!_triggeredHalfHpNova && CurrentHealth <= MaxHealth * 0.5f)
+        if (_bossStage >= 2)
         {
+            _bossStormCooldown -= dt;
+        }
+
+        // Stage II Transition at 50% HP: Crimson Enrage, +Speed, +Cadence, Frost Ward & Summoned Vanguard!
+        if (_bossStage == 1 && CurrentHealth <= MaxHealth * 0.50f)
+        {
+            _bossStage = 2;
             _triggeredHalfHpNova = true;
-            BeginBossPhase(BossPhaseKind.FrostNova, GlobalPosition, 1.45f, 8.5f, new Color(0.25f, 0.85f, 1.0f));
+            _moveSpeed = 8.4f;
+            _attackCooldown = 0.62f;
+            _attackDamage = 245f;
+            _frostWardTimer = 5.0f;
+            if (_wardAuraRing is not null && IsInstanceValid(_wardAuraRing))
+            {
+                _wardAuraRing.Visible = true;
+            }
+            DisplayName = "Vorna, the Iron-Antlered Warden [STAGE II]";
+            RefreshNameplateThreatDisplay(_lastKnownPlayerLevel > 0 ? _lastKnownPlayerLevel : EnemyLevel);
+            _baseVisualScale *= 1.12f;
+
+            if (_frostAuraRing is not null && IsInstanceValid(_frostAuraRing))
+            {
+                foreach (Node auraChild in _frostAuraRing.GetChildren())
+                {
+                    if (auraChild is MeshInstance3D auraMesh && auraMesh.MaterialOverride is StandardMaterial3D auraMat)
+                    {
+                        auraMat.AlbedoColor = new Color(1.0f, 0.22f, 0.44f, 0.65f);
+                    }
+                    else if (auraChild is OmniLight3D auraLight)
+                    {
+                        auraLight.LightColor = new Color(1.0f, 0.26f, 0.48f);
+                        auraLight.LightEnergy = 6.2f;
+                        auraLight.OmniRange = 22.0f;
+                    }
+                }
+            }
+
+            GameSession.Instance?.PostNotification(
+                "☠ STAGE II — VORNA AWAKENS THE WRATH OF ROUTAMUURI! (+Speed, Crimson Enrage & Summoned Vanguard!)");
+
+            if (GetParent() is Node spawnHost)
+            {
+                (EnemyArchetype Arch, Vector3 Offset)[] vanguard =
+                {
+                    (EnemyArchetype.RimeSwornGeneral, new Vector3(-7.5f, 0f, 4.5f)),
+                    (EnemyArchetype.IceDevil, new Vector3(7.5f, 0f, 4.5f))
+                };
+                foreach ((EnemyArchetype arch, Vector3 off) in vanguard)
+                {
+                    Vector3 spawnPos = GlobalPosition + off;
+                    if (LaplandWorldBuilder.Instance is { } wb)
+                    {
+                        spawnPos.Y = wb.SampleLaplandHeight(spawnPos.X, spawnPos.Z);
+                    }
+                    EnemyAgent3D ally = Create(arch, 18, spawnPos, canRespawn: false);
+                    spawnHost.AddChild(ally);
+                    ally.AlertFromSquad(this);
+                }
+            }
+
+            BeginBossPhase(BossPhaseKind.FrostNova, GlobalPosition, 1.05f, 13.0f, new Color(1.0f, 0.26f, 0.48f));
             return true;
         }
 
-        if (_bossNovaCooldown <= 0f && distToPlayer <= 10.0f)
+        if (_bossStage >= 2 && _bossStormCooldown <= 0f && distToPlayer <= 20.0f)
         {
-            _bossNovaCooldown = 11.5f;
-            BeginBossPhase(BossPhaseKind.FrostNova, GlobalPosition, 1.50f, 8.5f, new Color(0.25f, 0.85f, 1.0f));
+            _bossStormCooldown = 8.0f;
+            BeginBossPhase(BossPhaseKind.AntlerStorm, GlobalPosition, 0.85f, 10.5f, new Color(0.82f, 0.34f, 1.0f));
             return true;
         }
 
-        if (_bossSlamCooldown <= 0f && distToPlayer <= 7.5f)
+        if (_bossNovaCooldown <= 0f && distToPlayer <= 14.0f)
         {
-            _bossSlamCooldown = 7.0f;
+            _bossNovaCooldown = _bossStage >= 2 ? 6.0f : 8.5f;
+            float novaDur = _bossStage >= 2 ? 0.90f : 1.15f;
+            float novaRad = _bossStage >= 2 ? 13.0f : 11.5f;
+            BeginBossPhase(BossPhaseKind.FrostNova, GlobalPosition, novaDur, novaRad,
+                _bossStage >= 2 ? new Color(1.0f, 0.26f, 0.48f) : new Color(0.25f, 0.85f, 1.0f));
+            return true;
+        }
+
+        if (_bossSlamCooldown <= 0f && distToPlayer <= 13.5f)
+        {
+            _bossSlamCooldown = _bossStage >= 2 ? 3.2f : 4.8f;
+            float slamDur = _bossStage >= 2 ? 0.70f : 0.92f;
+            float slamRad = _bossStage >= 2 ? 8.0f : 7.0f;
             Vector3 slamPos = player.GlobalPosition;
-            BeginBossPhase(BossPhaseKind.GroundSlam, slamPos, 1.30f, 5.5f, new Color(1.0f, 0.36f, 0.14f));
+            BeginBossPhase(BossPhaseKind.GroundSlam, slamPos, slamDur, slamRad, new Color(1.0f, 0.36f, 0.14f));
             return true;
         }
 
@@ -3007,15 +3388,17 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BeginBossPhase(BossPhaseKind kind, Vector3 centerPos, float duration, float radius, Color color)
     {
+        ClearActiveTelegraph();
+
         _activeBossPhase = kind;
         _bossPhaseTimer = duration;
+        _bossPhaseTotalDuration = duration;
+        _bossPhaseRadius = radius;
         _telegraphTargetPos = centerPos;
         if (LaplandWorldBuilder.Instance is not null)
         {
             _telegraphTargetPos.Y = LaplandWorldBuilder.Instance.SampleLaplandHeight(centerPos.X, centerPos.Z) + 0.08f;
         }
-
-        ClearActiveTelegraph();
 
         StandardMaterial3D mat = new StandardMaterial3D
         {
@@ -3054,7 +3437,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return;
         }
 
-        float total = _activeBossPhase == BossPhaseKind.FrostNova ? 1.50f : 1.30f;
+        float total = MathF.Max(0.1f, _bossPhaseTotalDuration);
         float progress = Mathf.Clamp(1.0f - (_bossPhaseTimer / total), 0.15f, 1.0f);
         _telegraphMesh.Scale = new Vector3(progress, 1f, progress);
     }
@@ -3063,23 +3446,24 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     {
         BossPhaseKind executed = _activeBossPhase;
         Vector3 impactCenter = _telegraphTargetPos;
+        float radius = _bossPhaseRadius;
         ClearActiveTelegraph();
 
-        float radius = executed == BossPhaseKind.FrostNova ? 8.5f : 5.5f;
         float dist = FlatDistance(player.GlobalPosition, impactCenter);
+        float threatMult = ComputeOutgoingThreatMultiplier();
+        float stageMult = _bossStage >= 2 ? 1.22f : 1.0f;
 
         if (player.IsAlive && dist <= radius)
         {
-            float threatMult = ComputeOutgoingThreatMultiplier();
             if (executed == BossPhaseKind.GroundSlam)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 205f * threatMult,
+                    RawDamage: 225f * stageMult * threatMult,
                     Element: DamageElement.Physical,
                     IsCritical: false,
                     HitOrigin: impactCenter,
-                    KnockbackForce: 11f,
-                    SlowDurationSeconds: 0.6f,
+                    KnockbackForce: 12f,
+                    SlowDurationSeconds: 0.7f,
                     Attacker: this,
                     AttackName: "Crucible Ground Slam",
                     AttackerLevel: EnemyLevel));
@@ -3087,31 +3471,70 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             else if (executed == BossPhaseKind.FrostNova)
             {
                 player.ApplyDamage(new DamageInfo(
-                    RawDamage: 185f * threatMult,
+                    RawDamage: 205f * stageMult * threatMult,
                     Element: DamageElement.Cold,
                     IsCritical: false,
                     HitOrigin: impactCenter,
-                    KnockbackForce: 6f,
-                    SlowDurationSeconds: 2.5f,
+                    KnockbackForce: 6.5f,
+                    SlowDurationSeconds: 2.2f,
                     Attacker: this,
                     AttackName: "Permafrost Nova",
                     AttackerLevel: EnemyLevel));
             }
+            else if (executed == BossPhaseKind.AntlerStorm)
+            {
+                player.ApplyDamage(new DamageInfo(
+                    RawDamage: 165f * stageMult * threatMult,
+                    Element: DamageElement.Cold,
+                    IsCritical: false,
+                    HitOrigin: impactCenter,
+                    KnockbackForce: 5.0f,
+                    SlowDurationSeconds: 1.6f,
+                    Attacker: this,
+                    AttackName: "Vorna Antler-Storm Tempest",
+                    AttackerLevel: EnemyLevel));
+            }
         }
 
-        NordicAudioService.Play(executed == BossPhaseKind.FrostNova
+        if (executed == BossPhaseKind.AntlerStorm)
+        {
+            Node vfxParent = GetParent() ?? this;
+            Vector3 muzzle = GlobalPosition + new Vector3(0f, _targetCenterHeight, 0f);
+            const int boltCount = 10;
+            for (int i = 0; i < boltCount; i++)
+            {
+                float ang = i * (Mathf.Tau / boltCount);
+                Vector3 dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+                EnemyFrostProjectile3D.Spawn(
+                    vfxParent,
+                    muzzle + (dir * 1.6f),
+                    dir,
+                    speed: 14.5f,
+                    maxRange: 26.0f,
+                    rawDamage: 145f * threatMult,
+                    element: DamageElement.Cold,
+                    slowSeconds: 1.4f,
+                    knockbackForce: 3.0f,
+                    attacker: this,
+                    attackName: "Vorna Antler-Storm Lance",
+                    customColor: new Color(0.88f, 0.38f, 1.0f));
+            }
+        }
+
+        NordicAudioService.Play(executed is BossPhaseKind.FrostNova or BossPhaseKind.AntlerStorm
             ? NordicSfxKind.FrostWind
             : NordicSfxKind.HeavySlam);
 
-        SpawnBurstRingVfx(
-            impactCenter,
-            radius,
-            executed == BossPhaseKind.FrostNova
-                ? new Color(0.32f, 0.88f, 1.0f)
-                : new Color(1.0f, 0.46f, 0.18f));
+        Color ringCol = executed switch
+        {
+            BossPhaseKind.AntlerStorm => new Color(0.86f, 0.36f, 1.0f),
+            BossPhaseKind.FrostNova => _bossStage >= 2 ? new Color(1.0f, 0.28f, 0.48f) : new Color(0.32f, 0.88f, 1.0f),
+            _ => new Color(1.0f, 0.46f, 0.18f)
+        };
+        SpawnBurstRingVfx(impactCenter, radius, ringCol);
 
         _activeBossPhase = BossPhaseKind.None;
-        _attackTimer = 0.85f;
+        _attackTimer = _bossStage >= 2 ? 0.35f : 0.55f;
     }
 
     private void SpawnBurstRingVfx(Vector3 center, float radius, Color color)
@@ -3455,11 +3878,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return;
         }
 
-        if (Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant)
+        if (Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker
+            or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant
+            or EnemyArchetype.RevenantKnight or EnemyArchetype.AbominableYeti
+            or EnemyArchetype.FrostTreant or EnemyArchetype.IceDevil
+            or EnemyArchetype.Remorhaz or EnemyArchetype.YoungWhiteDragon)
         {
             if (session?.ActiveCharacter is { } genHero)
             {
-                if (Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostGiant)
+                if (Archetype is EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostGiant
+                    or EnemyArchetype.AbominableYeti or EnemyArchetype.FrostTreant
+                    or EnemyArchetype.IceDevil or EnemyArchetype.Remorhaz
+                    or EnemyArchetype.YoungWhiteDragon)
                 {
                     genHero.CraftingMaterials[CraftingService.MaterialThunderFlint] =
                         genHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + 1;
@@ -3613,13 +4043,17 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         float colRadius = Archetype switch
         {
-            EnemyArchetype.VornaGateWarden => 1.15f,
-            EnemyArchetype.FrostGiant => 1.05f,
+            EnemyArchetype.VornaGateWarden => 2.65f,
+            EnemyArchetype.YoungWhiteDragon => 1.15f,
+            EnemyArchetype.FrostGiant or EnemyArchetype.FrostTreant or EnemyArchetype.Remorhaz => 1.05f,
+            EnemyArchetype.AbominableYeti => 1.02f,
+            EnemyArchetype.IceDevil => 0.95f,
             EnemyArchetype.Owlbear => 0.78f,
-            EnemyArchetype.KontioBear or EnemyArchetype.FrostTroll => 0.72f,
-            EnemyArchetype.DraugrBerserker => 0.64f,
+            EnemyArchetype.KontioBear or EnemyArchetype.FrostTroll or EnemyArchetype.RevenantKnight => 0.72f,
+            EnemyArchetype.WerewolfBerserker => 0.70f,
             EnemyArchetype.RimeSwornGeneral => 0.65f,
-            EnemyArchetype.WinterWolf => 0.62f,
+            EnemyArchetype.DraugrBerserker => 0.64f,
+            EnemyArchetype.WinterWolf or EnemyArchetype.BarrowWight => 0.62f,
             EnemyArchetype.RabidTimberWolf or EnemyArchetype.Banshee => 0.48f,
             EnemyArchetype.AhmaWolverine => 0.46f,
             EnemyArchetype.IceMephit => 0.42f,
@@ -3627,11 +4061,17 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         float colHeight = Archetype switch
         {
-            EnemyArchetype.VornaGateWarden => 4.0f,
+            EnemyArchetype.VornaGateWarden => 15.8f,
+            EnemyArchetype.FrostTreant => 4.85f,
+            EnemyArchetype.YoungWhiteDragon => 4.60f,
+            EnemyArchetype.AbominableYeti => 4.00f,
             EnemyArchetype.FrostGiant => 3.85f,
+            EnemyArchetype.Remorhaz => 3.75f,
+            EnemyArchetype.IceDevil => 3.65f,
             EnemyArchetype.FrostTroll => 2.85f,
-            EnemyArchetype.RimeSwornGeneral => 2.5f,
-            EnemyArchetype.DraugrBerserker => 2.35f,
+            EnemyArchetype.RevenantKnight => 2.65f,
+            EnemyArchetype.RimeSwornGeneral or EnemyArchetype.WerewolfBerserker => 2.5f,
+            EnemyArchetype.DraugrBerserker or EnemyArchetype.BarrowWight => 2.35f,
             EnemyArchetype.Owlbear => 2.25f,
             EnemyArchetype.Banshee => 2.15f,
             EnemyArchetype.VikingRaider => 2.05f,
@@ -3646,16 +4086,23 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         float sizeMult = Archetype switch
         {
-            EnemyArchetype.KontioBear or EnemyArchetype.Owlbear or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden => 1.65f,
-            EnemyArchetype.RimeSwornGeneral => 1.40f,
+            EnemyArchetype.VornaGateWarden => 1.0f,
             EnemyArchetype.TrainingDummy => 1.0f,
+            EnemyArchetype.KontioBear or EnemyArchetype.Owlbear or EnemyArchetype.FrostTroll
+                or EnemyArchetype.FrostGiant or EnemyArchetype.AbominableYeti
+                or EnemyArchetype.FrostTreant or EnemyArchetype.IceDevil
+                or EnemyArchetype.Remorhaz or EnemyArchetype.YoungWhiteDragon => 1.65f,
+            EnemyArchetype.RevenantKnight or EnemyArchetype.WerewolfBerserker => 1.60f,
+            EnemyArchetype.BarrowWight => 1.55f,
+            EnemyArchetype.RimeSwornGeneral => 1.40f,
             _ => 1.22f
         };
         colRadius *= sizeMult;
         colHeight *= sizeMult;
+        BodyHitRadius = colRadius;
         if (Archetype != EnemyArchetype.TrainingDummy)
         {
-            _targetCenterHeight = colHeight * 0.56f;
+            _targetCenterHeight = MathF.Min(colHeight * 0.52f, 3.6f);
         }
 
         _collisionShape = new CollisionShape3D
@@ -3752,6 +4199,30 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 break;
             case EnemyArchetype.FrostGiant:
                 BuildFrostGiantMesh(_visualRoot);
+                break;
+            case EnemyArchetype.WerewolfBerserker:
+                BuildWerewolfBerserkerMesh(_visualRoot);
+                break;
+            case EnemyArchetype.BarrowWight:
+                BuildBarrowWightMesh(_visualRoot);
+                break;
+            case EnemyArchetype.RevenantKnight:
+                BuildRevenantKnightMesh(_visualRoot);
+                break;
+            case EnemyArchetype.AbominableYeti:
+                BuildAbominableYetiMesh(_visualRoot);
+                break;
+            case EnemyArchetype.FrostTreant:
+                BuildFrostTreantMesh(_visualRoot);
+                break;
+            case EnemyArchetype.IceDevil:
+                BuildIceDevilMesh(_visualRoot);
+                break;
+            case EnemyArchetype.Remorhaz:
+                BuildRemorhazMesh(_visualRoot);
+                break;
+            case EnemyArchetype.YoungWhiteDragon:
+                BuildYoungWhiteDragonMesh(_visualRoot);
                 break;
         }
 
@@ -4088,18 +4559,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildVornaBossMesh(Node3D root)
     {
-        // Frost-aura ring at Vorna's base (kept on both sculpted GLB and procedural mesh).
-        _frostAuraRing = new Node3D { Name = "VornaAuraRing", Position = new Vector3(0f, 0.12f, 0f) };
+        // Colossal Frost-aura ring at Vorna's base (kept on both sculpted GLB and procedural mesh).
+        _frostAuraRing = new Node3D { Name = "VornaAuraRing", Position = new Vector3(0f, 0.14f, 0f) };
         root.AddChild(_frostAuraRing);
         MeshInstance3D ring = new MeshInstance3D
         {
-            Mesh = new TorusMesh { InnerRadius = 2.1f, OuterRadius = 2.45f, Rings = 28, RingSegments = 8 },
+            Mesh = new TorusMesh { InnerRadius = 4.6f, OuterRadius = 5.4f, Rings = 32, RingSegments = 10 },
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-                AlbedoColor = new Color(0.24f, 0.80f, 1.0f, 0.50f)
+                AlbedoColor = new Color(0.24f, 0.80f, 1.0f, 0.56f)
             },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
@@ -4107,12 +4578,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _frostAuraRing.AddChild(new OmniLight3D
         {
             LightColor = new Color(0.28f, 0.82f, 1.0f),
-            LightEnergy = 2.5f,
-            OmniRange = 9.0f,
-            Position = new Vector3(0f, 2.2f, 0f)
+            LightEnergy = 4.5f,
+            OmniRange = 18.0f,
+            Position = new Vector3(0f, 5.5f, 0f)
         });
 
-        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.VornaWardenV2Sharp, 1.95f))
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.VornaWardenV2Sharp, 6.20f))
         {
             return;
         }
@@ -4579,6 +5050,193 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.14f, 0.84f, 0.14f) }, runeGlowMat, new Vector3(0f, -1.02f, 1.44f));
     }
 
+    private void AttachMonsterAuraRing(
+        Node3D root,
+        string name,
+        float innerRadius,
+        float outerRadius,
+        Color ringColor,
+        Color lightColor,
+        float lightEnergy,
+        float lightRange,
+        float lightY)
+    {
+        var ringPivot = new Node3D { Name = name, Position = new Vector3(0f, 0.10f, 0f) };
+        root.AddChild(ringPivot);
+        _frostAuraRing = ringPivot;
+        ringPivot.AddChild(new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = innerRadius, OuterRadius = outerRadius, Rings = 24, RingSegments = 8 },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = ringColor
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+        ringPivot.AddChild(new OmniLight3D
+        {
+            LightColor = lightColor,
+            LightEnergy = lightEnergy,
+            OmniRange = lightRange,
+            Position = new Vector3(0f, lightY, 0f)
+        });
+    }
+
+    private void BuildWerewolfBerserkerMesh(Node3D root)
+    {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.WerewolfBerserker, 1.85f))
+        {
+            return;
+        }
+
+        StandardMaterial3D peltMat = CreateFlashableMaterial(new Color(0.22f, 0.18f, 0.17f), 0.02f, 0.88f);
+        StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(1.0f, 0.25f, 0.16f), 0f, 0.2f, new Color(1.0f, 0.20f, 0.12f), 2.5f);
+        AddPart(root, new CapsuleMesh { Radius = 0.42f, Height = 1.65f }, peltMat, new Vector3(0f, 1.25f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.26f }, peltMat, new Vector3(0f, 2.25f, 0.16f));
+        AddPart(root, new SphereMesh { Radius = 0.05f }, eyeMat, new Vector3(-0.10f, 2.28f, 0.40f));
+        AddPart(root, new SphereMesh { Radius = 0.05f }, eyeMat, new Vector3(0.10f, 2.28f, 0.40f));
+    }
+
+    private void BuildBarrowWightMesh(Node3D root)
+    {
+        AttachMonsterAuraRing(root, "WightAuraRing", 1.15f, 1.40f,
+            new Color(0.62f, 0.42f, 1.0f, 0.56f), new Color(0.64f, 0.46f, 1.0f), 1.8f, 6.0f, 1.4f);
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.BarrowWight, 1.85f))
+        {
+            return;
+        }
+
+        StandardMaterial3D shroudMat = CreateFlashableMaterial(new Color(0.20f, 0.22f, 0.30f), 0.22f, 0.72f);
+        StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(0.52f, 0.88f, 1.0f), 0f, 0.2f, new Color(0.45f, 0.85f, 1.0f), 2.4f);
+        AddPart(root, new CylinderMesh { TopRadius = 0.26f, BottomRadius = 0.42f, Height = 1.75f }, shroudMat, new Vector3(0f, 0.92f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.24f }, eyeMat, new Vector3(0f, 2.02f, 0.05f));
+    }
+
+    private void BuildRevenantKnightMesh(Node3D root)
+    {
+        AttachMonsterAuraRing(root, "RevenantAuraRing", 1.35f, 1.62f,
+            new Color(0.28f, 0.80f, 1.0f, 0.60f), new Color(0.32f, 0.82f, 1.0f), 2.1f, 7.0f, 1.6f);
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.RevenantKnight, 2.15f))
+        {
+            return;
+        }
+
+        StandardMaterial3D plateMat = CreateFlashableMaterial(new Color(0.16f, 0.20f, 0.28f), 0.80f, 0.32f);
+        StandardMaterial3D runeMat = CreateFlashableMaterial(new Color(0.32f, 0.86f, 1.0f), 0.1f, 0.2f, new Color(0.28f, 0.82f, 1.0f), 2.4f);
+        AddPart(root, new BoxMesh { Size = new Vector3(1.05f, 1.45f, 0.56f) }, plateMat, new Vector3(0f, 1.55f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.28f }, runeMat, new Vector3(0f, 2.48f, 0f));
+    }
+
+    private void BuildAbominableYetiMesh(Node3D root)
+    {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.AbominableYeti, 1.95f))
+        {
+            return;
+        }
+
+        StandardMaterial3D yetiFurMat = CreateFlashableMaterial(new Color(0.76f, 0.82f, 0.88f), 0.02f, 0.90f);
+        StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(0.32f, 0.88f, 1.0f), 0f, 0.2f, new Color(0.28f, 0.86f, 1.0f), 2.5f);
+        AddPart(root, new CapsuleMesh { Radius = 0.72f, Height = 2.65f }, yetiFurMat, new Vector3(0f, 1.95f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.42f }, yetiFurMat, new Vector3(0f, 3.45f, 0.18f));
+        AddPart(root, new SphereMesh { Radius = 0.08f }, eyeMat, new Vector3(-0.14f, 3.50f, 0.55f));
+        AddPart(root, new SphereMesh { Radius = 0.08f }, eyeMat, new Vector3(0.14f, 3.50f, 0.55f));
+    }
+
+    private void BuildFrostTreantMesh(Node3D root)
+    {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.FrostTreant, 1.80f))
+        {
+            return;
+        }
+
+        StandardMaterial3D barkMat = CreateFlashableMaterial(new Color(0.20f, 0.24f, 0.20f), 0.04f, 0.90f);
+        StandardMaterial3D frostMat = CreateFlashableMaterial(new Color(0.36f, 0.92f, 0.64f), 0.1f, 0.2f, new Color(0.28f, 0.86f, 0.58f), 2.2f);
+        AddPart(root, new CylinderMesh { TopRadius = 0.62f, BottomRadius = 0.92f, Height = 4.2f }, barkMat, new Vector3(0f, 2.15f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.35f }, frostMat, new Vector3(0f, 2.95f, 0.65f));
+    }
+
+    private void BuildIceDevilMesh(Node3D root)
+    {
+        AttachMonsterAuraRing(root, "IceDevilAuraRing", 1.75f, 2.08f,
+            new Color(0.26f, 0.86f, 1.0f, 0.64f), new Color(0.30f, 0.88f, 1.0f), 2.6f, 9.0f, 2.4f);
+        _castChargeOrb = new MeshInstance3D
+        {
+            Name = "CastChargeOrb",
+            Mesh = new SphereMesh { Radius = 0.32f, Height = 0.64f, RadialSegments = 12, Rings = 6 },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(0.38f, 0.92f, 1.0f, 0.88f)
+            },
+            Position = new Vector3(0f, 3.4f, 0.9f),
+            Visible = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        root.AddChild(_castChargeOrb);
+
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.IceDevil, 1.95f))
+        {
+            return;
+        }
+
+        StandardMaterial3D chitinMat = CreateFlashableMaterial(new Color(0.36f, 0.68f, 0.86f), 0.24f, 0.36f);
+        StandardMaterial3D glowMat = CreateFlashableMaterial(new Color(0.40f, 0.94f, 1.0f), 0.1f, 0.2f, new Color(0.34f, 0.88f, 1.0f), 2.5f);
+        AddPart(root, new CapsuleMesh { Radius = 0.58f, Height = 2.6f }, chitinMat, new Vector3(0f, 1.9f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.32f }, glowMat, new Vector3(0f, 3.35f, 0.15f));
+    }
+
+    private void BuildRemorhazMesh(Node3D root)
+    {
+        AttachMonsterAuraRing(root, "RemorhazAuraRing", 1.95f, 2.30f,
+            new Color(1.0f, 0.42f, 0.14f, 0.64f), new Color(1.0f, 0.44f, 0.16f), 2.8f, 10.0f, 2.2f);
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.Remorhaz, 1.95f))
+        {
+            return;
+        }
+
+        StandardMaterial3D shellMat = CreateFlashableMaterial(new Color(0.24f, 0.38f, 0.52f), 0.25f, 0.40f);
+        StandardMaterial3D magmaMat = CreateFlashableMaterial(new Color(1.0f, 0.45f, 0.12f), 0.1f, 0.2f, new Color(1.0f, 0.42f, 0.10f), 2.8f);
+        AddPart(root, new CapsuleMesh { Radius = 0.72f, Height = 3.2f }, shellMat, new Vector3(0f, 1.8f, 0f));
+        AddPart(root, new BoxMesh { Size = new Vector3(0.45f, 2.2f, 0.65f) }, magmaMat, new Vector3(0f, 2.2f, -0.35f));
+    }
+
+    private void BuildYoungWhiteDragonMesh(Node3D root)
+    {
+        AttachMonsterAuraRing(root, "DragonAuraRing", 2.35f, 2.75f,
+            new Color(0.32f, 0.90f, 1.0f, 0.66f), new Color(0.35f, 0.90f, 1.0f), 3.2f, 12.0f, 2.8f);
+        _castChargeOrb = new MeshInstance3D
+        {
+            Name = "CastChargeOrb",
+            Mesh = new SphereMesh { Radius = 0.38f, Height = 0.76f, RadialSegments = 12, Rings = 6 },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(0.45f, 0.95f, 1.0f, 0.90f)
+            },
+            Position = new Vector3(0f, 3.8f, 1.4f),
+            Visible = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        root.AddChild(_castChargeOrb);
+
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.YoungWhiteDragon, 2.10f))
+        {
+            return;
+        }
+
+        StandardMaterial3D scaleMat = CreateFlashableMaterial(new Color(0.76f, 0.86f, 0.94f), 0.18f, 0.42f);
+        StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(0.32f, 0.92f, 1.0f), 0.1f, 0.2f, new Color(0.28f, 0.88f, 1.0f), 2.8f);
+        AddPart(root, new CapsuleMesh { Radius = 0.82f, Height = 2.8f }, scaleMat, new Vector3(0f, 2.1f, 0f));
+        AddPart(root, new SphereMesh { Radius = 0.44f }, eyeMat, new Vector3(0f, 3.8f, 0.85f));
+    }
+
     private static void AddPart(
         Node3D parent,
         Mesh mesh,
@@ -4610,9 +5268,9 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             Name = "NameTag",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = false,
-            FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 32 : (Archetype == EnemyArchetype.TrainingDummy ? 20 : 23),
+            FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 44 : (Archetype == EnemyArchetype.TrainingDummy ? 20 : 23),
             OutlineSize = 6,
-            PixelSize = Archetype == EnemyArchetype.TrainingDummy ? 0.0052f : 0.0064f,
+            PixelSize = Archetype == EnemyArchetype.VornaGateWarden ? 0.010f : (Archetype == EnemyArchetype.TrainingDummy ? 0.0052f : 0.0064f),
             OutlineModulate = new Color(0.03f, 0.03f, 0.05f, 0.95f),
             Position = new Vector3(0f, 0.24f, 0f)
         };
@@ -4640,9 +5298,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             : Archetype switch
             {
                 EnemyArchetype.VornaGateWarden => new Color(0.88f, 0.16f, 0.16f),
-                EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostGiant => new Color(0.24f, 0.72f, 0.98f),
-                EnemyArchetype.Banshee => new Color(0.68f, 0.44f, 0.98f),
-                EnemyArchetype.FrostTroll => new Color(0.28f, 0.86f, 0.46f),
+                EnemyArchetype.RimeSwornGeneral or EnemyArchetype.FrostGiant
+                    or EnemyArchetype.IceDevil or EnemyArchetype.YoungWhiteDragon
+                    or EnemyArchetype.RevenantKnight or EnemyArchetype.AbominableYeti => new Color(0.24f, 0.72f, 0.98f),
+                EnemyArchetype.Remorhaz => new Color(1.0f, 0.42f, 0.14f),
+                EnemyArchetype.Banshee or EnemyArchetype.BarrowWight => new Color(0.68f, 0.44f, 0.98f),
+                EnemyArchetype.FrostTroll or EnemyArchetype.FrostTreant => new Color(0.28f, 0.86f, 0.46f),
                 EnemyArchetype.TrainingDummy => new Color(0.85f, 0.68f, 0.22f),
                 _ => new Color(0.84f, 0.20f, 0.20f)
             };
@@ -4692,7 +5353,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             : Archetype switch
             {
                 EnemyArchetype.VornaGateWarden => " [BOSS]",
-                EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant => " [ELITE]",
+                EnemyArchetype.RimeSwornGeneral or EnemyArchetype.DraugrBerserker
+                    or EnemyArchetype.FrostTroll or EnemyArchetype.FrostGiant
+                    or EnemyArchetype.RevenantKnight or EnemyArchetype.AbominableYeti
+                    or EnemyArchetype.FrostTreant or EnemyArchetype.IceDevil
+                    or EnemyArchetype.Remorhaz or EnemyArchetype.YoungWhiteDragon => " [ELITE]",
                 _ => string.Empty
             };
 

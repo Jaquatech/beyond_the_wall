@@ -795,7 +795,7 @@ public partial class TownStashPanel : Control
         textCol.AddChild(nameLbl);
 
         Label subLbl = UiThemeHelper.CreateStyledLabel(
-            $"#{slotIdx + 1} • iPwr {item.ItemPower + item.UpgradeRank * 2} • Lv {item.RequiredLevel} • {item.WeightKg:0.0}kg",
+            $"#{slotIdx + 1} • iPwr {item.EffectiveItemPower} • Lv {item.RequiredLevel} • {item.WeightKg:0.0}kg",
             character.Level < item.RequiredLevel ? UiThemeHelper.DangerRed : UiThemeHelper.MutedText,
             10);
         subLbl.MouseFilter = MouseFilterEnum.Ignore;
@@ -927,7 +927,7 @@ public partial class TownStashPanel : Control
             textCol.AddChild(nameLbl);
 
             Label subLbl = UiThemeHelper.CreateStyledLabel(
-                $"iPwr {item.ItemPower + item.UpgradeRank * 2} • {item.WeightKg:0.0} kg",
+                $"iPwr {item.EffectiveItemPower} • {item.WeightKg:0.0} kg",
                 UiThemeHelper.MutedText,
                 10);
             subLbl.MouseFilter = MouseFilterEnum.Ignore;
@@ -1236,17 +1236,17 @@ public partial class TownStashPanel : Control
     private IEnumerable<TownStashSlotEntry> ApplySortToStashEntries(IEnumerable<TownStashSlotEntry> source) => _activeSort switch
     {
         StashSortMode.ItemPowerDesc => source
-            .OrderByDescending(e => e.Item!.ItemPower + e.Item.UpgradeRank * 2)
+            .OrderByDescending(e => e.Item!.EffectiveItemPower)
             .ThenByDescending(e => e.Item!.Rarity),
         StashSortMode.RarityDesc => source
             .OrderByDescending(e => e.Item!.Rarity)
-            .ThenByDescending(e => e.Item!.ItemPower),
+            .ThenByDescending(e => e.Item!.EffectiveItemPower),
         StashSortMode.SlotGroup => source
             .OrderBy(e => NormalizeSlotOrder(e.Item!.Slot))
-            .ThenByDescending(e => e.Item!.ItemPower),
+            .ThenByDescending(e => e.Item!.EffectiveItemPower),
         StashSortMode.LevelDesc => source
             .OrderByDescending(e => e.Item!.RequiredLevel)
-            .ThenByDescending(e => e.Item!.ItemPower),
+            .ThenByDescending(e => e.Item!.EffectiveItemPower),
         _ => source.OrderBy(e => e.SlotIndex)
     };
 
@@ -1254,15 +1254,15 @@ public partial class TownStashPanel : Control
     {
         StashSortMode.RarityDesc => source
             .OrderByDescending(i => i.Rarity)
-            .ThenByDescending(i => i.ItemPower),
+            .ThenByDescending(i => i.EffectiveItemPower),
         StashSortMode.SlotGroup => source
             .OrderBy(i => NormalizeSlotOrder(i.Slot))
-            .ThenByDescending(i => i.ItemPower),
+            .ThenByDescending(i => i.EffectiveItemPower),
         StashSortMode.LevelDesc => source
             .OrderByDescending(i => i.RequiredLevel)
-            .ThenByDescending(i => i.ItemPower),
+            .ThenByDescending(i => i.EffectiveItemPower),
         _ => source
-            .OrderByDescending(i => i.ItemPower + i.UpgradeRank * 2)
+            .OrderByDescending(i => i.EffectiveItemPower)
             .ThenByDescending(i => i.Rarity)
     };
 

@@ -627,16 +627,16 @@ public partial class CursedCairnEvent3D : Node3D
         EnemyArchetype fastMob = AreaLevel <= 5
             ? EnemyArchetype.IceMephit
             : AreaLevel <= 9
-                ? EnemyArchetype.WinterWolf
+                ? EnemyArchetype.WerewolfBerserker
                 : AreaLevel <= 13
-                    ? EnemyArchetype.AhmaWolverine
+                    ? EnemyArchetype.WinterWolf
                     : EnemyArchetype.Banshee;
 
         EnemyArchetype fighterMob = AreaLevel <= 7
             ? EnemyArchetype.VikingRaider
             : AreaLevel <= 12
                 ? EnemyArchetype.FrostTroll
-                : EnemyArchetype.LouhiCultist;
+                : EnemyArchetype.RevenantKnight;
 
         int count = Math.Clamp(3 + (waveNumber / 3), 3, 5);
         var list = new List<WaveMobSpec>(count);
@@ -648,7 +648,9 @@ public partial class CursedCairnEvent3D : Node3D
                 ? EnemyArchetype.DraugrBerserker
                 : AreaLevel <= 12
                     ? EnemyArchetype.FrostTroll
-                    : EnemyArchetype.RimeSwornGeneral;
+                    : AreaLevel <= 16
+                        ? EnemyArchetype.AbominableYeti
+                        : EnemyArchetype.IceDevil;
             list.Add(new WaveMobSpec(
                 bossType,
                 AreaLevel + 1,
@@ -738,6 +740,14 @@ public partial class CursedCairnEvent3D : Node3D
         EnemyArchetype.Banshee => "Banshees",
         EnemyArchetype.FrostTroll => "Frost Trolls",
         EnemyArchetype.FrostGiant => "Frost Giants",
+        EnemyArchetype.WerewolfBerserker => "Werewolf Berserkers",
+        EnemyArchetype.BarrowWight => "Barrow Wights",
+        EnemyArchetype.RevenantKnight => "Revenant Death-Knights",
+        EnemyArchetype.AbominableYeti => "Abominable Yetis",
+        EnemyArchetype.FrostTreant => "Frost Treants",
+        EnemyArchetype.IceDevil => "Gelugon Ice Devils",
+        EnemyArchetype.Remorhaz => "Polar Remorhazes",
+        EnemyArchetype.YoungWhiteDragon => "Arctic White Dragons",
         _ => "Outlaw Raiders"
     };
 

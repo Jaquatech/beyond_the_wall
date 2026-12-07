@@ -763,6 +763,14 @@ public partial class GameSession : Node
         }
 
         ItemData itemToEquip = ActiveCharacter.InventoryItems[index];
+        if (!itemToEquip.CanBeEquippedBy(ActiveCharacter.ClassType))
+        {
+            string reqClassLabel = itemToEquip.RequiredClass == CharacterClassType.Warrior
+                ? "Warrior (Soturi)"
+                : "Sorcerer (Tietäjä)";
+            PostNotification($"Only a {reqClassLabel} can equip {itemToEquip.DisplayName} ({itemToEquip.GetItemTypeDisplayName()}).");
+            return false;
+        }
         if (itemToEquip.RequiredLevel > ActiveCharacter.Level)
         {
             PostNotification($"Requires Level {itemToEquip.RequiredLevel} to equip {itemToEquip.DisplayName}.");
@@ -814,7 +822,7 @@ public partial class GameSession : Node
                 return EquipmentSlot.Ring2;
             }
 
-            return r2!.ItemPower < r1!.ItemPower ? EquipmentSlot.Ring2 : EquipmentSlot.Ring1;
+            return r2!.EffectiveItemPower < r1!.EffectiveItemPower ? EquipmentSlot.Ring2 : EquipmentSlot.Ring1;
         }
 
         return item.Slot;

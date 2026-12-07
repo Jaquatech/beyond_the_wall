@@ -753,7 +753,7 @@ public partial class ForgeCraftingPanel : Control
         string tag = isEquipped ? "[Equipped]" : "[Pack]";
         Color metaColor = tempered is not null ? UiThemeHelper.CraftedCyan : UiThemeHelper.MutedText;
         Label metaLbl = UiThemeHelper.CreateStyledLabel(
-            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.ItemPower + item.UpgradeRank * 2} • {item.WeightKg:0.0}kg{temperBadge}",
+            $"{tag} {UiThemeHelper.FormatSlotName(item.Slot)} • iPwr {item.EffectiveItemPower} • {item.WeightKg:0.0}kg{temperBadge}",
             metaColor,
             10);
         metaLbl.MouseFilter = MouseFilterEnum.Ignore;

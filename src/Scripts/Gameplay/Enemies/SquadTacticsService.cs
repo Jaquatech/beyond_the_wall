@@ -37,8 +37,10 @@ public static class SquadTacticsService
     /// </summary>
     public static EnemyTacticalRole GetRoleForArchetype(EnemyArchetype archetype) => archetype switch
     {
-        EnemyArchetype.RabidTimberWolf or EnemyArchetype.AhmaWolverine or EnemyArchetype.WinterWolf => EnemyTacticalRole.Flanker,
-        EnemyArchetype.OutlawHighwayman or EnemyArchetype.DraugrBerserker => EnemyTacticalRole.Skirmisher,
+        EnemyArchetype.RabidTimberWolf or EnemyArchetype.AhmaWolverine or EnemyArchetype.WinterWolf
+            or EnemyArchetype.WerewolfBerserker => EnemyTacticalRole.Flanker,
+        EnemyArchetype.OutlawHighwayman or EnemyArchetype.DraugrBerserker
+            or EnemyArchetype.BarrowWight => EnemyTacticalRole.Skirmisher,
         EnemyArchetype.LouhiCultist or EnemyArchetype.IceMephit or EnemyArchetype.Banshee => EnemyTacticalRole.ArtillerySupport,
         _ => EnemyTacticalRole.Vanguard
     };
