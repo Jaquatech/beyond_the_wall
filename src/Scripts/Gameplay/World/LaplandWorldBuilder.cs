@@ -1134,6 +1134,15 @@ public partial class LaplandWorldBuilder : Node3D
             rawHeight = Mathf.Lerp(rawHeight, -1.25f, lakeBowl);
         }
 
+        // Level lakeside homestead terrace for Kalastaja Aino's cabin so it never clips into the western ridge slope.
+        Vector2 tarnCabinCenter = FrozenTarnCenter + new Vector2(36f, -18f);
+        float tarnCabinDist = pXZ.DistanceTo(tarnCabinCenter);
+        if (tarnCabinDist < 19f)
+        {
+            float cabinPadBlend = 1.0f - SmoothStep(8.5f, 19.0f, tarnCabinDist);
+            rawHeight = Mathf.Lerp(rawHeight, 2.4f, cabinPadBlend);
+        }
+
         // POI 4a: Kainuu Fell Watchtower Ruin hilltop terrace around (+125, -285).
         float towerDist = new Vector2(x, z).DistanceTo(WatchtowerCenter);
         float towerBlend = 1.0f - SmoothStep(12f, 44f, towerDist);
@@ -2058,7 +2067,7 @@ public partial class LaplandWorldBuilder : Node3D
             AlbedoColor = new Color(0.86f, 0.42f, 0.96f, 0.52f)
         };
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.GraniteWaystoneArch, Vector3.One * 1.10f, "ElderWaystoneArchGlb") is { } elderArchGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ElderRiftPortalObelisk, Vector3.One * 1.05f, "ElderWaystoneArchGlb") is { } elderArchGlb)
         {
             elderArchGlb.Position = new Vector3(0f, -0.05f, 0f);
             elderPortalNode.AddChild(elderArchGlb);
@@ -2122,9 +2131,22 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D forgeNode = new Node3D { Name = "RovakylaBlacksmithForge", Position = ForgeWorldPosition };
         campRoot.AddChild(forgeNode);
 
-        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(2.4f, 2.8f, 1.8f) }, stoneMat, new Vector3(1.6f, -0.10f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(1.1f, 3.8f, 1.1f) }, stoneMat, new Vector3(2.1f, 1.5f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(1.1f, 0.35f, 1.0f) }, emberMat, new Vector3(1.2f, 1.28f, 0f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.BlacksmithForgeHearth, Vector3.One * 0.95f, "ForgeHearthGlb") is { } hearthGlb)
+        {
+            hearthGlb.Position = new Vector3(1.75f, 0f, 0f);
+            hearthGlb.Rotation = new Vector3(0f, -Mathf.Pi * 0.5f, 0f);
+            forgeNode.AddChild(hearthGlb);
+            var hearthCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(1.75f, 1.4f, 0f) };
+            hearthCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.2f, 2.8f, 1.8f) } });
+            forgeNode.AddChild(hearthCol);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(2.4f, 2.8f, 1.8f) }, stoneMat, new Vector3(1.6f, -0.10f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(1.1f, 3.8f, 1.1f) }, stoneMat, new Vector3(2.1f, 1.5f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(1.1f, 0.35f, 1.0f) }, emberMat, new Vector3(1.2f, 1.28f, 0f), withCollider: false);
+        }
         forgeNode.AddChild(new OmniLight3D
         {
             Name = "ForgeHearthLight",
@@ -2173,21 +2195,41 @@ public partial class LaplandWorldBuilder : Node3D
             new Vector3(0.15f, 3.36f, 0.85f), new Vector3(0.32f, 0f, 0f), withCollider: false);
         AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(4.02f, 0.11f, 2.12f) }, NordicPbrLibrary.ArcticSnowCap,
             new Vector3(0.15f, 3.36f, -0.85f), new Vector3(-0.32f, 0f, 0f), withCollider: false);
-        // Hearth Bellows (oak frame + leather accordion + iron tuyere nozzle)
-        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.75f, 0.42f, 0.54f) }, NordicPbrLibrary.WeatheredLeather,
-            new Vector3(1.15f, 1.28f, -1.10f), new Vector3(0.15f, 0.25f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.07f, Height = 0.55f }, ironMat,
-            new Vector3(1.22f, 1.25f, -0.62f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
-        // Pedestal Whetstone Grindstone
-        AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.58f, 0.62f, 0.46f) }, timberMat,
-            new Vector3(-1.35f, 0.31f, -0.92f), withCollider: false);
-        AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.30f, BottomRadius = 0.30f, Height = 0.14f, RadialSegments = 16 }, stoneMat,
-            new Vector3(-1.35f, 0.72f, -0.92f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        // Hearth Bellows (sculpted Run 11 GLB when GPU active)
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.LeatherForgeBellows, Vector3.One * 0.85f, "ForgeBellowsGlb") is { } bellowsGlb)
+        {
+            bellowsGlb.Position = new Vector3(1.15f, 0.96f, -1.05f);
+            bellowsGlb.Rotation = new Vector3(0f, 0.25f, 0f);
+            forgeNode.AddChild(bellowsGlb);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.75f, 0.42f, 0.54f) }, NordicPbrLibrary.WeatheredLeather,
+                new Vector3(1.15f, 1.28f, -1.10f), new Vector3(0.15f, 0.25f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.07f, Height = 0.55f }, ironMat,
+                new Vector3(1.22f, 1.25f, -0.62f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+        }
+
+        // Pedestal Whetstone Grindstone (sculpted Run 11 GLB when GPU active)
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.WhetstoneGrindstone, Vector3.One * 0.85f, "WhetstoneGlb") is { } whetGlb)
+        {
+            whetGlb.Position = new Vector3(-1.35f, 0f, -0.92f);
+            forgeNode.AddChild(whetGlb);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(forgeNode, new BoxMesh { Size = new Vector3(0.58f, 0.62f, 0.46f) }, timberMat,
+                new Vector3(-1.35f, 0.31f, -0.92f), withCollider: false);
+            AddStaticBoxOrMesh(forgeNode, new CylinderMesh { TopRadius = 0.30f, BottomRadius = 0.30f, Height = 0.14f, RadialSegments = 16 }, stoneMat,
+                new Vector3(-1.35f, 0.72f, -0.92f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+        }
 
         Node3D weaponRack = new Node3D { Name = "SmithyWeaponRack", Position = new Vector3(0.25f, 0f, -2.05f), Rotation = new Vector3(0f, 0.22f, 0f) };
         forgeNode.AddChild(weaponRack);
         if (RenderingServer.GetRenderingDevice() != null &&
-            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.VikingShieldAndAxe, Vector3.One * 0.95f, "VikingShieldAndAxeGlb") is { } shieldAxeGlb)
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.WeaponAndArmorRack, Vector3.One * 1.0f, "WeaponAndArmorRackGlb") is { } shieldAxeGlb)
         {
             shieldAxeGlb.Position = new Vector3(0f, 0f, 0.15f);
             weaponRack.AddChild(shieldAxeGlb);
@@ -2289,9 +2331,20 @@ public partial class LaplandWorldBuilder : Node3D
             float ly = SampleLaplandHeight(lx, lz);
             Node3D post = new Node3D { Position = new Vector3(lx, ly, lz), Rotation = new Vector3(0f, lyaw, 0f) };
             campRoot.AddChild(post);
-            AddStaticBoxOrMesh(post, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.11f, Height = 3.2f }, roofMat, new Vector3(0f, 1.45f, 0f), withCollider: true);
-            AddStaticBoxOrMesh(post, new BoxMesh { Size = new Vector3(0.75f, 0.09f, 0.09f) }, roofMat, new Vector3(0.32f, 2.95f, 0f), withCollider: false);
-            AddStaticBoxOrMesh(post, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.11f, Height = 0.30f }, windowGlowMat, new Vector3(0.62f, 2.72f, 0f), withCollider: false);
+            if (RenderingServer.GetRenderingDevice() != null &&
+                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.HangingIronLanternPost, Vector3.One * 1.12f, "GateLanternGlb") is { } gateLanternGlb)
+            {
+                post.AddChild(gateLanternGlb);
+                var lanternCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.45f, 0f) };
+                lanternCol.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.18f, Height = 2.9f } });
+                post.AddChild(lanternCol);
+            }
+            else
+            {
+                AddStaticBoxOrMesh(post, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.11f, Height = 3.2f }, roofMat, new Vector3(0f, 1.45f, 0f), withCollider: true);
+                AddStaticBoxOrMesh(post, new BoxMesh { Size = new Vector3(0.75f, 0.09f, 0.09f) }, roofMat, new Vector3(0.32f, 2.95f, 0f), withCollider: false);
+                AddStaticBoxOrMesh(post, new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.11f, Height = 0.30f }, windowGlowMat, new Vector3(0.62f, 2.72f, 0f), withCollider: false);
+            }
             post.AddChild(new OmniLight3D
             {
                 LightColor = new Color(1.0f, 0.74f, 0.32f),
@@ -2375,26 +2428,34 @@ public partial class LaplandWorldBuilder : Node3D
             AddStaticBoxOrMesh(sleighNode, new BoxMesh { Size = new Vector3(0.46f, 0.42f, 0.46f) }, timberMat, new Vector3(0.28f, 0.82f, 0.42f), withCollider: false);
         }
 
-        // Waiting Lapland Reindeer ("Valkko") hitched ahead of the town sleigh
+        // Waiting Lapland Reindeer ("Valkko") hitched ahead of the town sleigh (Run 06 GLB when GPU active)
         Node3D reindeerProp = new Node3D { Name = "ValkkoTownProp", Position = new Vector3(0f, 0f, -2.05f) };
         sleighNode.AddChild(reindeerProp);
-        AddStaticBoxOrMesh(reindeerProp, new CapsuleMesh { Radius = 0.28f, Height = 1.18f }, whiteFurMat,
-            new Vector3(0f, 0.88f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(-0.16f, 0.38f, -0.36f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(0.16f, 0.38f, -0.36f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(-0.16f, 0.38f, 0.36f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(0.16f, 0.38f, 0.36f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new CapsuleMesh { Radius = 0.14f, Height = 0.56f }, whiteFurMat,
-            new Vector3(0f, 1.18f, -0.48f), new Vector3(0.45f, 0f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new CapsuleMesh { Radius = 0.13f, Height = 0.44f }, whiteFurMat,
-            new Vector3(0f, 1.38f, -0.68f), new Vector3(Mathf.Pi * 0.46f, 0f, 0f), withCollider: false);
-        // Antlers
-        AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.032f, Height = 0.52f }, antlerMat,
-            new Vector3(-0.14f, 1.66f, -0.58f), new Vector3(-0.28f, 0f, 0.42f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.032f, Height = 0.52f }, antlerMat,
-            new Vector3(0.14f, 1.66f, -0.58f), new Vector3(-0.28f, 0f, -0.42f), withCollider: false);
-        AddStaticBoxOrMesh(reindeerProp, new SphereMesh { Radius = 0.08f, Height = 0.16f }, brassBellMat,
-            new Vector3(0f, 1.02f, -0.54f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ValkkoReindeerMount, Vector3.One * 1.0f, "ValkkoTownGlb") is { } valkkoGlb)
+        {
+            valkkoGlb.Rotation = new Vector3(0f, Mathf.Pi * 0.5f, 0f);
+            reindeerProp.AddChild(valkkoGlb);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(reindeerProp, new CapsuleMesh { Radius = 0.28f, Height = 1.18f }, whiteFurMat,
+                new Vector3(0f, 0.88f, 0f), new Vector3(Mathf.Pi * 0.5f, 0f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(-0.16f, 0.38f, -0.36f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(0.16f, 0.38f, -0.36f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(-0.16f, 0.38f, 0.36f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.05f, Height = 0.72f }, whiteFurMat, new Vector3(0.16f, 0.38f, 0.36f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CapsuleMesh { Radius = 0.14f, Height = 0.56f }, whiteFurMat,
+                new Vector3(0f, 1.18f, -0.48f), new Vector3(0.45f, 0f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CapsuleMesh { Radius = 0.13f, Height = 0.44f }, whiteFurMat,
+                new Vector3(0f, 1.38f, -0.68f), new Vector3(Mathf.Pi * 0.46f, 0f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.032f, Height = 0.52f }, antlerMat,
+                new Vector3(-0.14f, 1.66f, -0.58f), new Vector3(-0.28f, 0f, 0.42f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.032f, Height = 0.52f }, antlerMat,
+                new Vector3(0.14f, 1.66f, -0.58f), new Vector3(-0.28f, 0f, -0.42f), withCollider: false);
+            AddStaticBoxOrMesh(reindeerProp, new SphereMesh { Radius = 0.08f, Height = 0.16f }, brassBellMat,
+                new Vector3(0f, 1.02f, -0.54f), withCollider: false);
+        }
 
         // 2. Ambushed Overturned Sleigh & Glowing Brass Sleigh-Bells at (-44, -92)
         float wreckY = SampleLaplandHeight(JoulupukkiSleighSiteCenter.X, JoulupukkiSleighSiteCenter.Y);
@@ -2424,10 +2485,23 @@ public partial class LaplandWorldBuilder : Node3D
         }
         AddStaticBoxOrMesh(wreckRoot, new BoxMesh { Size = new Vector3(0.65f, 0.55f, 0.65f) }, timberMat,
             new Vector3(1.55f, 0.28f, -0.85f), new Vector3(0f, 0.35f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(wreckRoot, new SphereMesh { Radius = 0.22f, Height = 0.44f }, brassBellMat,
-            new Vector3(0.95f, 0.24f, 0.75f), withCollider: false);
-        AddStaticBoxOrMesh(wreckRoot, new SphereMesh { Radius = 0.18f, Height = 0.36f }, brassBellMat,
-            new Vector3(1.32f, 0.20f, 0.48f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.KorvatunturiSleighBell, Vector3.One * 0.80f, "SleighBell1Glb") is { } bell1Glb &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.KorvatunturiSleighBell, Vector3.One * 0.70f, "SleighBell2Glb") is { } bell2Glb)
+        {
+            bell1Glb.Position = new Vector3(0.95f, 0.02f, 0.75f);
+            wreckRoot.AddChild(bell1Glb);
+            bell2Glb.Position = new Vector3(1.32f, 0.02f, 0.48f);
+            bell2Glb.Rotation = new Vector3(0.3f, 0.8f, 0f);
+            wreckRoot.AddChild(bell2Glb);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(wreckRoot, new SphereMesh { Radius = 0.22f, Height = 0.44f }, brassBellMat,
+                new Vector3(0.95f, 0.24f, 0.75f), withCollider: false);
+            AddStaticBoxOrMesh(wreckRoot, new SphereMesh { Radius = 0.18f, Height = 0.36f }, brassBellMat,
+                new Vector3(1.32f, 0.20f, 0.48f), withCollider: false);
+        }
 
         wreckRoot.AddChild(new OmniLight3D
         {
@@ -2648,20 +2722,31 @@ public partial class LaplandWorldBuilder : Node3D
                 new Vector3(0.56f, 0.18f, 0f), withCollider: false);
         }
 
-        // 3. Chopping Block Stump + Embedded Iron Axe beside the Forge Yard
+        // 3. Chopping Block Stump + Embedded Iron Axe beside the Forge Yard (Run 11 GLB when GPU active)
         float chopX = 11.4f;
         float chopZ = -2.2f;
         float chopY = SampleLaplandHeight(chopX, chopZ);
         Node3D chopBlock = new() { Position = new Vector3(chopX, chopY, chopZ) };
         detailsRoot.AddChild(chopBlock);
-        AddStaticBoxOrMesh(chopBlock, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.36f, Height = 0.66f }, NordicPbrLibrary.BirchWhiteBark,
-            new Vector3(0f, 0.33f, 0f), withCollider: true);
-        Node3D axeRoot = new() { Name = "EmbeddedAxe", Position = new Vector3(0.02f, 0.65f, 0f), Rotation = new Vector3(0f, 0.30f, 0.95f) };
-        chopBlock.AddChild(axeRoot);
-        AddStaticBoxOrMesh(axeRoot, new BoxMesh { Size = new Vector3(0.24f, 0.14f, 0.042f) }, ironMat,
-            new Vector3(0f, 0.04f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(axeRoot, new CylinderMesh { TopRadius = 0.024f, BottomRadius = 0.028f, Height = 0.72f }, timberMat,
-            new Vector3(0.05f, 0.36f, 0f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ChoppingBlockWithAxe, Vector3.One * 0.80f, "ChoppingBlockGlb") is { } chopGlb)
+        {
+            chopBlock.AddChild(chopGlb);
+            var chopCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.45f, 0f) };
+            chopCol.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.42f, Height = 0.90f } });
+            chopBlock.AddChild(chopCol);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(chopBlock, new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.36f, Height = 0.66f }, NordicPbrLibrary.BirchWhiteBark,
+                new Vector3(0f, 0.33f, 0f), withCollider: true);
+            Node3D axeRoot = new() { Name = "EmbeddedAxe", Position = new Vector3(0.02f, 0.65f, 0f), Rotation = new Vector3(0f, 0.30f, 0.95f) };
+            chopBlock.AddChild(axeRoot);
+            AddStaticBoxOrMesh(axeRoot, new BoxMesh { Size = new Vector3(0.24f, 0.14f, 0.042f) }, ironMat,
+                new Vector3(0f, 0.04f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(axeRoot, new CylinderMesh { TopRadius = 0.024f, BottomRadius = 0.028f, Height = 0.72f }, timberMat,
+                new Vector3(0.05f, 0.36f, 0f), withCollider: false);
+        }
 
         // 4. Iron-Hooped Provision Barrels & Supply Crates tucked near the cabins & trading post
         (float cx, float cz, bool isCrate)[] storageProps =
@@ -2706,31 +2791,79 @@ public partial class LaplandWorldBuilder : Node3D
             }
         }
 
-        // 5. Trapper's Wolf-Pelt Drying Frame near the western cabin
+        // 5. Trapper's Wolf-Pelt Drying Frame near the western cabin (Run 11 GLB when GPU active)
         float rackX = -22.5f;
         float rackZ = 5.4f;
         float rackY = SampleLaplandHeight(rackX, rackZ);
         Node3D peltRack = new() { Position = new Vector3(rackX, rackY, rackZ), Rotation = new Vector3(0f, 0.55f, 0f) };
         detailsRoot.AddChild(peltRack);
-        AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.055f, BottomRadius = 0.07f, Height = 1.95f }, roofMat, new Vector3(-0.85f, 0.97f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.055f, BottomRadius = 0.07f, Height = 1.95f }, roofMat, new Vector3(0.85f, 0.97f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.05f, Height = 1.95f }, roofMat,
-            new Vector3(0f, 1.82f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
-        AddStaticBoxOrMesh(peltRack, new BoxMesh { Size = new Vector3(1.15f, 1.05f, 0.08f) }, NordicPbrLibrary.NordicWolfPelt,
-            new Vector3(0f, 1.24f, 0f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.WolfPeltDryingRack, Vector3.One * 1.0f, "WolfPeltRackGlb") is { } peltGlb)
+        {
+            peltRack.AddChild(peltGlb);
+            var peltCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.95f, 0f) };
+            peltCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.5f, 1.9f, 0.9f) } });
+            peltRack.AddChild(peltCol);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.055f, BottomRadius = 0.07f, Height = 1.95f }, roofMat, new Vector3(-0.85f, 0.97f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.055f, BottomRadius = 0.07f, Height = 1.95f }, roofMat, new Vector3(0.85f, 0.97f, 0f), withCollider: false);
+            AddStaticBoxOrMesh(peltRack, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.05f, Height = 1.95f }, roofMat,
+                new Vector3(0f, 1.82f, 0f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticBoxOrMesh(peltRack, new BoxMesh { Size = new Vector3(1.15f, 1.05f, 0.08f) }, NordicPbrLibrary.NordicWolfPelt,
+                new Vector3(0f, 1.24f, 0f), withCollider: false);
+        }
 
-        // 6. Timber Supply Hand-Cart parked near Rovakylä Crossroad
+        // 6. Timber Supply Hand-Cart parked near Rovakylä Crossroad (Run 11 GLB when GPU active)
         float cartX = 6.8f;
         float cartZ = -22.5f;
         float cartY = SampleLaplandHeight(cartX, cartZ);
         Node3D cart = new() { Position = new Vector3(cartX, cartY, cartZ), Rotation = new Vector3(0f, -0.52f, 0f) };
         detailsRoot.AddChild(cart);
-        AddStaticBoxOrMesh(cart, new BoxMesh { Size = new Vector3(1.22f, 0.44f, 1.65f) }, timberMat, new Vector3(0f, 0.62f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(cart, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.12f, RadialSegments = 12 }, roofMat,
-            new Vector3(-0.68f, 0.36f, 0.10f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
-        AddStaticBoxOrMesh(cart, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.12f, RadialSegments = 12 }, roofMat,
-            new Vector3(0.68f, 0.36f, 0.10f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
-        AddStaticBoxOrMesh(cart, new SphereMesh { Radius = 0.32f, Height = 0.45f }, NordicPbrLibrary.GraniteRock, new Vector3(0f, 0.94f, -0.15f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.TimberSupplyHandcart, Vector3.One * 0.55f, "SupplyHandcartGlb") is { } cartGlb)
+        {
+            cart.AddChild(cartGlb);
+            var cartCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.55f, 0f) };
+            cartCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.4f, 1.1f, 1.4f) } });
+            cart.AddChild(cartCol);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(cart, new BoxMesh { Size = new Vector3(1.22f, 0.44f, 1.65f) }, timberMat, new Vector3(0f, 0.62f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(cart, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.12f, RadialSegments = 12 }, roofMat,
+                new Vector3(-0.68f, 0.36f, 0.10f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticBoxOrMesh(cart, new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.12f, RadialSegments = 12 }, roofMat,
+                new Vector3(0.68f, 0.36f, 0.10f), new Vector3(0f, 0f, Mathf.Pi * 0.5f), withCollider: false);
+            AddStaticBoxOrMesh(cart, new SphereMesh { Radius = 0.32f, Height = 0.45f }, NordicPbrLibrary.GraniteRock, new Vector3(0f, 0.94f, -0.15f), withCollider: false);
+        }
+
+        // 7. Authentic Rovakylä Village Landmarks (Sauna, Elevated Aitta Storehouse, Market Stall, Wood Shelter & Feast Table)
+        if (RenderingServer.GetRenderingDevice() != null)
+        {
+            (string assetId, float lx, float lz, float yaw, float scale, Vector3 colSize)[] townLandmarks =
+            {
+                (GeneratedAssetLibrary.LaplandSaunaHut, -24.5f, 25.5f, 0.62f, 0.92f, new Vector3(4.2f, 3.2f, 4.4f)),
+                (GeneratedAssetLibrary.ElevatedFoodStorehouseAitta, 25.5f, -27.5f, -0.45f, 0.85f, new Vector3(4.2f, 3.2f, 4.2f)),
+                (GeneratedAssetLibrary.CoveredMarketStall, 18.5f, 11.5f, -1.85f, 1.0f, new Vector3(2.4f, 2.6f, 2.2f)),
+                (GeneratedAssetLibrary.StackedFirewoodShelter, -24.0f, -13.5f, 0.38f, 1.0f, new Vector3(1.8f, 1.5f, 1.7f)),
+                (GeneratedAssetLibrary.NordicFeastTableBench, -6.5f, -10.5f, 0.85f, 0.88f, new Vector3(2.1f, 0.9f, 2.8f))
+            };
+            foreach ((string assetId, float lx, float lz, float yaw, float scale, Vector3 colSize) in townLandmarks)
+            {
+                if (GeneratedAssetLibrary.InstantiateAsset(assetId, Vector3.One * scale, $"TownLandmark_{assetId}") is { } lmGlb)
+                {
+                    float ly = SampleLaplandHeight(lx, lz);
+                    Node3D lmHost = new() { Name = $"Landmark_{assetId}", Position = new Vector3(lx, ly, lz), Rotation = new Vector3(0f, yaw, 0f) };
+                    detailsRoot.AddChild(lmHost);
+                    lmHost.AddChild(lmGlb);
+                    var lmCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, colSize.Y * 0.5f, 0f) };
+                    lmCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = colSize } });
+                    lmHost.AddChild(lmCol);
+                }
+            }
+        }
     }
 
     private void BuildRovakylaGeneratedAssetGallery(Node3D campRoot, Material stoneMat)
@@ -3165,12 +3298,12 @@ public partial class LaplandWorldBuilder : Node3D
             SpawnFireAndEmbersVfx(fire, new Vector3(0f, 0.22f, 0f), scale: 1.0f);
         }
 
-        // Grand Frozen Viking Longship ("Drakkar") locked into the western lake ice of Inarinlampi
+        // Grand Frozen Viking Longship ("Drakkar") locked atop the western lake ice of Inarinlampi (-0.32m ice sheet)
         Vector2 shipPos = FrozenTarnCenter + new Vector2(-14.5f, -10.5f);
         Node3D drakkar = new Node3D
         {
             Name = "FrozenVikingLongship",
-            Position = new Vector3(shipPos.X, -0.82f, shipPos.Y),
+            Position = new Vector3(shipPos.X, -0.34f, shipPos.Y),
             Rotation = new Vector3(0.05f, 0.58f, -0.09f)
         };
         tarnRoot.AddChild(drakkar);
@@ -3185,7 +3318,7 @@ public partial class LaplandWorldBuilder : Node3D
             hullBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(5.4f, 3.6f, 20.5f) } });
             drakkar.AddChild(hullBody);
 
-            // Heaved pressure-ice slabs bunched along both sides of the hull waterline (local Y = 0.58m ~ world Y = -0.24m).
+            // Heaved pressure-ice slabs bunched along both sides of the hull waterline.
             foreach (float sideSign in new[] { -1f, 1f })
             {
                 foreach (float zOff in new[] { -5.5f, 0f, 5.5f })
@@ -3194,7 +3327,7 @@ public partial class LaplandWorldBuilder : Node3D
                         drakkar,
                         new BoxMesh { Size = new Vector3(2.2f, 0.24f, 3.4f) },
                         iceSheetMat,
-                        new Vector3(sideSign * 2.45f, 0.62f, zOff),
+                        new Vector3(sideSign * 2.45f, 0.08f, zOff),
                         new Vector3(0.14f, sideSign * 0.24f, -sideSign * 0.34f),
                         withCollider: false);
                 }
@@ -3266,34 +3399,68 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D tower = new Node3D { Name = "KainuuWatchtowerRuin", Position = new Vector3(WatchtowerCenter.X, towerY, WatchtowerCenter.Y) };
         midRoot.AddChild(tower);
 
-        // Deep stone foundation plinth + crumbling stone walls & corner buttresses (leaving southern entryway open).
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(6.9f, 3.4f, 6.9f) }, stoneMat, new Vector3(0f, -1.55f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 9.6f, 1.6f) }, stoneMat, new Vector3(-2.6f, 3.4f, -2.6f), withCollider: true);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 8.2f, 1.6f) }, stoneMat, new Vector3(2.6f, 2.7f, -2.6f), withCollider: true);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 6.6f, 1.6f) }, stoneMat, new Vector3(-2.6f, 1.9f, 2.6f), withCollider: true);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 5.4f, 1.6f) }, stoneMat, new Vector3(2.6f, 1.3f, 2.6f), withCollider: true);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(4.2f, 7.2f, 0.9f) }, stoneMat, new Vector3(0f, 2.2f, -2.6f), withCollider: true);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.9f, 6.0f, 4.2f) }, stoneMat, new Vector3(-2.6f, 1.6f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.9f, 4.5f, 4.2f) }, stoneMat, new Vector3(2.6f, 0.85f, 0f), withCollider: true);
-
-        // Broken upper timber platform beams, crenellated corner merlons, outlaw banners, gate lintel & barricades.
-        var outlawBannerMat = new StandardMaterial3D { AlbedoColor = new Color(0.52f, 0.12f, 0.14f), Roughness = 0.85f };
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 0.95f, 0.95f) }, stoneMat, new Vector3(-2.6f, 8.65f, -2.6f), withCollider: false);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 0.85f, 0.95f) }, stoneMat, new Vector3(2.6f, 7.25f, -2.6f), withCollider: false);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(2.8f, 0.72f, 1.05f) }, stoneMat, new Vector3(0f, 3.65f, 2.6f), withCollider: false);
-        foreach (float bxSide in new[] { -1f, 1f })
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.KainuuStoneWatchtower, Vector3.One * 1.25f, "KainuuWatchtowerGlb") is { } towerGlb)
         {
-            // Hanging crimson outlaw war-banners on upper tower walls
-            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 2.45f, 0.08f) }, outlawBannerMat,
-                new Vector3(bxSide * 2.6f, 3.6f, 3.46f), withCollider: false);
-            // Spiked timber defensive barricades flanking the ruin entrance
-            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(3.2f, 1.1f, 0.36f) }, timberMat,
-                new Vector3(bxSide * 4.8f, 0.45f, 5.2f), new Vector3(0f, bxSide * -0.42f, 0f), withCollider: true);
+            towerGlb.Position = new Vector3(0f, -0.25f, 0f);
+            tower.AddChild(towerGlb);
+            var towerCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 4.2f, 0f) };
+            towerCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(6.8f, 8.8f, 6.8f) } });
+            tower.AddChild(towerCol);
+
+            foreach (float bxSide in new[] { -1f, 1f })
+            {
+                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.BarricadeChevalDeFrise, Vector3.One * 1.0f, $"KainuuBarricade_{bxSide}") is { } barGlb)
+                {
+                    barGlb.Position = new Vector3(bxSide * 4.8f, 0f, 5.2f);
+                    barGlb.Rotation = new Vector3(0f, bxSide * -0.42f, 0f);
+                    tower.AddChild(barGlb);
+                    var barCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(bxSide * 4.8f, 0.7f, 5.2f), Rotation = new Vector3(0f, bxSide * -0.42f, 0f) };
+                    barCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.4f, 1.4f, 0.8f) } });
+                    tower.AddChild(barCol);
+                }
+            }
         }
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.5f, -1.2f), new Vector3(0f, 0.08f, 0.06f), withCollider: false);
-        AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.6f, 1.0f), new Vector3(0f, -0.10f, -0.04f), withCollider: false);
+        else
+        {
+            // Deep stone foundation plinth + crumbling stone walls & corner buttresses (leaving southern entryway open).
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(6.9f, 3.4f, 6.9f) }, stoneMat, new Vector3(0f, -1.55f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 9.6f, 1.6f) }, stoneMat, new Vector3(-2.6f, 3.4f, -2.6f), withCollider: true);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 8.2f, 1.6f) }, stoneMat, new Vector3(2.6f, 2.7f, -2.6f), withCollider: true);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 6.6f, 1.6f) }, stoneMat, new Vector3(-2.6f, 1.9f, 2.6f), withCollider: true);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(1.6f, 5.4f, 1.6f) }, stoneMat, new Vector3(2.6f, 1.3f, 2.6f), withCollider: true);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(4.2f, 7.2f, 0.9f) }, stoneMat, new Vector3(0f, 2.2f, -2.6f), withCollider: true);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.9f, 6.0f, 4.2f) }, stoneMat, new Vector3(-2.6f, 1.6f, 0f), withCollider: true);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.9f, 4.5f, 4.2f) }, stoneMat, new Vector3(2.6f, 0.85f, 0f), withCollider: true);
+
+            // Broken upper timber platform beams, crenellated corner merlons, outlaw banners, gate lintel & barricades.
+            var outlawBannerMat = new StandardMaterial3D { AlbedoColor = new Color(0.52f, 0.12f, 0.14f), Roughness = 0.85f };
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 0.95f, 0.95f) }, stoneMat, new Vector3(-2.6f, 8.65f, -2.6f), withCollider: false);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 0.85f, 0.95f) }, stoneMat, new Vector3(2.6f, 7.25f, -2.6f), withCollider: false);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(2.8f, 0.72f, 1.05f) }, stoneMat, new Vector3(0f, 3.65f, 2.6f), withCollider: false);
+            foreach (float bxSide in new[] { -1f, 1f })
+            {
+                // Hanging crimson outlaw war-banners on upper tower walls
+                AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(0.95f, 2.45f, 0.08f) }, outlawBannerMat,
+                    new Vector3(bxSide * 2.6f, 3.6f, 3.46f), withCollider: false);
+                // Spiked timber defensive barricades flanking the ruin entrance
+                AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(3.2f, 1.1f, 0.36f) }, timberMat,
+                    new Vector3(bxSide * 4.8f, 0.45f, 5.2f), new Vector3(0f, bxSide * -0.42f, 0f), withCollider: true);
+            }
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.5f, -1.2f), new Vector3(0f, 0.08f, 0.06f), withCollider: false);
+            AddStaticBoxOrMesh(tower, new BoxMesh { Size = new Vector3(5.4f, 0.28f, 0.35f) }, timberMat, new Vector3(0f, 4.6f, 1.0f), new Vector3(0f, -0.10f, -0.04f), withCollider: false);
+        }
         float brazierGroundY = SampleLaplandHeight(WatchtowerCenter.X, WatchtowerCenter.Y + 4.6f) - towerY;
-        AddStaticBoxOrMesh(tower, new CylinderMesh { TopRadius = 0.55f, BottomRadius = 0.72f, Height = 0.35f }, emberMat, new Vector3(0f, brazierGroundY + 0.18f, 4.6f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronBrazierWarBeacon, Vector3.One * 0.90f, "KainuuWarBrazierGlb") is { } kainuuBrazierGlb)
+        {
+            kainuuBrazierGlb.Position = new Vector3(0f, brazierGroundY, 4.6f);
+            tower.AddChild(kainuuBrazierGlb);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(tower, new CylinderMesh { TopRadius = 0.55f, BottomRadius = 0.72f, Height = 0.35f }, emberMat, new Vector3(0f, brazierGroundY + 0.18f, 4.6f), withCollider: false);
+        }
         tower.AddChild(new OmniLight3D
         {
             LightColor = new Color(1.0f, 0.56f, 0.18f),
@@ -3341,11 +3508,24 @@ public partial class LaplandWorldBuilder : Node3D
             AddStaticBoxOrMesh(cave, new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.04f, Height = 0.62f }, antlerBoneMat, new Vector3(-3.15f, 2.38f, 2.9f), new Vector3(0f, 0f, -0.58f), withCollider: false);
         }
 
-        // Fallen mossy logs in Bear Woods.
+        // Fallen mossy logs in Bear Woods (Run 13 GLB when GPU active).
         float logY = SampleLaplandHeight(BearWoodsCenter.X + 2f, BearWoodsCenter.Y - 12f);
-        AddStaticBoxOrMesh(midRoot, new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.42f, Height = 6.5f }, timberMat,
-            new Vector3(BearWoodsCenter.X + 2f, logY + 0.34f, BearWoodsCenter.Y - 12f),
-            new Vector3(Mathf.Pi * 0.5f, 0.65f, 0f), withCollider: true);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FallenMossyPineLog, Vector3.One * 1.35f, "FallenPineLogGlb") is { } logGlb)
+        {
+            logGlb.Position = new Vector3(BearWoodsCenter.X + 2f, logY - 0.10f, BearWoodsCenter.Y - 12f);
+            logGlb.Rotation = new Vector3(0f, 0.65f, 0f);
+            midRoot.AddChild(logGlb);
+            var logCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(BearWoodsCenter.X + 2f, logY + 0.55f, BearWoodsCenter.Y - 12f), Rotation = new Vector3(0f, 0.65f, 0f) };
+            logCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(5.4f, 1.2f, 1.4f) } });
+            midRoot.AddChild(logCol);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(midRoot, new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.42f, Height = 6.5f }, timberMat,
+                new Vector3(BearWoodsCenter.X + 2f, logY + 0.34f, BearWoodsCenter.Y - 12f),
+                new Vector3(Mathf.Pi * 0.5f, 0.65f, 0f), withCollider: true);
+        }
     }
 
     private void BuildMustanevaMireAndSeitaCircle()
@@ -3772,11 +3952,37 @@ public partial class LaplandWorldBuilder : Node3D
                 new Vector3(sx + 1.1f, 0.20f, 7.6f), withCollider: false);
         }
 
-        // Stacked Bandit Ore Crates, Gold-Vein Quartz Boulder & Warm Campfire
-        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(1.05f, 0.92f, 1.05f) }, timberMat, new Vector3(5.2f, 0.46f, -3.5f), withCollider: true);
-        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.95f, 0.88f, 0.95f) }, darkWoodMat, new Vector3(6.4f, 0.44f, -2.9f), withCollider: true);
-        AddStaticBoxOrMesh(site, new SphereMesh { Radius = 1.65f, Height = 2.4f, RadialSegments = 9, Rings = 5 }, rockMat, new Vector3(7.5f, 0.72f, 3.2f), withCollider: true);
-        AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.55f, 0.75f, 0.35f) }, goldVeinMat, new Vector3(6.3f, 0.85f, 2.7f), new Vector3(0.3f, 0.4f, 0.2f), withCollider: false);
+        // Stacked Bandit Ore Crates, Gold-Vein Quartz Boulder, Loaded Minecart & Warm Campfire
+        if (hasGpu &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.OreMinecartLoaded, Vector3.One * 1.0f, "GoldMinecartGlb") is { } minecartGlb)
+        {
+            minecartGlb.Position = new Vector3(5.8f, 0f, -3.2f);
+            minecartGlb.Rotation = new Vector3(0f, -0.45f, 0f);
+            site.AddChild(minecartGlb);
+            var cartCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(5.8f, 0.60f, -3.2f) };
+            cartCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.6f, 1.2f, 1.5f) } });
+            site.AddChild(cartCol);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(1.05f, 0.92f, 1.05f) }, timberMat, new Vector3(5.2f, 0.46f, -3.5f), withCollider: true);
+            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.95f, 0.88f, 0.95f) }, darkWoodMat, new Vector3(6.4f, 0.44f, -2.9f), withCollider: true);
+        }
+
+        if (hasGpu &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.GoldVeinQuartzOutcrop, Vector3.One * 1.05f, "GoldVeinQuartzGlb") is { } quartzGlb)
+        {
+            quartzGlb.Position = new Vector3(7.5f, 0f, 3.2f);
+            site.AddChild(quartzGlb);
+            var quartzCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(7.5f, 0.95f, 3.2f) };
+            quartzCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.2f, 1.9f, 3.4f) } });
+            site.AddChild(quartzCol);
+        }
+        else
+        {
+            AddStaticBoxOrMesh(site, new SphereMesh { Radius = 1.65f, Height = 2.4f, RadialSegments = 9, Rings = 5 }, rockMat, new Vector3(7.5f, 0.72f, 3.2f), withCollider: true);
+            AddStaticBoxOrMesh(site, new BoxMesh { Size = new Vector3(0.55f, 0.75f, 0.35f) }, goldVeinMat, new Vector3(6.3f, 0.85f, 2.7f), new Vector3(0.3f, 0.4f, 0.2f), withCollider: false);
+        }
 
         if (hasGpu)
         {
@@ -4448,7 +4654,7 @@ void fragment() {
                 new Vector3(mx, my + 2.4f, mz), new Vector3(0f, -angle, 0f), withCollider: false);
         }
 
-        // Twin Frost-Fire Gate Braziers flanking the southern entrance to Vorna's Crucible
+        // Twin Frost-Fire Gate Braziers & Permafrost Crucible Obelisks flanking Vorna's Crucible + Northern Trophy Throne
         foreach (float sideSign in new[] { -1f, 1f })
         {
             float bx = sideSign * 6.4f;
@@ -4457,6 +4663,32 @@ void fragment() {
             AddStaticBoxOrMesh(arenaRoot, new CylinderMesh { TopRadius = 0.52f, BottomRadius = 0.68f, Height = 1.35f }, stoneMat,
                 new Vector3(bx, by + 0.65f, bz), withCollider: true);
             SpawnFireAndEmbersVfx(arenaRoot, new Vector3(bx, by + 1.38f, bz), scale: 1.05f, frostTint: true);
+
+            if (RenderingServer.GetRenderingDevice() != null &&
+                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.PermafrostCrucibleObelisk, Vector3.One * 1.15f, $"CrucibleObelisk_{sideSign}") is { } obeliskGlb)
+            {
+                float ox = sideSign * 9.8f;
+                float oz = CrucibleCenterZ + 15.2f;
+                float oy = SampleLaplandHeight(ox, oz);
+                obeliskGlb.Position = new Vector3(ox, oy, oz);
+                obeliskGlb.Rotation = new Vector3(0f, sideSign * -0.35f, 0f);
+                arenaRoot.AddChild(obeliskGlb);
+                var obeliskCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(ox, oy + 2.2f, oz) };
+                obeliskCol.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 1.1f, Height = 4.4f } });
+                arenaRoot.AddChild(obeliskCol);
+            }
+        }
+
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.VornaTrophyAntlerThrone, Vector3.One * 1.35f, "VornaThroneGlb") is { } throneGlb)
+        {
+            float tz = CrucibleCenterZ - 14.5f;
+            float ty = SampleLaplandHeight(0f, tz);
+            throneGlb.Position = new Vector3(0f, ty, tz);
+            arenaRoot.AddChild(throneGlb);
+            var throneCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, ty + 1.8f, tz) };
+            throneCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.4f, 3.6f, 3.4f) } });
+            arenaRoot.AddChild(throneCol);
         }
     }
 
@@ -5360,6 +5592,26 @@ void fog() {
             OmniRange = 22f,
             Position = new Vector3(0f, gateGroundY + 6.0f, RoutamuuriWallZ - 10f)
         });
+
+        // Twin Frozen Warden Statue Colossi flanking the Routamuuri Permafrost Gate approach
+        if (RenderingServer.GetRenderingDevice() != null)
+        {
+            foreach (float sideSign in new[] { -1f, 1f })
+            {
+                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FrozenWardenStatueColossus, Vector3.One * 1.45f, $"WardenColossus_{sideSign}") is { } colossusGlb)
+                {
+                    float cx = sideSign * 11.5f;
+                    float cz = RoutamuuriWallZ + 8.5f;
+                    float cy = SampleLaplandHeight(cx, cz);
+                    colossusGlb.Position = new Vector3(cx, cy, cz);
+                    colossusGlb.Rotation = new Vector3(0f, sideSign * -0.25f, 0f);
+                    wallRoot.AddChild(colossusGlb);
+                    var colBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(cx, cy + 3.2f, cz) };
+                    colBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.6f, 6.4f, 3.6f) } });
+                    wallRoot.AddChild(colBody);
+                }
+            }
+        }
     }
 
     private static void BuildIronDoorLeaf(

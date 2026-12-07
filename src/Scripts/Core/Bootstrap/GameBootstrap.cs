@@ -680,8 +680,10 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException("TeleportPlayerFromTownToSignpost did not place player beside target signpost.");
 				}
-				string sampleNarrationPath = ProjectSettings.GlobalizePath("res://Assets/Audio/Narration/story_prologue_routamuuri_s0_b0.mp3");
-				if (!File.Exists(sampleNarrationPath) || new FileInfo(sampleNarrationPath).Length < 1024)
+				const string sampleNarrationRes = "res://Assets/Audio/Narration/story_prologue_routamuuri_s0_b0.mp3";
+				bool hasSampleNarration = ResourceLoader.Exists(sampleNarrationRes) ||
+					(Godot.FileAccess.FileExists(sampleNarrationRes) && Godot.FileAccess.GetFileAsBytes(sampleNarrationRes).Length >= 1024);
+				if (!hasSampleNarration)
 				{
 					throw new InvalidOperationException("Studio neural narration MP3 asset missing or empty.");
 				}
@@ -730,8 +732,9 @@ namespace BeyondTheWall.Core.Bootstrap
 				};
 				foreach (string artRes in itemArtFiles)
 				{
-					string absArt = ProjectSettings.GlobalizePath(artRes);
-					if (!File.Exists(absArt) || new FileInfo(absArt).Length < 10_000)
+					bool hasArt = ResourceLoader.Exists(artRes) ||
+						(Godot.FileAccess.FileExists(artRes) && Godot.FileAccess.GetFileAsBytes(artRes).Length >= 10_000);
+					if (!hasArt)
 					{
 						throw new InvalidOperationException($"Missing or invalid painted Norse item illustration: {artRes}");
 					}
@@ -1217,9 +1220,9 @@ namespace BeyondTheWall.Core.Bootstrap
 					goldQuest.RewardMaterials.GetValueOrDefault("silver_gold_ore", 0) < 10 ||
 					!CraftingService.GetAllDiagrams().Any(d => d.DiagramId == "diag_kultajoki_gold_amulet") ||
 					NordicStoryCatalog.GetStoryForQuest("q_kultajoki_gold_rush") is not { Slides.Count: >= 3 } ||
-					!File.Exists(ProjectSettings.GlobalizePath("res://Assets/Storyboards/story_kultajoki_gold_camp.jpg")) ||
-					!File.Exists(ProjectSettings.GlobalizePath("res://Assets/Storyboards/story_kultajoki_bandit_ambush.jpg")) ||
-					!File.Exists(ProjectSettings.GlobalizePath("res://Assets/Audio/Narration/story_kultajoki_gold_s0_b0.mp3")))
+					!(ResourceLoader.Exists("res://Assets/Storyboards/story_kultajoki_gold_camp.jpg") || Godot.FileAccess.FileExists("res://Assets/Storyboards/story_kultajoki_gold_camp.jpg")) ||
+					!(ResourceLoader.Exists("res://Assets/Storyboards/story_kultajoki_bandit_ambush.jpg") || Godot.FileAccess.FileExists("res://Assets/Storyboards/story_kultajoki_bandit_ambush.jpg")) ||
+					!(ResourceLoader.Exists("res://Assets/Audio/Narration/story_kultajoki_gold_s0_b0.mp3") || Godot.FileAccess.FileExists("res://Assets/Audio/Narration/story_kultajoki_gold_s0_b0.mp3")))
 				{
 					throw new InvalidOperationException("Kultajoki Gold-Finders Quest, diagram, storyboards, or Harri narration clip missing.");
 				}
@@ -1287,7 +1290,7 @@ namespace BeyondTheWall.Core.Bootstrap
 				tacControl.QueueFree();
 				tacFreshMate.QueueFree();
 
-				// 35. Runtime GLB Pipeline: All 50 Colab/Hunyuan3D-2 Models Loadable with Smoothed Normals & PBR Textures
+				// 35. Runtime GLB Pipeline: All 170 Colab/Hunyuan3D-2 Models Loadable with Smoothed Normals & PBR Textures
 				if (!GeneratedAssetLibrary.VerifyAllAssetsLoadable(out string glbDiag))
 				{
 					throw new InvalidOperationException($"GeneratedAssetLibrary verification failed: {glbDiag}");
@@ -1298,12 +1301,18 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				GD.Print($"[SelfTest] Verified all {GeneratedAssetLibrary.AllAssetIds.Length} generated .glb assets: {glbDiag}");
 
-				// 36. Sculpted Enemy Archetypes: Verify all 6 D&D Monster Manual creatures and 3 Lapland beasts instantiate with sculpted GLBs, tactics & FrostTroll fire-suppression
+				// 36. Sculpted Enemy Archetypes: Verify all 15 combat enemy archetypes instantiate with sculpted GLBs, tactics & FrostTroll fire-suppression
 				EnemyArchetype[] monsterManualTypes =
 				{
 					EnemyArchetype.RabidTimberWolf,
 					EnemyArchetype.KontioBear,
 					EnemyArchetype.AhmaWolverine,
+					EnemyArchetype.OutlawHighwayman,
+					EnemyArchetype.VikingRaider,
+					EnemyArchetype.DraugrBerserker,
+					EnemyArchetype.LouhiCultist,
+					EnemyArchetype.RimeSwornGeneral,
+					EnemyArchetype.VornaGateWarden,
 					EnemyArchetype.IceMephit,
 					EnemyArchetype.WinterWolf,
 					EnemyArchetype.Owlbear,
@@ -1344,7 +1353,7 @@ namespace BeyondTheWall.Core.Bootstrap
 					}
 					mmProbe.QueueFree();
 				}
-				GD.Print("[SelfTest] Verified all 9 sculpted enemy archetypes with GeneratedMonsterGlb attachments (RabidTimberWolf, KontioBear, AhmaWolverine, IceMephit, WinterWolf, Owlbear, Banshee, FrostTroll, FrostGiant).");
+				GD.Print($"[SelfTest] Verified all {monsterManualTypes.Length} sculpted combat enemy archetypes with GeneratedMonsterGlb attachments.");
 
 				// 36b. Nordic Soundtrack Assets: Verify all 4 music tracks exist under res://Assets/Audio/Music/
 				if (!NordicAudioService.VerifyMusicAssetsPresent(out string musicDiag))

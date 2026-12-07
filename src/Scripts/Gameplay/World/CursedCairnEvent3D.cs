@@ -607,6 +607,7 @@ public partial class CursedCairnEvent3D : Node3D
                 isRare: spec.IsRare,
                 secondaryAffix: spec.SecondaryAffix,
                 rareTitle: spec.RareTitle);
+            mob.SetMeta("cursed_cairn_wave", true);
             host.AddChild(mob);
             mob.ForceEngagePlayer(AbandonRadiusMeters);
             _activeWaveEnemies.Add(mob);

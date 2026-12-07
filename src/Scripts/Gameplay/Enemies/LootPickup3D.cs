@@ -373,7 +373,7 @@ public partial class LootPickup3D : Node3D
         };
         _visualRoot.AddChild(haloRing);
 
-        // Rotating 3D drop prop at base.
+        // Rotating 3D drop prop at base (sculpted Run 17 GLB when GPU active).
         _propPivot = new Node3D
         {
             Name = "DropPropPivot",
@@ -381,30 +381,47 @@ public partial class LootPickup3D : Node3D
         };
         _visualRoot.AddChild(_propPivot);
 
-        StandardMaterial3D propMaterial = new StandardMaterial3D
+        (string dropAssetId, float dropScale) = Kind switch
         {
-            AlbedoColor = accentColor,
-            Metallic = Kind == LootDropKind.HealthPotion ? 0.15f : 0.72f,
-            Roughness = Kind == LootDropKind.HealthPotion ? 0.18f : 0.32f,
-            EmissionEnabled = true,
-            Emission = accentColor,
-            EmissionEnergyMultiplier = 0.85f
+            LootDropKind.Gold => (GeneratedAssetLibrary.GoldCoinPouchPile, 0.85f),
+            LootDropKind.HealthPotion => (GeneratedAssetLibrary.CrimsonHealthElixirFlask, 0.90f),
+            _ when Item?.Rarity >= ItemRarity.Legendary => (GeneratedAssetLibrary.LegendaryRunedCofferDrop, 0.72f),
+            _ => (GeneratedAssetLibrary.LeatherLootSatchelDrop, 0.85f)
         };
 
-        Mesh propMesh = Kind switch
+        if (RenderingServer.GetRenderingDevice() is not null &&
+            GeneratedAssetLibrary.InstantiateAsset(dropAssetId, Vector3.One * dropScale, "GeneratedLootGlb") is { } lootGlb)
         {
-            LootDropKind.Gold => new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.24f, Height = 0.12f, RadialSegments = 12 },
-            LootDropKind.HealthPotion => new CapsuleMesh { Radius = 0.13f, Height = 0.36f },
-            _ => new BoxMesh { Size = new Vector3(0.36f, 0.28f, 0.26f) }
-        };
+            lootGlb.Position = new Vector3(0f, -0.18f, 0f);
+            _propPivot.AddChild(lootGlb);
+        }
+        else
+        {
+            StandardMaterial3D propMaterial = new StandardMaterial3D
+            {
+                AlbedoColor = accentColor,
+                Metallic = Kind == LootDropKind.HealthPotion ? 0.15f : 0.72f,
+                Roughness = Kind == LootDropKind.HealthPotion ? 0.18f : 0.32f,
+                EmissionEnabled = true,
+                Emission = accentColor,
+                EmissionEnergyMultiplier = 0.85f
+            };
 
-        MeshInstance3D propInstance = new MeshInstance3D
-        {
-            Name = "DropMesh",
-            Mesh = propMesh,
-            MaterialOverride = propMaterial
-        };
-        _propPivot.AddChild(propInstance);
+            Mesh propMesh = Kind switch
+            {
+                LootDropKind.Gold => new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.24f, Height = 0.12f, RadialSegments = 12 },
+                LootDropKind.HealthPotion => new CapsuleMesh { Radius = 0.13f, Height = 0.36f },
+                _ => new BoxMesh { Size = new Vector3(0.36f, 0.28f, 0.26f) }
+            };
+
+            MeshInstance3D propInstance = new MeshInstance3D
+            {
+                Name = "DropMesh",
+                Mesh = propMesh,
+                MaterialOverride = propMaterial
+            };
+            _propPivot.AddChild(propInstance);
+        }
 
         if (Kind == LootDropKind.Equipment && Item is not null && Item.Rarity >= ItemRarity.Legendary)
         {

@@ -773,10 +773,21 @@ public partial class OccupiedStronghold3D : Node3D
         // 4. Personal Class Storage Strongbox at local (-8.2, 0, +3.2)
         Node3D stashRoot = new() { Name = "OutpostClassStrongbox", Position = new Vector3(-8.2f, 0f, 3.2f), Rotation = new Vector3(0f, 0.35f, 0f) };
         AddChild(stashRoot);
-        AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(1.85f, 0.65f, 1.25f) }, stoneMat, new Vector3(0f, 0.12f, 0f), withCollider: true);
-        AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(1.62f, 0.86f, 1.04f) }, timberMat, new Vector3(0f, 0.72f, 0f), withCollider: true);
-        AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(1.68f, 0.24f, 1.08f) }, darkTimberMat, new Vector3(0f, 1.22f, 0f), withCollider: false);
-        AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(0.28f, 0.30f, 0.10f) }, brassMat, new Vector3(0f, 1.02f, 0.54f), withCollider: false);
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ClassStrongbox, Vector3.One * 1.15f, "OutpostStrongboxGlb") is { } outpostStashGlb)
+        {
+            outpostStashGlb.Position = new Vector3(0f, 0.16f, 0f);
+            stashRoot.AddChild(outpostStashGlb);
+            var stashCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.55f, 0f) };
+            stashCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.65f, 1.1f, 1.15f) } });
+            stashRoot.AddChild(stashCol);
+        }
+        else
+        {
+            AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(1.85f, 0.65f, 1.25f) }, stoneMat, new Vector3(0f, 0.12f, 0f), withCollider: true);
+            AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(1.62f, 0.86f, 1.04f) }, timberMat, new Vector3(0f, 0.72f, 0f), withCollider: true);
+            AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(1.68f, 0.24f, 1.08f) }, darkTimberMat, new Vector3(0f, 1.22f, 0f), withCollider: false);
+            AddStaticPart(stashRoot, new BoxMesh { Size = new Vector3(0.28f, 0.30f, 0.10f) }, brassMat, new Vector3(0f, 1.02f, 0.54f), withCollider: false);
+        }
 
         _stashLockChains = new Node3D { Name = "StashOccupiedChains" };
         stashRoot.AddChild(_stashLockChains);
@@ -796,8 +807,20 @@ public partial class OccupiedStronghold3D : Node3D
         // 5. Occupied Criminal Banners vs. Liberated Warm Hearth Fires!
         _occupiedBannersRoot = new Node3D { Name = "OccupiedCriminalTotems" };
         AddChild(_occupiedBannersRoot);
-        AddStaticPart(_occupiedBannersRoot, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.14f, Height = 5.2f }, darkTimberMat, new Vector3(0f, 2.6f, 0f), withCollider: false);
-        AddStaticPart(_occupiedBannersRoot, new BoxMesh { Size = new Vector3(0.12f, 2.2f, 1.35f) }, crimsonBannerMat, new Vector3(0f, 3.8f, 0.72f), withCollider: false);
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.SkullBannerWarTotem, Vector3.One * 1.25f, "OccupiedTotemGlb") is { } totemGlb)
+        {
+            _occupiedBannersRoot.AddChild(totemGlb);
+        }
+        else
+        {
+            AddStaticPart(_occupiedBannersRoot, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.14f, Height = 5.2f }, darkTimberMat, new Vector3(0f, 2.6f, 0f), withCollider: false);
+            AddStaticPart(_occupiedBannersRoot, new BoxMesh { Size = new Vector3(0.12f, 2.2f, 1.35f) }, crimsonBannerMat, new Vector3(0f, 3.8f, 0.72f), withCollider: false);
+        }
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronBrazierWarBeacon, Vector3.One * 0.90f, "OccupiedBrazierGlb") is { } brazierGlb)
+        {
+            brazierGlb.Position = new Vector3(1.6f, 0f, 1.2f);
+            _occupiedBannersRoot.AddChild(brazierGlb);
+        }
         _occupiedBannersRoot.AddChild(new OmniLight3D
         {
             LightColor = new Color(1.0f, 0.26f, 0.20f),
@@ -805,6 +828,33 @@ public partial class OccupiedStronghold3D : Node3D
             OmniRange = 16.0f,
             Position = new Vector3(0f, 3.2f, 0f)
         });
+
+        // Sculpted Raider War Tents & Captive Cage inside perimeter
+        (float tx, float tz, float tyaw)[] tentPlacements =
+        {
+            (-14.5f, -2.5f, 0.52f),
+            (14.5f, -4.0f, -0.64f)
+        };
+        foreach ((float tx, float tz, float tyaw) in tentPlacements)
+        {
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.RaiderWarTentCanvas, Vector3.One * 0.95f, "RaiderTentGlb") is { } tentGlb)
+            {
+                tentGlb.Position = new Vector3(tx, 0f, tz);
+                tentGlb.Rotation = new Vector3(0f, tyaw, 0f);
+                AddChild(tentGlb);
+                var tentCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(tx, 1.4f, tz) };
+                tentCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.4f, 2.8f, 3.4f) } });
+                AddChild(tentCol);
+            }
+        }
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.CaptiveIronCageGibbet, Vector3.One * 1.0f, "CaptiveCageGlb") is { } cageGlb)
+        {
+            cageGlb.Position = new Vector3(-12.0f, 0f, 11.5f);
+            AddChild(cageGlb);
+            var cageCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(-12.0f, 1.3f, 11.5f) };
+            cageCol.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 1.05f, Height = 2.6f } });
+            AddChild(cageCol);
+        }
 
         _liberatedFiresRoot = new Node3D { Name = "LiberatedVillageHearths", Visible = false };
         AddChild(_liberatedFiresRoot);

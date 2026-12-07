@@ -69,6 +69,150 @@ public static class GeneratedAssetLibrary
     public const string ArcticMammoth = "r05_09_arctic_mammoth_game";
     public const string FrostTreant = "r05_10_frost_treant_game";
 
+    // Run 6 (Nordic Raiders, Cultists & Reindeer Mounts) assets
+    public const string OutlawHighwayman = "r06_01_outlaw_highwayman_game";
+    public const string VikingFjordRaider = "r06_02_viking_fjord_raider_game";
+    public const string VikingHuscarlShield = "r06_03_viking_huscarl_shield_game";
+    public const string LouhiFrostCultist = "r06_04_louhi_frost_cultist_game";
+    public const string RimeSwornGeneral = "r06_05_rime_sworn_general_game";
+    public const string ValkkoReindeerMount = "r06_06_valkko_reindeer_mount_game";
+    public const string ArmoredWarReindeer = "r06_07_armored_war_reindeer_game";
+    public const string OutlawArcher = "r06_08_outlaw_archer_game";
+    public const string SeitaShamanElder = "r06_09_seita_shaman_elder_game";
+    public const string BloodOathExecutioner = "r06_10_blood_oath_executioner_game";
+
+    // Run 7 (Heroes, Companion Classes & Rovakylä NPCs) assets
+    public const string TietajaSorcererHero = "r07_01_tietaja_sorcerer_hero_game";
+    public const string SoturiBerserkerAlt = "r07_02_soturi_berserker_alt_game";
+    public const string IlmariBlacksmithNpc = "r07_03_ilmari_blacksmith_npc_game";
+    public const string UkkoJoulupukkiNpc = "r07_04_ukko_joulupukki_npc_game";
+    public const string AinoHealerShamanNpc = "r07_05_aino_healer_shaman_npc_game";
+    public const string JarlElderChieftainNpc = "r07_06_jarl_elder_chieftain_npc_game";
+    public const string KultajokiProspectorNpc = "r07_07_kultajoki_prospector_npc_game";
+    public const string FrontierScoutRangerNpc = "r07_08_frontier_scout_ranger_npc_game";
+    public const string TavernSkaldBardNpc = "r07_09_tavern_skald_bard_npc_game";
+    public const string FrozenSeerOracleNpc = "r07_10_frozen_seer_oracle_npc_game";
+
+    // Run 8 (Nordic & Sampo Melee Weapons Arsenal) assets
+    public const string BeardedHandAxe = "r08_01_bearded_hand_axe_game";
+    public const string DaneGreataxe = "r08_02_dane_greataxe_game";
+    public const string UlfberhtLongsword = "r08_03_ulfberht_longsword_game";
+    public const string SeaxHuntingDagger = "r08_04_seax_hunting_dagger_game";
+    public const string IronWingedSpear = "r08_05_iron_winged_spear_game";
+    public const string FrostRuneGreatsword = "r08_06_frost_rune_greatsword_game";
+    public const string SampoForgedMaul = "r08_07_sampo_forged_maul_game";
+    public const string SpikedMorningstar = "r08_08_spiked_morningstar_game";
+    public const string JotunnFrostCleaver = "r08_09_jotunn_frost_cleaver_game";
+    public const string TwinCurvedRaiderBlades = "r08_10_twin_curved_raider_blades_game";
+
+    // Run 9 (Magic Staves, Shields & Sampo Quest Relics) assets
+    public const string BirchShamanStaff = "r09_01_birch_shaman_staff_game";
+    public const string FrostCrystalScepter = "r09_02_frost_crystal_scepter_game";
+    public const string ThunderAmberStaff = "r09_03_thunder_amber_staff_game";
+    public const string AntlerTotemFocus = "r09_04_antler_totem_focus_game";
+    public const string RuneEtchedWand = "r09_05_rune_etched_wand_game";
+    public const string IronRimmedRoundShield = "r09_06_iron_rimmed_round_shield_game";
+    public const string FrostKiteTowerShield = "r09_07_frost_kite_tower_shield_game";
+    public const string SampoFragmentRelic = "r09_08_sampo_fragment_relic_game";
+    public const string UkonkiviThunderStone = "r09_09_ukonkivi_thunder_stone_game";
+    public const string KorvatunturiSleighBell = "r09_10_korvatunturi_sleigh_bell_game";
+
+    // Run 10 (Rovakylä Village Buildings & Town Landmarks) assets
+    public const string NordicMeadHallLonghouse = "r10_01_nordic_mead_hall_longhouse_game";
+    public const string BlacksmithForgeHearth = "r10_02_blacksmith_forge_hearth_game";
+    public const string TimberSmithyPavilion = "r10_03_timber_smithy_pavilion_game";
+    public const string LaplandSaunaHut = "r10_04_lapland_sauna_hut_game";
+    public const string ElevatedFoodStorehouseAitta = "r10_05_elevated_food_storehouse_aitta_game";
+    public const string WoodenWatchtowerSmall = "r10_06_wooden_watchtower_small_game";
+    public const string PalisadeGatehouseArch = "r10_07_palisade_gatehouse_arch_game";
+    public const string ReindeerPaddockShelter = "r10_08_reindeer_paddock_shelter_game";
+    public const string CoveredMarketStall = "r10_09_covered_market_stall_game";
+    public const string WoodenPierBoathouse = "r10_10_wooden_pier_boathouse_game";
+
+    // Run 11 (Village, Smithy & Camp Environmental Props) assets
+    public const string TimberSupplyHandcart = "r11_01_timber_supply_handcart_game";
+    public const string WolfPeltDryingRack = "r11_02_wolf_pelt_drying_rack_game";
+    public const string ChoppingBlockWithAxe = "r11_03_chopping_block_with_axe_game";
+    public const string WhetstoneGrindstone = "r11_04_whetstone_grindstone_game";
+    public const string LeatherForgeBellows = "r11_05_leather_forge_bellows_game";
+    public const string IronCauldronCampfire = "r11_06_iron_cauldron_campfire_game";
+    public const string WeaponAndArmorRack = "r11_07_weapon_and_armor_rack_game";
+    public const string StackedFirewoodShelter = "r11_08_stacked_firewood_shelter_game";
+    public const string NordicFeastTableBench = "r11_09_nordic_feast_table_bench_game";
+    public const string HangingIronLanternPost = "r11_10_hanging_iron_lantern_post_game";
+
+    // Run 12 (Occupied Strongholds & Outpost Fortifications) assets
+    public const string KainuuStoneWatchtower = "r12_01_kainuu_stone_watchtower_game";
+    public const string SpikedTimberPalisadeWall = "r12_02_spiked_timber_palisade_wall_game";
+    public const string RaiderWarTentCanvas = "r12_03_raider_war_tent_canvas_game";
+    public const string IronBrazierWarBeacon = "r12_04_iron_brazier_war_beacon_game";
+    public const string SkullBannerWarTotem = "r12_05_skull_banner_war_totem_game";
+    public const string BarricadeChevalDeFrise = "r12_06_barricade_cheval_de_frise_game";
+    public const string IronMineTunnelPortal = "r12_07_iron_mine_tunnel_portal_game";
+    public const string OreMinecartLoaded = "r12_08_ore_minecart_loaded_game";
+    public const string WoodenGuardCatwalk = "r12_09_wooden_guard_catwalk_game";
+    public const string CaptiveIronCageGibbet = "r12_10_captive_iron_cage_gibbet_game";
+
+    // Run 13 (Finnish Lapland Trees, Ruska Birch & Mire Flora) assets
+    public const string RuskaGoldenBirchTree = "r13_01_ruska_golden_birch_tree_game";
+    public const string GnarledScotsPineTree = "r13_02_gnarled_scots_pine_tree_game";
+    public const string DeadMireSnagTree = "r13_03_dead_mire_snag_tree_game";
+    public const string SnowBentDwarfSpruce = "r13_04_snow_bent_dwarf_spruce_game";
+    public const string FallenMossyPineLog = "r13_05_fallen_mossy_pine_log_game";
+    public const string ArcticJuniperBush = "r13_06_arctic_juniper_bush_game";
+    public const string FrozenReedCluster = "r13_07_frozen_reed_cluster_game";
+    public const string GlowingFrostMushroomCluster = "r13_08_glowing_frost_mushroom_cluster_game";
+    public const string AncientHollowOakStump = "r13_09_ancient_hollow_oak_stump_game";
+    public const string CorruptedBlightTree = "r13_10_corrupted_blight_tree_game";
+
+    // Run 14 (Lapland Boulders, Bridges, Barrow Ruins & Cliffs) assets
+    public const string ArchedTimberRiverBridge = "r14_01_arched_timber_river_bridge_game";
+    public const string MossyGraniteBoulderCluster = "r14_02_mossy_granite_boulder_cluster_game";
+    public const string JaggedPermafrostIceSpire = "r14_03_jagged_permafrost_ice_spire_game";
+    public const string GoldVeinQuartzOutcrop = "r14_04_gold_vein_quartz_outcrop_game";
+    public const string AncientBarrowMoundEntrance = "r14_05_ancient_barrow_mound_entrance_game";
+    public const string CrumbledStoneWallRuin = "r14_06_crumbled_stone_wall_ruin_game";
+    public const string RunicRoadsideSignpost = "r14_07_runic_roadside_signpost_game";
+    public const string WoodenMireBoardwalkSection = "r14_08_wooden_mire_boardwalk_section_game";
+    public const string NordicStoneOfferingAltar = "r14_09_nordic_stone_offering_altar_game";
+    public const string FrozenWaterfallIceCliff = "r14_10_frozen_waterfall_ice_cliff_game";
+
+    // Run 15 (Elder Challenge Rifts & Barrow Dungeon Interior) assets
+    public const string ElderRiftPortalObelisk = "r15_01_elder_rift_portal_obelisk_game";
+    public const string CarvedDraugrSarcophagus = "r15_02_carved_draugr_sarcophagus_game";
+    public const string CryptSkullPillar = "r15_03_crypt_skull_pillar_game";
+    public const string FrozenIronPortcullisGate = "r15_04_frozen_iron_portcullis_gate_game";
+    public const string GoldenMasteryChest = "r15_05_golden_mastery_chest_game";
+    public const string CursedSoulBrazier = "r15_06_cursed_soul_brazier_game";
+    public const string AncientStoneThrone = "r15_07_ancient_stone_throne_game";
+    public const string RitualBloodFontBasin = "r15_08_ritual_blood_font_basin_game";
+    public const string HangingChainCage = "r15_09_hanging_chain_cage_game";
+    public const string CrackedRuneFloorPedestal = "r15_10_cracked_rune_floor_pedestal_game";
+
+    // Run 16 (Routamuuri Black Wall & Vorna Crucible Gate) assets
+    public const string RoutamuuriGateDoors = "r16_01_routamuuri_gate_doors_game";
+    public const string RoutamuuriBastionTower = "r16_02_routamuuri_bastion_tower_game";
+    public const string BlackStoneWallSegment = "r16_03_black_stone_wall_segment_game";
+    public const string FrozenWardenStatueColossus = "r16_04_frozen_warden_statue_colossus_game";
+    public const string PermafrostCrucibleObelisk = "r16_05_permafrost_crucible_obelisk_game";
+    public const string IceChainedIronAnchor = "r16_06_ice_chained_iron_anchor_game";
+    public const string ShatteredFrostMonolith = "r16_07_shattered_frost_monolith_game";
+    public const string AncientWarHornPedestal = "r16_08_ancient_war_horn_pedestal_game";
+    public const string GlacialCrevasseBridge = "r16_09_glacial_crevasse_bridge_game";
+    public const string VornaTrophyAntlerThrone = "r16_10_vorna_trophy_antler_throne_game";
+
+    // Run 17 (Act II Teasers, World Loot Pickups & Crafting Ores) assets
+    public const string FrostCrystalCitadelSpire = "r17_01_frost_crystal_citadel_spire_game";
+    public const string JotunnIceTotemPillar = "r17_02_jotunn_ice_totem_pillar_game";
+    public const string SunkenLongshipMastWreck = "r17_03_sunken_longship_mast_wreck_game";
+    public const string LeatherLootSatchelDrop = "r17_04_leather_loot_satchel_drop_game";
+    public const string LegendaryRunedCofferDrop = "r17_05_legendary_runed_coffer_drop_game";
+    public const string CrimsonHealthElixirFlask = "r17_06_crimson_health_elixir_flask_game";
+    public const string FrostQuartzGemCluster = "r17_07_frost_quartz_gem_cluster_game";
+    public const string BogIronIngotStack = "r17_08_bog_iron_ingot_stack_game";
+    public const string GoldCoinPouchPile = "r17_09_gold_coin_pouch_pile_game";
+    public const string AncientCraftingScrollCase = "r17_10_ancient_crafting_scroll_case_game";
+
     public static readonly string[] AllAssetIds =
     {
         SeitaRunestone,
@@ -120,7 +264,127 @@ public static class GeneratedAssetLibrary
         WerebearGuardian,
         Manticore,
         ArcticMammoth,
-        FrostTreant
+        FrostTreant,
+        OutlawHighwayman,
+        VikingFjordRaider,
+        VikingHuscarlShield,
+        LouhiFrostCultist,
+        RimeSwornGeneral,
+        ValkkoReindeerMount,
+        ArmoredWarReindeer,
+        OutlawArcher,
+        SeitaShamanElder,
+        BloodOathExecutioner,
+        TietajaSorcererHero,
+        SoturiBerserkerAlt,
+        IlmariBlacksmithNpc,
+        UkkoJoulupukkiNpc,
+        AinoHealerShamanNpc,
+        JarlElderChieftainNpc,
+        KultajokiProspectorNpc,
+        FrontierScoutRangerNpc,
+        TavernSkaldBardNpc,
+        FrozenSeerOracleNpc,
+        BeardedHandAxe,
+        DaneGreataxe,
+        UlfberhtLongsword,
+        SeaxHuntingDagger,
+        IronWingedSpear,
+        FrostRuneGreatsword,
+        SampoForgedMaul,
+        SpikedMorningstar,
+        JotunnFrostCleaver,
+        TwinCurvedRaiderBlades,
+        BirchShamanStaff,
+        FrostCrystalScepter,
+        ThunderAmberStaff,
+        AntlerTotemFocus,
+        RuneEtchedWand,
+        IronRimmedRoundShield,
+        FrostKiteTowerShield,
+        SampoFragmentRelic,
+        UkonkiviThunderStone,
+        KorvatunturiSleighBell,
+        NordicMeadHallLonghouse,
+        BlacksmithForgeHearth,
+        TimberSmithyPavilion,
+        LaplandSaunaHut,
+        ElevatedFoodStorehouseAitta,
+        WoodenWatchtowerSmall,
+        PalisadeGatehouseArch,
+        ReindeerPaddockShelter,
+        CoveredMarketStall,
+        WoodenPierBoathouse,
+        TimberSupplyHandcart,
+        WolfPeltDryingRack,
+        ChoppingBlockWithAxe,
+        WhetstoneGrindstone,
+        LeatherForgeBellows,
+        IronCauldronCampfire,
+        WeaponAndArmorRack,
+        StackedFirewoodShelter,
+        NordicFeastTableBench,
+        HangingIronLanternPost,
+        KainuuStoneWatchtower,
+        SpikedTimberPalisadeWall,
+        RaiderWarTentCanvas,
+        IronBrazierWarBeacon,
+        SkullBannerWarTotem,
+        BarricadeChevalDeFrise,
+        IronMineTunnelPortal,
+        OreMinecartLoaded,
+        WoodenGuardCatwalk,
+        CaptiveIronCageGibbet,
+        RuskaGoldenBirchTree,
+        GnarledScotsPineTree,
+        DeadMireSnagTree,
+        SnowBentDwarfSpruce,
+        FallenMossyPineLog,
+        ArcticJuniperBush,
+        FrozenReedCluster,
+        GlowingFrostMushroomCluster,
+        AncientHollowOakStump,
+        CorruptedBlightTree,
+        ArchedTimberRiverBridge,
+        MossyGraniteBoulderCluster,
+        JaggedPermafrostIceSpire,
+        GoldVeinQuartzOutcrop,
+        AncientBarrowMoundEntrance,
+        CrumbledStoneWallRuin,
+        RunicRoadsideSignpost,
+        WoodenMireBoardwalkSection,
+        NordicStoneOfferingAltar,
+        FrozenWaterfallIceCliff,
+        ElderRiftPortalObelisk,
+        CarvedDraugrSarcophagus,
+        CryptSkullPillar,
+        FrozenIronPortcullisGate,
+        GoldenMasteryChest,
+        CursedSoulBrazier,
+        AncientStoneThrone,
+        RitualBloodFontBasin,
+        HangingChainCage,
+        CrackedRuneFloorPedestal,
+        RoutamuuriGateDoors,
+        RoutamuuriBastionTower,
+        BlackStoneWallSegment,
+        FrozenWardenStatueColossus,
+        PermafrostCrucibleObelisk,
+        IceChainedIronAnchor,
+        ShatteredFrostMonolith,
+        AncientWarHornPedestal,
+        GlacialCrevasseBridge,
+        VornaTrophyAntlerThrone,
+        FrostCrystalCitadelSpire,
+        JotunnIceTotemPillar,
+        SunkenLongshipMastWreck,
+        LeatherLootSatchelDrop,
+        LegendaryRunedCofferDrop,
+        CrimsonHealthElixirFlask,
+        FrostQuartzGemCluster,
+        BogIronIngotStack,
+        GoldCoinPouchPile,
+        AncientCraftingScrollCase
     };
 
     private const string GeneratedBaseResPath = "res://Assets/Models/Generated/";
@@ -213,30 +477,34 @@ public static class GeneratedAssetLibrary
         }
 
         string resPath = $"{GeneratedBaseResPath}{assetId}.glb";
-        if (!FileAccess.FileExists(resPath))
+        Node? root = null;
+
+        // Raw .glb bytes are present in dev workspace; exported .pck builds remap .glb -> imported PackedScene (.scn).
+        if (FileAccess.FileExists(resPath))
         {
-            _cache[assetId] = null;
-            return null;
+            byte[] bytes = FileAccess.GetFileAsBytes(resPath);
+            if (bytes.Length > 0)
+            {
+                using var doc = new GltfDocument();
+                using var state = new GltfState();
+                Error err = doc.AppendFromBuffer(bytes, string.Empty, state);
+                if (err == Error.Ok)
+                {
+                    root = doc.GenerateScene(state);
+                }
+                else
+                {
+                    GD.PushWarning($"[GeneratedAssetLibrary] AppendFromBuffer failed for {resPath}: {err}");
+                }
+            }
         }
 
-        byte[] bytes = FileAccess.GetFileAsBytes(resPath);
-        if (bytes.Length == 0)
+        if (root is null && ResourceLoader.Exists(resPath))
         {
-            _cache[assetId] = null;
-            return null;
+            PackedScene? packed = ResourceLoader.Load<PackedScene>(resPath);
+            root = packed?.Instantiate();
         }
 
-        using var doc = new GltfDocument();
-        using var state = new GltfState();
-        Error err = doc.AppendFromBuffer(bytes, string.Empty, state);
-        if (err != Error.Ok)
-        {
-            GD.PushWarning($"[GeneratedAssetLibrary] AppendFromBuffer failed for {resPath}: {err}");
-            _cache[assetId] = null;
-            return null;
-        }
-
-        Node? root = doc.GenerateScene(state);
         if (root is null)
         {
             _cache[assetId] = null;
@@ -271,8 +539,8 @@ public static class GeneratedAssetLibrary
                 }
 
                 Material? rawMat = mi.GetActiveMaterial(s) ?? mi.Mesh.SurfaceGetMaterial(s);
-                Texture2D? albedoTex = rawMat is BaseMaterial3D baseMat ? baseMat.AlbedoTexture : null;
-                StandardMaterial3D tunedMat = BuildEnhancedMaterial(assetId, albedoTex);
+                BaseMaterial3D? rawBaseMat = rawMat as BaseMaterial3D;
+                StandardMaterial3D tunedMat = BuildEnhancedMaterial(assetId, rawBaseMat);
                 parts.Add(new CachedSurfacePart(smoothed, tunedMat, relativeXform));
             }
         }
@@ -415,8 +683,9 @@ public static class GeneratedAssetLibrary
         list.Add(faceIdx);
     }
 
-    private static StandardMaterial3D BuildEnhancedMaterial(string assetId, Texture2D? albedoTex)
+    private static StandardMaterial3D BuildEnhancedMaterial(string assetId, BaseMaterial3D? rawBaseMat)
     {
+        Texture2D? albedoTex = rawBaseMat?.AlbedoTexture;
         (float metallic, float roughness, float specular, bool doubleSided) = assetId switch
         {
             BogIronWarhammer or SoturiWarriorApose or VornaIronAntleredWarden => (0.36f, 0.48f, 0.62f, assetId != BogIronWarhammer),
@@ -440,6 +709,63 @@ public static class GeneratedAssetLibrary
             DireTimberWolf or KontioGrizzlyBear or AhmaWolverine or SaberToothedTiger or ArcticMammoth => (0.02f, 0.85f, 0.32f, true),
             GiantElk or WerewolfBerserker or Manticore => (0.05f, 0.78f, 0.38f, true),
             WerebearGuardian => (0.14f, 0.72f, 0.44f, true),
+
+            // Run 06 — Raiders, Cultists & Reindeer Mounts
+            VikingHuscarlShield or RimeSwornGeneral or ArmoredWarReindeer or BloodOathExecutioner => (0.34f, 0.48f, 0.60f, true),
+            OutlawHighwayman or VikingFjordRaider or OutlawArcher => (0.20f, 0.64f, 0.48f, true),
+            LouhiFrostCultist or SeitaShamanElder => (0.08f, 0.76f, 0.42f, true),
+            ValkkoReindeerMount => (0.02f, 0.84f, 0.34f, true),
+
+            // Run 07 — Heroes & Rovakylä NPCs
+            SoturiBerserkerAlt or JarlElderChieftainNpc => (0.26f, 0.54f, 0.56f, true),
+            IlmariBlacksmithNpc => (0.24f, 0.60f, 0.50f, true),
+            TietajaSorcererHero or FrozenSeerOracleNpc or AinoHealerShamanNpc or UkkoJoulupukkiNpc
+                or KultajokiProspectorNpc or FrontierScoutRangerNpc or TavernSkaldBardNpc => (0.08f, 0.76f, 0.40f, true),
+
+            // Run 08 & 09 — Weapons, Staves, Shields & Relics
+            BeardedHandAxe or DaneGreataxe or UlfberhtLongsword or SeaxHuntingDagger or IronWingedSpear
+                or FrostRuneGreatsword or SampoForgedMaul or SpikedMorningstar or JotunnFrostCleaver
+                or TwinCurvedRaiderBlades or IronRimmedRoundShield or FrostKiteTowerShield => (0.52f, 0.36f, 0.68f, true),
+            BirchShamanStaff or FrostCrystalScepter or ThunderAmberStaff or AntlerTotemFocus
+                or RuneEtchedWand or SampoFragmentRelic or UkonkiviThunderStone or KorvatunturiSleighBell => (0.28f, 0.42f, 0.62f, true),
+
+            // Run 10–12 — Village Architecture, Camp Props & Strongholds
+            BlacksmithForgeHearth or HangingIronLanternPost or IronBrazierWarBeacon
+                or IronCauldronCampfire or WeaponAndArmorRack or CaptiveIronCageGibbet
+                or OreMinecartLoaded => (0.32f, 0.50f, 0.56f, true),
+            NordicMeadHallLonghouse or TimberSmithyPavilion or LaplandSaunaHut or ElevatedFoodStorehouseAitta
+                or WoodenWatchtowerSmall or PalisadeGatehouseArch or ReindeerPaddockShelter
+                or CoveredMarketStall or WoodenPierBoathouse or TimberSupplyHandcart or WolfPeltDryingRack
+                or ChoppingBlockWithAxe or WhetstoneGrindstone or LeatherForgeBellows
+                or StackedFirewoodShelter or NordicFeastTableBench or KainuuStoneWatchtower
+                or SpikedTimberPalisadeWall or RaiderWarTentCanvas or SkullBannerWarTotem
+                or BarricadeChevalDeFrise or IronMineTunnelPortal or WoodenGuardCatwalk => (0.08f, 0.78f, 0.38f, true),
+
+            // Run 13–14 — Lapland Flora, Bridges & Terrain Ruins
+            RuskaGoldenBirchTree or GnarledScotsPineTree or DeadMireSnagTree or SnowBentDwarfSpruce
+                or FallenMossyPineLog or ArcticJuniperBush or FrozenReedCluster
+                or GlowingFrostMushroomCluster or AncientHollowOakStump or CorruptedBlightTree => (0.02f, 0.86f, 0.28f, true),
+            JaggedPermafrostIceSpire or FrozenWaterfallIceCliff => (0.14f, 0.34f, 0.68f, true),
+            GoldVeinQuartzOutcrop => (0.28f, 0.48f, 0.58f, true),
+            ArchedTimberRiverBridge or MossyGraniteBoulderCluster or AncientBarrowMoundEntrance
+                or CrumbledStoneWallRuin or RunicRoadsideSignpost or WoodenMireBoardwalkSection
+                or NordicStoneOfferingAltar => (0.08f, 0.78f, 0.40f, true),
+
+            // Run 15–16 — Challenge Rifts & Routamuuri Gate
+            GoldenMasteryChest or FrozenIronPortcullisGate or HangingChainCage
+                or RoutamuuriGateDoors or IceChainedIronAnchor => (0.42f, 0.40f, 0.64f, true),
+            ElderRiftPortalObelisk or CarvedDraugrSarcophagus or CryptSkullPillar or CursedSoulBrazier
+                or AncientStoneThrone or RitualBloodFontBasin or CrackedRuneFloorPedestal
+                or RoutamuuriBastionTower or BlackStoneWallSegment or FrozenWardenStatueColossus
+                or PermafrostCrucibleObelisk or ShatteredFrostMonolith or AncientWarHornPedestal
+                or GlacialCrevasseBridge or VornaTrophyAntlerThrone => (0.16f, 0.60f, 0.50f, true),
+
+            // Run 17 — Act II Landmarks, Loot Pickups & Crafting Drops
+            FrostCrystalCitadelSpire or JotunnIceTotemPillar or FrostQuartzGemCluster => (0.20f, 0.36f, 0.68f, true),
+            LegendaryRunedCofferDrop or GoldCoinPouchPile or BogIronIngotStack => (0.48f, 0.38f, 0.66f, true),
+            CrimsonHealthElixirFlask => (0.18f, 0.24f, 0.72f, true),
+            SunkenLongshipMastWreck or LeatherLootSatchelDrop or AncientCraftingScrollCase => (0.10f, 0.72f, 0.42f, true),
+
             _ => (0.10f, 0.72f, 0.42f, false)
         };
 
@@ -452,6 +778,35 @@ public static class GeneratedAssetLibrary
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
             CullMode = doubleSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back
         };
+
+        // Preserve full PBR maps embedded in GLB/PackedScene materials (ready for Hunyuan3D-2.1 Normal/Metallic/Roughness/AO passes).
+        if (rawBaseMat is not null)
+        {
+            if (rawBaseMat.NormalTexture is not null)
+            {
+                mat.NormalEnabled = true;
+                mat.NormalTexture = rawBaseMat.NormalTexture;
+                mat.NormalScale = rawBaseMat.NormalScale;
+            }
+            if (rawBaseMat.RoughnessTexture is not null)
+            {
+                mat.RoughnessTexture = rawBaseMat.RoughnessTexture;
+                mat.RoughnessTextureChannel = rawBaseMat.RoughnessTextureChannel;
+                mat.Roughness = 1.0f;
+            }
+            if (rawBaseMat.MetallicTexture is not null)
+            {
+                mat.MetallicTexture = rawBaseMat.MetallicTexture;
+                mat.MetallicTextureChannel = rawBaseMat.MetallicTextureChannel;
+                mat.Metallic = 1.0f;
+            }
+            if (rawBaseMat.AOTexture is not null)
+            {
+                mat.AOEnabled = true;
+                mat.AOTexture = rawBaseMat.AOTexture;
+                mat.AOTextureChannel = rawBaseMat.AOTextureChannel;
+            }
+        }
 
         if (RenderingServer.GetRenderingDevice() != null && albedoTex is not null)
         {
@@ -515,9 +870,18 @@ public static class GeneratedAssetLibrary
     {
         bool isCyanRuneAsset = assetId is SeitaRunestone or BogIronWarhammer or VornaIronAntleredWarden
             or RunicTreasureCache or GraniteWaystoneArch or DraugrFrostChampion or VornaWardenV2Sharp
-            or WraithReaper;
-        bool isRedRuneAsset = assetId is CursedAntlerCairn or NeedleBlight or FrostTreant;
-        bool isWarmGlowAsset = assetId is HirsiLogCabin or Remorhaz;
+            or WraithReaper or LouhiFrostCultist or RimeSwornGeneral or SeitaShamanElder
+            or TietajaSorcererHero or FrozenSeerOracleNpc or FrostRuneGreatsword or SampoForgedMaul
+            or JotunnFrostCleaver or FrostCrystalScepter or RuneEtchedWand or FrostKiteTowerShield
+            or SampoFragmentRelic or UkonkiviThunderStone or GlowingFrostMushroomCluster
+            or ElderRiftPortalObelisk or CursedSoulBrazier or CrackedRuneFloorPedestal
+            or RoutamuuriGateDoors or PermafrostCrucibleObelisk or ShatteredFrostMonolith
+            or FrostCrystalCitadelSpire or FrostQuartzGemCluster;
+        bool isRedRuneAsset = assetId is CursedAntlerCairn or NeedleBlight or FrostTreant
+            or CrimsonHealthElixirFlask or RitualBloodFontBasin or CorruptedBlightTree;
+        bool isWarmGlowAsset = assetId is HirsiLogCabin or Remorhaz or ThunderAmberStaff
+            or BlacksmithForgeHearth or IronCauldronCampfire or HangingIronLanternPost
+            or IronBrazierWarBeacon or GoldenMasteryChest or LegendaryRunedCofferDrop or GoldVeinQuartzOutcrop;
         bool isVioletWispAsset = assetId == WillOWisp;
         if (!isCyanRuneAsset && !isRedRuneAsset && !isWarmGlowAsset && !isVioletWispAsset)
         {

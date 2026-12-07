@@ -735,7 +735,9 @@ public partial class StoryScreenOverlay : Control
     private static string? ResolveSlideCinematicPath(string storyId, int slideIndex, int beatIndex, StoryIllustrationKind kind)
     {
         static bool Exists(string resPath) =>
-            System.IO.File.Exists(ProjectSettings.GlobalizePath(resPath)) || FileAccess.FileExists(resPath);
+            ResourceLoader.Exists(resPath) ||
+            System.IO.File.Exists(ProjectSettings.GlobalizePath(resPath)) ||
+            FileAccess.FileExists(resPath);
 
         for (int b = beatIndex; b >= 0; b--)
         {

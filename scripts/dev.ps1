@@ -286,7 +286,7 @@ function Invoke-WindowsReleaseExport([string]$GodotConsoleExe) {
         $proc = Start-Process -FilePath $GodotConsoleExe -ArgumentList $argStr -WorkingDirectory $SrcDir `
             -RedirectStandardOutput $exportOutLog -RedirectStandardError $exportErrLog -NoNewWindow -PassThru
 
-        $deadline = (Get-Date).AddSeconds(300)
+        $deadline = (Get-Date).AddSeconds(600)
         $stableSince = $null
         $lastSizes = ""
         $hungAfterSavepack = $false

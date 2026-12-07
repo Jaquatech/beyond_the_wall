@@ -921,16 +921,29 @@ public partial class ChallengeDungeonArena3D : Node3D
             EmissionEnergyMultiplier = 2.6f
         };
 
-        // Torches at major crossroads & winding canyons
+        // Torches at major crossroads & winding canyons (sculpted Run 15 Cursed Soul Braziers when GPU active)
         foreach (Vector2 tl in _torchPositionsLocal)
         {
             float tx = ArenaCenterX + tl.X;
             float tz = ArenaCenterZ + tl.Y;
             float ty = SampleHeight(tx, tz);
-            AddPropMeshTo(this, new CylinderMesh { TopRadius = 0.24f, BottomRadius = 0.34f, Height = 1.4f },
-                NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(tx, ty + 0.7f, tz), withCollider: true);
-            AddPropMeshTo(this, new SphereMesh { Radius = 0.24f }, brazierFlameMat,
-                new Vector3(tx, ty + 1.52f, tz), withCollider: false);
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.CursedSoulBrazier, Vector3.One * 0.90f, "CursedSoulBrazierGlb") is { } brazierGlb)
+            {
+                brazierGlb.Position = new Vector3(tx, ty, tz);
+                AddChild(brazierGlb);
+                _extraNodes.Add(brazierGlb);
+                var bCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(tx, ty + 0.95f, tz) };
+                bCol.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.65f, Height = 1.9f } });
+                AddChild(bCol);
+                _extraNodes.Add(bCol);
+            }
+            else
+            {
+                AddPropMeshTo(this, new CylinderMesh { TopRadius = 0.24f, BottomRadius = 0.34f, Height = 1.4f },
+                    NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(tx, ty + 0.7f, tz), withCollider: true);
+                AddPropMeshTo(this, new SphereMesh { Radius = 0.24f }, brazierFlameMat,
+                    new Vector3(tx, ty + 1.52f, tz), withCollider: false);
+            }
             AddChild(new OmniLight3D
             {
                 LightColor = new Color(1.0f, 0.68f, 0.28f),
@@ -938,6 +951,36 @@ public partial class ChallengeDungeonArena3D : Node3D
                 OmniRange = 15f,
                 Position = new Vector3(tx, ty + 2.0f, tz)
             });
+        }
+
+        // Boss Sanctum Floor Medallion + Back Rim Ancient Stone Throne & Crypt Skull Pillars (outside central combat lane)
+        Vector2 sanctumOutward = _bossLocal.LengthSquared() > 0.01f ? _bossLocal.Normalized() : Vector2.Up;
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.CrackedRuneFloorPedestal, Vector3.One * 1.25f, "BossFloorPedestalGlb") is { } floorPedestalGlb)
+        {
+            floorPedestalGlb.Position = new Vector3(BossSanctumWorldPosition.X, BossSanctumWorldPosition.Y - 0.55f, BossSanctumWorldPosition.Z);
+            AddChild(floorPedestalGlb);
+            _extraNodes.Add(floorPedestalGlb);
+        }
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.AncientStoneThrone, Vector3.One * 1.15f, "SanctumThroneGlb") is { } sanctumThroneGlb)
+        {
+            float trx = BossSanctumWorldPosition.X + sanctumOutward.X * 15.5f;
+            float trz = BossSanctumWorldPosition.Z + sanctumOutward.Y * 15.5f;
+            sanctumThroneGlb.Position = new Vector3(trx, SampleHeight(trx, trz), trz);
+            sanctumThroneGlb.Rotation = new Vector3(0f, MathF.Atan2(-sanctumOutward.X, -sanctumOutward.Y), 0f);
+            AddChild(sanctumThroneGlb);
+            _extraNodes.Add(sanctumThroneGlb);
+        }
+        Vector2 sanctumSide = new(-sanctumOutward.Y, sanctumOutward.X);
+        foreach (float sSign in new[] { -1f, 1f })
+        {
+            if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.CryptSkullPillar, Vector3.One * 1.0f, $"SanctumSkullPillar_{sSign}") is { } pillarGlb)
+            {
+                float px = BossSanctumWorldPosition.X + sanctumOutward.X * 13.5f + sanctumSide.X * (sSign * 6.5f);
+                float pz = BossSanctumWorldPosition.Z + sanctumOutward.Y * 13.5f + sanctumSide.Y * (sSign * 6.5f);
+                pillarGlb.Position = new Vector3(px, SampleHeight(px, pz), pz);
+                AddChild(pillarGlb);
+                _extraNodes.Add(pillarGlb);
+            }
         }
 
         // Biome spruces & boulders along canyon ridge skirts (never blocking walkable corridor centers)

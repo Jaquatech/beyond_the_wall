@@ -3329,11 +3329,20 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             return;
         }
 
+        bool isCairnWave = HasMeta("cursed_cairn_wave");
+
         if (IsRareMonster)
         {
             long rareGold = (long)MathF.Round((Random.Shared.Next(65, 115) + EnemyLevel * 12) * (hoardSightActive ? 1.65f : 1.0f));
-            LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), rareGold);
-            LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
+            if (isCairnWave && session is not null)
+            {
+                session.AddGold(rareGold);
+            }
+            else
+            {
+                LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), rareGold);
+                LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
+            }
 
             if (session?.ActiveCharacter is { } rareHero)
             {
@@ -3384,11 +3393,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             }
 
             long eliteGold = (long)MathF.Round(Random.Shared.Next(85, 145) * (hoardSightActive ? 1.65f : 1.0f));
-            LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), eliteGold);
-
-            if (Random.Shared.NextSingle() < 0.65f)
+            if (isCairnWave && session is not null)
             {
-                LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
+                session.AddGold(eliteGold);
+            }
+            else
+            {
+                LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), eliteGold);
+
+                if (Random.Shared.NextSingle() < 0.65f)
+                {
+                    LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
+                }
             }
 
             int count = Random.Shared.NextSingle() < 0.22f ? 2 : 1;
@@ -3400,6 +3416,16 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                     preferredClass,
                     EnemyDropTier.EliteGeneral,
                     Random.Shared);
+                if (isCairnWave && item.Rarity < ItemRarity.Legendary)
+                {
+                    if (session?.ActiveCharacter is { } scHero)
+                    {
+                        scHero.CraftingMaterials[CraftingService.MaterialIronScraps] =
+                            scHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialIronScraps, 0) + 1;
+                        session.AddGold(Math.Max(15L, EnemyLevel * 6L));
+                    }
+                    continue;
+                }
                 LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(i + 2), item);
             }
             return;
@@ -3408,7 +3434,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         // Standard Frontier Mob (and Champion Pack Leader) drops.
         bool isChamp = ChampionAffix != ChampionAffixKind.None;
         long mobGold = (long)MathF.Round((Random.Shared.Next(12, 26) + EnemyLevel * 4) * (isChamp ? 2 : 1) * (hoardSightActive ? 1.65f : 1.0f));
-        LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), mobGold);
+        if (isCairnWave && session is not null)
+        {
+            session.AddGold(mobGold);
+        }
+        else
+        {
+            LootPickup3D.SpawnGoldDrop(lootHost, ScatterDropPosition(0), mobGold);
+        }
 
         if (session?.ActiveCharacter is { } matHero && (isChamp || Random.Shared.NextSingle() < 0.36f))
         {
@@ -3436,7 +3469,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             }
         }
 
-        if (Random.Shared.NextSingle() < (isChamp ? 0.55f : 0.24f))
+        if (!isCairnWave && Random.Shared.NextSingle() < (isChamp ? 0.55f : 0.24f))
         {
             LootPickup3D.SpawnPotionDrop(lootHost, ScatterDropPosition(1), 1);
         }
@@ -3450,7 +3483,19 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 preferredClass,
                 dropTier,
                 Random.Shared);
-            LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(2), item);
+            if (isCairnWave && item.Rarity < ItemRarity.Legendary)
+            {
+                if (session?.ActiveCharacter is { } scHero)
+                {
+                    scHero.CraftingMaterials[CraftingService.MaterialIronScraps] =
+                        scHero.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialIronScraps, 0) + 1;
+                    session.AddGold(Math.Max(12L, EnemyLevel * 4L));
+                }
+            }
+            else
+            {
+                LootPickup3D.SpawnItemDrop(lootHost, ScatterDropPosition(2), item);
+            }
         }
     }
 
@@ -3745,6 +3790,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildBanditMesh(Node3D root)
     {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.OutlawHighwayman, 1.0f))
+        {
+            return;
+        }
+
         StandardMaterial3D cloakMat = CreateFlashableMaterial(new Color(0.28f, 0.19f, 0.14f), 0.05f, 0.85f);
         StandardMaterial3D cowlMat = CreateFlashableMaterial(new Color(0.18f, 0.14f, 0.13f), 0.04f, 0.88f);
         StandardMaterial3D furTrimMat = CreateFlashableMaterial(new Color(0.36f, 0.30f, 0.26f), 0.02f, 0.90f);
@@ -3781,6 +3831,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildVikingRaiderMesh(Node3D root)
     {
+        string vikingAsset = IsRareMonster || ChampionAffix != ChampionAffixKind.None
+            ? GeneratedAssetLibrary.VikingHuscarlShield
+            : GeneratedAssetLibrary.VikingFjordRaider;
+        if (TryAttachGeneratedMonsterMesh(root, vikingAsset, 1.0f))
+        {
+            return;
+        }
+
         StandardMaterial3D mailMat = CreateFlashableMaterial(new Color(0.30f, 0.32f, 0.36f), 0.65f, 0.44f);
         StandardMaterial3D ironMat = CreateFlashableMaterial(new Color(0.48f, 0.50f, 0.56f), 0.82f, 0.32f);
         StandardMaterial3D furMat = CreateFlashableMaterial(new Color(0.32f, 0.24f, 0.18f), 0.02f, 0.88f);
@@ -3825,6 +3883,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildDraugrBerserkerMesh(Node3D root)
     {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DraugrFrostChampion, 1.12f))
+        {
+            return;
+        }
+
         StandardMaterial3D frostSkinMat = CreateFlashableMaterial(new Color(0.36f, 0.44f, 0.52f), 0.08f, 0.72f);
         StandardMaterial3D darkIronMat = CreateFlashableMaterial(new Color(0.20f, 0.23f, 0.28f), 0.85f, 0.30f);
         StandardMaterial3D bearPeltMat = CreateFlashableMaterial(new Color(0.22f, 0.17f, 0.14f), 0.02f, 0.90f);
@@ -3863,6 +3926,36 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildRimeGeneralMesh(Node3D root)
     {
+        // Glowing frost aura ring at feet (kept on both sculpted GLB and procedural mesh).
+        _frostAuraRing = new Node3D { Name = "FrostAuraRing", Position = new Vector3(0f, 0.10f, 0f) };
+        root.AddChild(_frostAuraRing);
+        StandardMaterial3D ringMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(0.28f, 0.85f, 1.0f, 0.65f)
+        };
+        MeshInstance3D auraMesh = new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = 1.35f, OuterRadius = 1.62f, Rings = 24, RingSegments = 8 },
+            MaterialOverride = ringMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _frostAuraRing.AddChild(auraMesh);
+        _frostAuraRing.AddChild(new OmniLight3D
+        {
+            LightColor = new Color(0.32f, 0.85f, 1.0f),
+            LightEnergy = 1.8f,
+            OmniRange = 5.5f,
+            Position = new Vector3(0f, 0.9f, 0f)
+        });
+
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.RimeSwornGeneral, 1.08f))
+        {
+            return;
+        }
+
         StandardMaterial3D plateMat = CreateFlashableMaterial(new Color(0.18f, 0.24f, 0.34f), 0.82f, 0.28f);
         StandardMaterial3D iceMat = CreateFlashableMaterial(new Color(0.35f, 0.86f, 1.0f), 0.15f, 0.2f, new Color(0.25f, 0.82f, 1.0f), 2.1f);
         StandardMaterial3D cloakMat = CreateFlashableMaterial(new Color(0.12f, 0.16f, 0.24f), 0.08f, 0.84f);
@@ -3890,35 +3983,39 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _weaponPivot = new Node3D { Name = "WeaponPivot", Position = new Vector3(0.58f, 1.72f, 0.10f) };
         root.AddChild(_weaponPivot);
         AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.10f, 1.52f, 0.26f) }, iceMat, new Vector3(0f, -0.35f, 0.45f), new Vector3(0.95f, 0f, 0f));
-
-        // Glowing frost aura ring at feet.
-        _frostAuraRing = new Node3D { Name = "FrostAuraRing", Position = new Vector3(0f, 0.10f, 0f) };
-        root.AddChild(_frostAuraRing);
-        StandardMaterial3D ringMat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            AlbedoColor = new Color(0.28f, 0.85f, 1.0f, 0.65f)
-        };
-        MeshInstance3D auraMesh = new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = 1.35f, OuterRadius = 1.62f, Rings = 24, RingSegments = 8 },
-            MaterialOverride = ringMat,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-        };
-        _frostAuraRing.AddChild(auraMesh);
-        _frostAuraRing.AddChild(new OmniLight3D
-        {
-            LightColor = new Color(0.32f, 0.85f, 1.0f),
-            LightEnergy = 1.8f,
-            OmniRange = 5.5f,
-            Position = new Vector3(0f, 0.9f, 0f)
-        });
     }
 
     private void BuildVornaBossMesh(Node3D root)
     {
+        // Frost-aura ring at Vorna's base (kept on both sculpted GLB and procedural mesh).
+        _frostAuraRing = new Node3D { Name = "VornaAuraRing", Position = new Vector3(0f, 0.12f, 0f) };
+        root.AddChild(_frostAuraRing);
+        MeshInstance3D ring = new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = 2.1f, OuterRadius = 2.45f, Rings = 28, RingSegments = 8 },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(0.24f, 0.80f, 1.0f, 0.50f)
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _frostAuraRing.AddChild(ring);
+        _frostAuraRing.AddChild(new OmniLight3D
+        {
+            LightColor = new Color(0.28f, 0.82f, 1.0f),
+            LightEnergy = 2.5f,
+            OmniRange = 9.0f,
+            Position = new Vector3(0f, 2.2f, 0f)
+        });
+
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.VornaWardenV2Sharp, 1.15f))
+        {
+            return;
+        }
+
         StandardMaterial3D bogIronMat = CreateFlashableMaterial(new Color(0.14f, 0.15f, 0.18f), 0.86f, 0.32f);
         StandardMaterial3D cloakMat = CreateFlashableMaterial(new Color(0.16f, 0.14f, 0.16f), 0.06f, 0.90f);
         StandardMaterial3D runeCoreMat = CreateFlashableMaterial(new Color(0.25f, 0.86f, 1.0f), 0.1f, 0.2f, new Color(0.25f, 0.86f, 1.0f), 2.8f);
@@ -3963,30 +4060,6 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.08f, Height = 2.6f }, antlerMat, new Vector3(0f, -0.45f, 0.55f), new Vector3(0.95f, 0f, 0f));
         AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.58f, 0.62f, 0.92f) }, bogIronMat, new Vector3(0f, -1.15f, 1.35f), new Vector3(0.95f, 0f, 0f));
         AddPart(_weaponPivot, new BoxMesh { Size = new Vector3(0.64f, 0.20f, 0.96f) }, runeCoreMat, new Vector3(0f, -1.15f, 1.35f), new Vector3(0.95f, 0f, 0f));
-
-        // Frost-aura ring at Vorna's base.
-        _frostAuraRing = new Node3D { Name = "VornaAuraRing", Position = new Vector3(0f, 0.12f, 0f) };
-        root.AddChild(_frostAuraRing);
-        MeshInstance3D ring = new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = 2.1f, OuterRadius = 2.45f, Rings = 28, RingSegments = 8 },
-            MaterialOverride = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-                AlbedoColor = new Color(0.24f, 0.80f, 1.0f, 0.50f)
-            },
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-        };
-        _frostAuraRing.AddChild(ring);
-        _frostAuraRing.AddChild(new OmniLight3D
-        {
-            LightColor = new Color(0.28f, 0.82f, 1.0f),
-            LightEnergy = 2.5f,
-            OmniRange = 9.0f,
-            Position = new Vector3(0f, 2.2f, 0f)
-        });
     }
 
     private void BuildBearMesh(Node3D root)
@@ -4087,6 +4160,29 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildCultistMesh(Node3D root)
     {
+        // Swelling icy-cyan spell charge orb attached to root so it animates during RangedFrostCast windup even with sculpted GLB!
+        _castChargeOrb = new MeshInstance3D
+        {
+            Name = "CastChargeOrb",
+            Mesh = new SphereMesh { Radius = 0.20f, Height = 0.40f, RadialSegments = 10, Rings = 6 },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                AlbedoColor = new Color(0.45f, 0.94f, 1.0f, 0.85f)
+            },
+            Position = new Vector3(0f, 1.55f, 0.52f),
+            Visible = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        root.AddChild(_castChargeOrb);
+
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.LouhiFrostCultist, 1.04f))
+        {
+            return;
+        }
+
         StandardMaterial3D robeMat = CreateFlashableMaterial(new Color(0.16f, 0.12f, 0.26f), 0.08f, 0.82f);
         StandardMaterial3D trimMat = CreateFlashableMaterial(new Color(0.38f, 0.34f, 0.48f), 0.35f, 0.55f);
         StandardMaterial3D frostRuneMat = CreateFlashableMaterial(new Color(0.35f, 0.86f, 1.0f), 0.1f, 0.2f, new Color(0.32f, 0.78f, 1.0f), 2.4f);
@@ -4110,24 +4206,6 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         AddPart(_weaponPivot, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.045f, Height = 1.95f }, trimMat, new Vector3(0f, -0.15f, 0.22f), new Vector3(0.35f, 0f, 0f));
         AddPart(_weaponPivot, new PrismMesh { Size = new Vector3(0.22f, 0.34f, 0.22f) }, frostRuneMat, new Vector3(0f, 0.78f, 0.56f), new Vector3(0.35f, 0f, 0f));
         AddPart(_weaponPivot, new TorusMesh { InnerRadius = 0.16f, OuterRadius = 0.19f, Rings = 12, RingSegments = 6 }, trimMat, new Vector3(0f, 0.76f, 0.56f), new Vector3(0.35f, 0f, 0f));
-
-        // Swelling icy-cyan spell charge orb shown at the staff tip during RangedFrostCast windup!
-        _castChargeOrb = new MeshInstance3D
-        {
-            Name = "CastChargeOrb",
-            Mesh = new SphereMesh { Radius = 0.20f, Height = 0.40f, RadialSegments = 10, Rings = 6 },
-            MaterialOverride = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-                AlbedoColor = new Color(0.45f, 0.94f, 1.0f, 0.85f)
-            },
-            Position = new Vector3(0f, 0.82f, 0.62f),
-            Visible = false,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-        };
-        _weaponPivot.AddChild(_castChargeOrb);
     }
 
     private void BuildTrainingDummyMesh(Node3D root)

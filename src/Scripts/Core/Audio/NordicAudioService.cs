@@ -42,7 +42,7 @@ public partial class NordicAudioService : Node
     public const string WildsBgmPath = "res://Assets/Audio/Music/music_lapland_wilds.mp3";
     public const string BossBgmPath = "res://Assets/Audio/Music/music_boss_crucible.mp3";
 
-    private readonly Dictionary<NordicSfxKind, AudioStreamWav> _clips = new();
+    private readonly Dictionary<NordicSfxKind, AudioStream> _clips = new();
     private readonly Dictionary<NordicSfxKind, ulong> _lastPlayMsec = new();
     private readonly List<AudioStreamPlayer> _players = new(ChannelPoolSize);
     private AudioStreamPlayer? _townHearthPlayer;
@@ -133,20 +133,33 @@ public partial class NordicAudioService : Node
         long totalBytes = 0;
         foreach (string path in paths)
         {
-            if (!FileAccess.FileExists(path))
+            if (FileAccess.FileExists(path))
+            {
+                byte[] bytes = FileAccess.GetFileAsBytes(path);
+                if (bytes.Length <= 100_000)
+                {
+                    diagnosticSummary = $"Nordic music track '{path}' is unexpectedly small ({bytes.Length} bytes).";
+                    return false;
+                }
+
+                totalBytes += bytes.Length;
+            }
+            else if (ResourceLoader.Exists(path))
+            {
+                // In exported .pck builds raw .mp3s are imported as AudioStreamMP3 (.mp3str).
+                if (GD.Load<AudioStream>(path) is null)
+                {
+                    diagnosticSummary = $"Packed Nordic music track '{path}' failed to load as AudioStream.";
+                    return false;
+                }
+
+                totalBytes += 1_000_000;
+            }
+            else
             {
                 diagnosticSummary = $"Missing Nordic music track '{path}'.";
                 return false;
             }
-
-            byte[] bytes = FileAccess.GetFileAsBytes(path);
-            if (bytes.Length <= 100_000)
-            {
-                diagnosticSummary = $"Nordic music track '{path}' is unexpectedly small ({bytes.Length} bytes).";
-                return false;
-            }
-
-            totalBytes += bytes.Length;
         }
 
         diagnosticSummary = $"{paths.Length}/4 Nordic MP3 tracks verified ({totalBytes / (1024.0 * 1024.0):F2} MB total)";
@@ -190,7 +203,16 @@ public partial class NordicAudioService : Node
             }
         }
 
-        return ResourceLoader.Exists(resPath) ? GD.Load<AudioStream>(resPath) : null;
+        if (ResourceLoader.Exists(resPath))
+        {
+            AudioStream? loaded = GD.Load<AudioStream>(resPath);
+            if (loaded is AudioStreamMP3 mp3)
+            {
+                mp3.Loop = true;
+            }
+            return loaded;
+        }
+        return null;
     }
 
     private static string EnsureStudioBusConfigured()
@@ -306,7 +328,7 @@ public partial class NordicAudioService : Node
             return;
         }
 
-        if (!svc._clips.TryGetValue(kind, out AudioStreamWav? stream))
+        if (!svc._clips.TryGetValue(kind, out AudioStream? stream))
         {
             return;
         }
@@ -544,6 +566,54 @@ public partial class NordicAudioService : Node
             float oct = BrassNote(t, 110.0f * vib) * 0.24f;
             return MathF.Tanh((low + fifth + oct) * 0.85f) * attack * decay * 0.38f;
         }, stereoHaasMs: 12.0f);
+
+        // Override core combat, forge & horn cues with studio-rendered 44.1 kHz stereo WAVs when present!
+        LoadStudioSfxOverrides();
+    }
+
+    private void LoadStudioSfxOverrides()
+    {
+        (NordicSfxKind kind, string file)[] studioFiles =
+        {
+            (NordicSfxKind.MeleeSwing, "sfx_melee_swing.wav"),
+            (NordicSfxKind.HeavySlam, "sfx_heavy_slam.wav"),
+            (NordicSfxKind.ArcaneZap, "sfx_arcane_zap.wav"),
+            (NordicSfxKind.FrostWind, "sfx_frost_wind.wav"),
+            (NordicSfxKind.ForgeAnvilClang, "sfx_forge_anvil.wav"),
+            (NordicSfxKind.WarHornAmbush, "sfx_war_horn.wav"),
+            (NordicSfxKind.LevelUpHorn, "sfx_level_up_horn.wav"),
+            (NordicSfxKind.PotionGulp, "sfx_potion_gulp.wav")
+        };
+
+        foreach ((NordicSfxKind kind, string file) in studioFiles)
+        {
+            string resPath = $"res://Assets/Audio/Sfx/{file}";
+            if (TryLoadStudioSfxWav(resPath) is { } stream)
+            {
+                _clips[kind] = stream;
+            }
+        }
+    }
+
+    private static AudioStream? TryLoadStudioSfxWav(string resPath)
+    {
+        if (FileAccess.FileExists(resPath))
+        {
+            try
+            {
+                byte[] bytes = FileAccess.GetFileAsBytes(resPath);
+                if (bytes.Length > 44)
+                {
+                    return AudioStreamWav.LoadFromBuffer(bytes);
+                }
+            }
+            catch
+            {
+                // Fall back to ResourceLoader below
+            }
+        }
+
+        return ResourceLoader.Exists(resPath) ? GD.Load<AudioStream>(resPath) : null;
     }
 
     private static float SmoothRamp(float t, float riseSeconds)
