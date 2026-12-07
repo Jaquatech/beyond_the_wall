@@ -37,9 +37,9 @@ public static class SquadTacticsService
     /// </summary>
     public static EnemyTacticalRole GetRoleForArchetype(EnemyArchetype archetype) => archetype switch
     {
-        EnemyArchetype.RabidTimberWolf or EnemyArchetype.AhmaWolverine => EnemyTacticalRole.Flanker,
+        EnemyArchetype.RabidTimberWolf or EnemyArchetype.AhmaWolverine or EnemyArchetype.WinterWolf => EnemyTacticalRole.Flanker,
         EnemyArchetype.OutlawHighwayman or EnemyArchetype.DraugrBerserker => EnemyTacticalRole.Skirmisher,
-        EnemyArchetype.LouhiCultist => EnemyTacticalRole.ArtillerySupport,
+        EnemyArchetype.LouhiCultist or EnemyArchetype.IceMephit or EnemyArchetype.Banshee => EnemyTacticalRole.ArtillerySupport,
         _ => EnemyTacticalRole.Vanguard
     };
 
@@ -208,7 +208,7 @@ public static class SquadTacticsService
                 !other.IsAlive ||
                 !other.IsAggroed ||
                 other.Archetype == EnemyArchetype.TrainingDummy ||
-                other.Archetype == EnemyArchetype.LouhiCultist ||
+                other.Archetype is EnemyArchetype.LouhiCultist or EnemyArchetype.IceMephit or EnemyArchetype.Banshee ||
                 other.HasActiveFrostWard)
             {
                 continue;

@@ -227,7 +227,7 @@ public partial class CursedCairnEvent3D : Node3D
                 _wavesCleared >= RequiredWavesForChest ? new Color(1.0f, 0.78f, 0.22f) : new Color(1.0f, 0.32f, 0.16f),
                 0.70f,
                 1);
-            NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 0.85f);
+            NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 0.50f);
             aliveCount = CountRemainingWaveEnemies();
         }
 
@@ -317,7 +317,7 @@ public partial class CursedCairnEvent3D : Node3D
             new Color(1.0f, 0.22f, 0.20f),
             0.75f,
             1);
-        NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 1.0f);
+        NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 0.58f);
         GameSession.Instance?.PostNotification(
             $"☠ {DisplayTitle} Unsealed! Survive 1:00 and clear at least {RequiredWavesForChest} Waves to unlock the Mastery Chest!");
         SyncVisuals();
@@ -623,15 +623,19 @@ public partial class CursedCairnEvent3D : Node3D
 
     private List<WaveMobSpec> BuildWaveRoster(int waveNumber)
     {
-        EnemyArchetype fastMob = AreaLevel <= 7
-            ? EnemyArchetype.RabidTimberWolf
-            : AreaLevel <= 13
-                ? EnemyArchetype.AhmaWolverine
-                : EnemyArchetype.LouhiCultist;
+        EnemyArchetype fastMob = AreaLevel <= 5
+            ? EnemyArchetype.IceMephit
+            : AreaLevel <= 9
+                ? EnemyArchetype.WinterWolf
+                : AreaLevel <= 13
+                    ? EnemyArchetype.AhmaWolverine
+                    : EnemyArchetype.Banshee;
 
-        EnemyArchetype fighterMob = AreaLevel <= 9
+        EnemyArchetype fighterMob = AreaLevel <= 7
             ? EnemyArchetype.VikingRaider
-            : EnemyArchetype.LouhiCultist;
+            : AreaLevel <= 12
+                ? EnemyArchetype.FrostTroll
+                : EnemyArchetype.LouhiCultist;
 
         int count = Math.Clamp(3 + (waveNumber / 3), 3, 5);
         var list = new List<WaveMobSpec>(count);
@@ -639,7 +643,11 @@ public partial class CursedCairnEvent3D : Node3D
         // Wave 6 (Mastery Wave!) and every 3rd wave thereafter spawns a Named [★ RARE] Spire Warlord!
         if (waveNumber >= RequiredWavesForChest && (waveNumber == RequiredWavesForChest || waveNumber % 3 == 0))
         {
-            EnemyArchetype bossType = AreaLevel <= 10 ? EnemyArchetype.DraugrBerserker : EnemyArchetype.RimeSwornGeneral;
+            EnemyArchetype bossType = AreaLevel <= 8
+                ? EnemyArchetype.DraugrBerserker
+                : AreaLevel <= 12
+                    ? EnemyArchetype.FrostTroll
+                    : EnemyArchetype.RimeSwornGeneral;
             list.Add(new WaveMobSpec(
                 bossType,
                 AreaLevel + 1,
@@ -723,6 +731,12 @@ public partial class CursedCairnEvent3D : Node3D
         EnemyArchetype.DraugrBerserker => "Draugr Berserkers",
         EnemyArchetype.RimeSwornGeneral => "Rime-Sworn Generals",
         EnemyArchetype.KontioBear => "Kontio Bears",
+        EnemyArchetype.IceMephit => "Ice Mephits",
+        EnemyArchetype.WinterWolf => "Winter Wolves",
+        EnemyArchetype.Owlbear => "Owlbears",
+        EnemyArchetype.Banshee => "Banshees",
+        EnemyArchetype.FrostTroll => "Frost Trolls",
+        EnemyArchetype.FrostGiant => "Frost Giants",
         _ => "Outlaw Raiders"
     };
 
@@ -829,25 +843,35 @@ public partial class CursedCairnEvent3D : Node3D
             EmissionEnergyMultiplier = 3.4f
         };
 
-        // Towering 4.5m Corrupted Blood-Spire / Obelisk Tower with iron chains & glowing blood-rune veins
+        // Towering 4.5m Corrupted Antler Cairn (Run 2 GLB when available, else procedural obelisk)
         AddPart(new CylinderMesh { TopRadius = 1.45f, BottomRadius = 1.80f, Height = 1.6f, RadialSegments = 8 }, darkStoneMat, new Vector3(0f, -0.42f, 0f));
-        AddPart(new BoxMesh { Size = new Vector3(1.36f, 1.55f, 1.32f) }, darkStoneMat, new Vector3(0f, 1.05f, 0f), new Vector3(0.03f, 0.30f, -0.02f));
-        AddPart(new BoxMesh { Size = new Vector3(1.04f, 1.45f, 1.00f) }, darkStoneMat, new Vector3(0f, 2.38f, 0f), new Vector3(-0.04f, -0.22f, 0.03f));
-        AddPart(new BoxMesh { Size = new Vector3(0.72f, 1.15f, 0.70f) }, darkStoneMat, new Vector3(0f, 3.52f, 0f), new Vector3(0.02f, 0.45f, 0f));
+        bool usedGlb = false;
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.CursedAntlerCairn, Vector3.One * 1.50f, "CursedAntlerCairnGlb") is { } cairnGlb)
+        {
+            cairnGlb.Position = new Vector3(0f, 0.32f, 0f);
+            AddChild(cairnGlb);
+            usedGlb = true;
+        }
+        else
+        {
+            AddPart(new BoxMesh { Size = new Vector3(1.36f, 1.55f, 1.32f) }, darkStoneMat, new Vector3(0f, 1.05f, 0f), new Vector3(0.03f, 0.30f, -0.02f));
+            AddPart(new BoxMesh { Size = new Vector3(1.04f, 1.45f, 1.00f) }, darkStoneMat, new Vector3(0f, 2.38f, 0f), new Vector3(-0.04f, -0.22f, 0.03f));
+            AddPart(new BoxMesh { Size = new Vector3(0.72f, 1.15f, 0.70f) }, darkStoneMat, new Vector3(0f, 3.52f, 0f), new Vector3(0.02f, 0.45f, 0f));
 
-        // Forged iron binding collars
-        AddPart(new BoxMesh { Size = new Vector3(1.46f, 0.14f, 1.42f) }, ironMat, new Vector3(0f, 1.38f, 0f), new Vector3(0.03f, 0.30f, -0.02f));
-        AddPart(new BoxMesh { Size = new Vector3(1.12f, 0.13f, 1.08f) }, ironMat, new Vector3(0f, 2.75f, 0f), new Vector3(-0.04f, -0.22f, 0.03f));
+            // Forged iron binding collars
+            AddPart(new BoxMesh { Size = new Vector3(1.46f, 0.14f, 1.42f) }, ironMat, new Vector3(0f, 1.38f, 0f), new Vector3(0.03f, 0.30f, -0.02f));
+            AddPart(new BoxMesh { Size = new Vector3(1.12f, 0.13f, 1.08f) }, ironMat, new Vector3(0f, 2.75f, 0f), new Vector3(-0.04f, -0.22f, 0.03f));
 
-        // Vertical glowing blood-rune veins piercing the corrupted tower
-        AddPart(new BoxMesh { Size = new Vector3(0.24f, 2.85f, 1.12f) }, _runeCoreMat, new Vector3(0f, 2.25f, 0f));
-        AddPart(new BoxMesh { Size = new Vector3(1.12f, 2.85f, 0.24f) }, _runeCoreMat, new Vector3(0f, 2.25f, 0f));
+            // Vertical glowing blood-rune veins piercing the corrupted tower
+            AddPart(new BoxMesh { Size = new Vector3(0.24f, 2.85f, 1.12f) }, _runeCoreMat, new Vector3(0f, 2.25f, 0f));
+            AddPart(new BoxMesh { Size = new Vector3(1.12f, 2.85f, 0.24f) }, _runeCoreMat, new Vector3(0f, 2.25f, 0f));
+        }
 
         _floatingSkullShard = new MeshInstance3D
         {
             Mesh = new PrismMesh { Size = new Vector3(0.46f, 0.62f, 0.46f) },
             MaterialOverride = _runeCoreMat,
-            Position = new Vector3(0f, 4.35f, 0f)
+            Position = new Vector3(0f, usedGlb ? 4.65f : 4.35f, 0f)
         };
         AddChild(_floatingSkullShard);
 

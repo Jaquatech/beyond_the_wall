@@ -62,12 +62,12 @@ public static class NordicPbrLibrary
             : LoadStandardTextureSet("snow_02");
 
         TimberPlanks = CreateTriplanarPbr(
-            new Color(0.45f, 0.36f, 0.28f),
+            new Color(0.68f, 0.56f, 0.44f),
             woodAlb, woodNor, woodRgh,
             uvScale: 0.34f, roughness: 0.88f, normalScale: 1.20f);
 
         DarkRoofTimber = CreateTriplanarPbr(
-            new Color(0.22f, 0.19f, 0.18f),
+            new Color(0.38f, 0.33f, 0.30f),
             woodAlb, woodNor, woodRgh,
             uvScale: 0.42f, roughness: 0.92f, normalScale: 1.25f);
 
@@ -165,7 +165,7 @@ public static class NordicPbrLibrary
             id: 0,
             name: "Nordic Forest Moss & Needles",
             slug: "forrest_ground_01",
-            albedoTint: new Color(0.48f, 0.55f, 0.48f),
+            albedoTint: new Color(0.88f, 0.94f, 0.86f),
             uvScale: 0.14,
             normalDepth: 1.20,
             detilingRot: 0.18);
@@ -174,7 +174,7 @@ public static class NordicPbrLibrary
             id: 1,
             name: "Lapland Lichen Granite",
             slug: "rock_face_03",
-            albedoTint: new Color(0.56f, 0.60f, 0.66f),
+            albedoTint: new Color(0.86f, 0.90f, 0.95f),
             uvScale: 0.09,
             normalDepth: 1.40,
             detilingRot: 0.12);
@@ -183,7 +183,7 @@ public static class NordicPbrLibrary
             id: 2,
             name: "Wind-Packed Arctic Snow",
             slug: "snow_02",
-            albedoTint: new Color(0.86f, 0.91f, 0.98f),
+            albedoTint: new Color(0.95f, 0.97f, 1.00f),
             uvScale: 0.11,
             normalDepth: 0.95,
             detilingRot: 0.22);
@@ -192,7 +192,7 @@ public static class NordicPbrLibrary
             id: 3,
             name: "Wet Slate Frontier Cobble",
             slug: "gravelly_sand",
-            albedoTint: new Color(0.46f, 0.48f, 0.53f),
+            albedoTint: new Color(0.84f, 0.86f, 0.92f),
             uvScale: 0.16,
             normalDepth: 1.15,
             detilingRot: 0.15);

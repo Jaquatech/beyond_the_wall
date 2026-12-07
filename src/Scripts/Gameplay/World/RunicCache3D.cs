@@ -18,6 +18,7 @@ public partial class RunicCache3D : Node3D
     public const float InteractRadius = 4.2f;
 
     private Node3D? _lidPivot;
+    private Node3D? _glbChestNode;
     private MeshInstance3D? _runeLockMesh;
     private Node3D? _masteryBeaconRoot;
     private Node3D? _masteryGroundHalo;
@@ -156,7 +157,8 @@ public partial class RunicCache3D : Node3D
 
         Node dropParent = GetParent() ?? this;
         EnemyDropTier tier = AreaLevel >= 12 ? EnemyDropTier.MiniBoss : EnemyDropTier.EliteGeneral;
-        ItemData chestItem = LootGenerator.GenerateItem(AreaLevel, character.ClassType, tier);
+        int dropLvl = LootGenerator.RollDropItemLevel(AreaLevel, tier, Random.Shared);
+        ItemData chestItem = LootGenerator.GenerateItem(dropLvl, character.ClassType, tier);
         LootPickup3D.SpawnItemDrop(dropParent, GlobalPosition + new Vector3(0.4f, 0.25f, 1.1f), chestItem);
 
         NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.85f);
@@ -171,6 +173,11 @@ public partial class RunicCache3D : Node3D
     public void SyncOpenStateVisual()
     {
         bool opened = IsOpenedForActiveHero;
+        if (_glbChestNode is not null)
+        {
+            _glbChestNode.Position = new Vector3(0f, opened ? 0.03f : 0.08f, 0f);
+            _glbChestNode.Rotation = new Vector3(opened ? -0.06f : 0f, 0f, 0f);
+        }
         if (_lidPivot is not null)
         {
             _lidPivot.Rotation = new Vector3(opened ? -1.18f : 0f, 0f, 0f);
@@ -250,26 +257,35 @@ public partial class RunicCache3D : Node3D
         };
         AddChild(chestScaleRoot);
 
-        // Grounded stone base + chest box
+        // Grounded stone base + Run 2 carved runic treasure chest GLB (with procedural fallback)
         AddPart(chestScaleRoot, new BoxMesh { Size = new Vector3(1.55f, 1.2f, 1.05f) }, NordicPbrLibrary.GraniteRock, new Vector3(0f, -0.52f, 0f));
-        AddPart(chestScaleRoot, new BoxMesh { Size = new Vector3(1.38f, 0.62f, 0.88f) }, woodMat, new Vector3(0f, 0.34f, 0f));
-        AddPart(chestScaleRoot, new BoxMesh { Size = new Vector3(0.12f, 0.64f, 0.92f) }, ironMat, new Vector3(-0.46f, 0.34f, 0f));
-        AddPart(chestScaleRoot, new BoxMesh { Size = new Vector3(0.12f, 0.64f, 0.92f) }, ironMat, new Vector3(0.46f, 0.34f, 0f));
-
-        // Hinged chest lid at back edge (-Z)
-        _lidPivot = new Node3D { Name = "ChestLidPivot", Position = new Vector3(0f, 0.65f, -0.42f) };
-        chestScaleRoot.AddChild(_lidPivot);
-        AddPart(_lidPivot, new BoxMesh { Size = new Vector3(1.42f, 0.28f, 0.90f) }, woodMat, new Vector3(0f, 0.14f, 0.42f));
-        AddPart(_lidPivot, new BoxMesh { Size = new Vector3(0.13f, 0.30f, 0.93f) }, ironMat, new Vector3(-0.46f, 0.14f, 0.42f));
-        AddPart(_lidPivot, new BoxMesh { Size = new Vector3(0.13f, 0.30f, 0.93f) }, ironMat, new Vector3(0.46f, 0.14f, 0.42f));
-
-        _runeLockMesh = new MeshInstance3D
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.RunicTreasureCache, Vector3.One * 1.12f, "RunicCacheGlb") is { } cacheGlb)
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.24f, 0.26f, 0.10f) },
-            Position = new Vector3(0f, 0.62f, 0.46f),
-            MaterialOverride = runeGlow
-        };
-        chestScaleRoot.AddChild(_runeLockMesh);
+            cacheGlb.Position = new Vector3(0f, 0.08f, 0f);
+            chestScaleRoot.AddChild(cacheGlb);
+            _glbChestNode = cacheGlb;
+        }
+        else
+        {
+            AddPart(chestScaleRoot, new BoxMesh { Size = new Vector3(1.38f, 0.62f, 0.88f) }, woodMat, new Vector3(0f, 0.34f, 0f));
+            AddPart(chestScaleRoot, new BoxMesh { Size = new Vector3(0.12f, 0.64f, 0.92f) }, ironMat, new Vector3(-0.46f, 0.34f, 0f));
+            AddPart(chestScaleRoot, new BoxMesh { Size = new Vector3(0.12f, 0.64f, 0.92f) }, ironMat, new Vector3(0.46f, 0.34f, 0f));
+
+            // Hinged chest lid at back edge (-Z)
+            _lidPivot = new Node3D { Name = "ChestLidPivot", Position = new Vector3(0f, 0.65f, -0.42f) };
+            chestScaleRoot.AddChild(_lidPivot);
+            AddPart(_lidPivot, new BoxMesh { Size = new Vector3(1.42f, 0.28f, 0.90f) }, woodMat, new Vector3(0f, 0.14f, 0.42f));
+            AddPart(_lidPivot, new BoxMesh { Size = new Vector3(0.13f, 0.30f, 0.93f) }, ironMat, new Vector3(-0.46f, 0.14f, 0.42f));
+            AddPart(_lidPivot, new BoxMesh { Size = new Vector3(0.13f, 0.30f, 0.93f) }, ironMat, new Vector3(0.46f, 0.14f, 0.42f));
+
+            _runeLockMesh = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.24f, 0.26f, 0.10f) },
+                Position = new Vector3(0f, 0.62f, 0.46f),
+                MaterialOverride = runeGlow
+            };
+            chestScaleRoot.AddChild(_runeLockMesh);
+        }
 
         if (IsMasteryChest)
         {

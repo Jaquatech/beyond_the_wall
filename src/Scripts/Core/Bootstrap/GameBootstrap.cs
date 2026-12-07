@@ -1115,10 +1115,10 @@ namespace BeyondTheWall.Core.Bootstrap
 					seed: 4040);
 				if (miniBossSim.DuplicateStatViolations != 0 ||
 					finalBossSim.DuplicateStatViolations != 0 ||
-					miniBossSim.UniqueRate is < 0.18 or > 0.32 ||
+					miniBossSim.UniqueRate is < 0.06 or > 0.19 ||
 					miniBossSim.MythicRate > 0.0 ||
-					finalBossSim.MythicRate is < 0.09 or > 0.21 ||
-					finalBossSim.AverageAffixCount < 3.5)
+					finalBossSim.MythicRate is < 0.03 or > 0.13 ||
+					finalBossSim.AverageAffixCount < 2.4)
 				{
 					throw new InvalidOperationException($"Boss loot distribution assertions failed: Mini={miniBossSim}, Final={finalBossSim}");
 				}
@@ -1286,6 +1286,118 @@ namespace BeyondTheWall.Core.Bootstrap
 				tacMate.QueueFree();
 				tacControl.QueueFree();
 				tacFreshMate.QueueFree();
+
+				// 35. Runtime GLB Pipeline: All 30 Colab/Hunyuan3D-2 Models Loadable with Smoothed Normals & PBR Textures
+				if (!GeneratedAssetLibrary.VerifyAllAssetsLoadable(out string glbDiag))
+				{
+					throw new InvalidOperationException($"GeneratedAssetLibrary verification failed: {glbDiag}");
+				}
+				if (world.GetNodeOrNull<Node3D>("RovakylaFrontierCamp/RovakylaGeneratedAssetGallery") is null)
+				{
+					throw new InvalidOperationException("RovakylaGeneratedAssetGallery node missing from RovakylaFrontierCamp.");
+				}
+				GD.Print($"[SelfTest] Verified all {GeneratedAssetLibrary.AllAssetIds.Length} generated .glb assets: {glbDiag}");
+
+				// 36. Monster Manual Archetypes: Verify all 6 new D&D-inspired creatures instantiate cleanly with tactics & FrostTroll fire-suppression
+				EnemyArchetype[] monsterManualTypes =
+				{
+					EnemyArchetype.IceMephit,
+					EnemyArchetype.WinterWolf,
+					EnemyArchetype.Owlbear,
+					EnemyArchetype.Banshee,
+					EnemyArchetype.FrostTroll,
+					EnemyArchetype.FrostGiant
+				};
+				foreach (EnemyArchetype mmArch in monsterManualTypes)
+				{
+					EnemyAgent3D mmProbe = EnemyAgent3D.Create(mmArch, 12, testArenaPos + new Vector3(0f, 0f, -6.0f), canRespawn: false);
+					world.AddChild(mmProbe);
+					if (mmProbe.MaxHealth <= 0f || mmProbe.CurrentHealth <= 0f)
+					{
+						throw new InvalidOperationException($"Monster Manual archetype '{mmArch}' initialized with invalid HP ({mmProbe.MaxHealth}).");
+					}
+					Node3D? glbVisual = mmProbe.GetNodeOrNull<Node3D>("EnemyVisuals/GeneratedMonsterGlb");
+					if (glbVisual is null || !glbVisual.GetChildren().OfType<MeshInstance3D>().Any())
+					{
+						throw new InvalidOperationException($"Monster Manual archetype '{mmArch}' missing sculpted Run_03 GeneratedMonsterGlb mesh.");
+					}
+					_ = SquadTacticsService.GetRoleForArchetype(mmArch);
+					if (mmArch == EnemyArchetype.FrostTroll)
+					{
+						float dealt = mmProbe.ApplyDamage(new DamageInfo(
+							RawDamage: 45f,
+							Element: DamageElement.Fire,
+							IsCritical: false,
+							HitOrigin: testArenaPos,
+							KnockbackForce: 0f,
+							SlowDurationSeconds: 0f,
+							Attacker: player,
+							AttackName: "SelfTest Fire",
+							AttackerLevel: 12));
+						if (dealt <= 0f)
+						{
+							throw new InvalidOperationException("FrostTroll did not take fire damage in self-test.");
+						}
+					}
+					mmProbe.QueueFree();
+				}
+				GD.Print("[SelfTest] Verified all 6 Monster Manual archetypes with sculpted Run_03 GLB attachments (IceMephit, WinterWolf, Owlbear, Banshee, FrostTroll, FrostGiant).");
+
+				// 37. Challenge Rift Boss Walkability (#77031 & others), 2.5x Mob Density (>= 72), and Abandon-to-Town Retreat
+				riftHero.Gold += 2000L;
+				ChallengeDungeonPlan abandonPlan = ChallengeDungeonService.GeneratePreviewPlan(9, forcedSeed: 77031);
+				if (abandonPlan.MobCount < 72)
+				{
+					throw new InvalidOperationException($"Expected >= 72 mobs in Challenge Rift, got {abandonPlan.MobCount}.");
+				}
+				if (!ChallengeDungeonService.TryOpenChallengePortal(abandonPlan, out string openAbandonErr) ||
+					ChallengeDungeonService.ActiveArena is not { } abandonArena)
+				{
+					throw new InvalidOperationException($"Seed #77031 rift creation failed: {openAbandonErr}");
+				}
+				float bossSanctumHeight = abandonArena.SampleHeight(abandonArena.BossSanctumWorldPosition.X, abandonArena.BossSanctumWorldPosition.Z);
+				if (!abandonArena.IsWorldPositionWalkable(abandonArena.BossSanctumWorldPosition) || bossSanctumHeight >= 6.0f)
+				{
+					throw new InvalidOperationException($"Boss Sanctum not cleanly walkable on seed #77031 (walkable={abandonArena.IsWorldPositionWalkable(abandonArena.BossSanctumWorldPosition)}, y={bossSanctumHeight:0.00}).");
+				}
+				if (!ChallengeDungeonService.TryEnterActivePortal(out string enterAbandonErr))
+				{
+					throw new InvalidOperationException($"Failed entering Seed #77031 rift: {enterAbandonErr}");
+				}
+				if (!ChallengeDungeonService.AbandonRiftAndReturnToTown(out string abandonErr) ||
+					ChallengeDungeonService.IsPlayerInsideDungeon ||
+					ChallengeDungeonService.IsPortalOpen ||
+					!world.IsPlayerInSafeSettlement(player.GlobalPosition) ||
+					!riftHero.ChallengeRunHistory.Any(r => r.Outcome == ChallengeRunOutcome.Abandoned && r.Seed == 77031))
+				{
+					throw new InvalidOperationException($"AbandonRiftAndReturnToTown failed to return player cleanly to town or log Abandoned run ({abandonErr}).");
+				}
+
+				// 38. Mob-Level Drop Item Level Spread ([mobLevel - 4 .. mobLevel] with low +1 odds)
+				var lvlRng = new Random(90210);
+				int underOrEqual = 0;
+				int plusOneCount = 0;
+				for (int i = 0; i < 200; i++)
+				{
+					int rolledLvl = LootGenerator.RollDropItemLevel(9, EnemyDropTier.NormalMob, lvlRng);
+					if (rolledLvl < 5 || rolledLvl > 10)
+					{
+						throw new InvalidOperationException($"RollDropItemLevel(9, NormalMob) produced out-of-range level {rolledLvl}.");
+					}
+					if (rolledLvl < 9)
+					{
+						underOrEqual++;
+					}
+					else if (rolledLvl == 10)
+					{
+						plusOneCount++;
+					}
+				}
+				if (underOrEqual == 0 || plusOneCount >= 50)
+				{
+					throw new InvalidOperationException($"Unexpected drop level spread at mob Lv 9 (below9={underOrEqual}/200, plus1={plusOneCount}/200).");
+				}
+				GD.Print($"[SelfTest] Verified Rift Sanctum walkability (#77031 y={bossSanctumHeight:0.00}), density ({abandonPlan.MobCount} mobs), Abandon-to-Town, & drop levels (below9={underOrEqual}/200, +1={plusOneCount}/200).");
 
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Mountains/River/4 Bridges & Gold-Finders Quest, Coordinated Squad AI & Attack Tokens, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");

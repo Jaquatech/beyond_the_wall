@@ -29,7 +29,7 @@ public partial class SeitaShrine3D : Node3D
     public const float RechargeDurationSeconds = 120.0f;
 
     private MeshInstance3D? _floatingCrystal;
-    private MeshInstance3D? _runeSlab;
+    private Node3D? _runeSlab;
     private OmniLight3D? _glowLight;
     private Label3D? _label3D;
     private float _rechargeRemaining;
@@ -102,7 +102,7 @@ public partial class SeitaShrine3D : Node3D
 
         if (_floatingCrystal is not null && _floatingCrystal.Visible)
         {
-            _floatingCrystal.Position = new Vector3(0f, 2.78f + MathF.Sin(_animTime * 2.2f) * 0.12f, 0f);
+            _floatingCrystal.Position = new Vector3(0f, 3.15f + MathF.Sin(_animTime * 2.2f) * 0.12f, 0f);
             _floatingCrystal.Rotation = new Vector3(0.35f, _animTime * 1.35f, 0.25f);
         }
     }
@@ -177,29 +177,38 @@ public partial class SeitaShrine3D : Node3D
             AlbedoColor = accent,
             EmissionEnabled = true,
             Emission = accent,
-            EmissionEnergyMultiplier = 3.1f
+            EmissionEnergyMultiplier = 1.65f
         };
 
-        // Grounded granite plinth + tapered Sámi Seita monolith + snow-dusted cap
+        // Grounded granite plinth + generated Seita Runestone monolith (or procedural fallback)
         AddPart(new CylinderMesh { TopRadius = 1.05f, BottomRadius = 1.28f, Height = 1.6f, RadialSegments = 8 }, stoneMat, new Vector3(0f, -0.45f, 0f));
-        AddPart(new BoxMesh { Size = new Vector3(0.92f, 2.05f, 0.72f) }, stoneMat, new Vector3(0f, 1.22f, 0f), new Vector3(0.03f, 0.12f, -0.02f));
-        AddPart(new BoxMesh { Size = new Vector3(1.12f, 0.24f, 0.88f) }, snowMat, new Vector3(0f, 2.30f, 0f));
-
-        // Glowing carved rune band on front & back faces
-        _runeSlab = new MeshInstance3D
+        if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.SeitaRunestone, Vector3.One, "SeitaMonolithGlb") is { } seitaGlb)
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.24f, 1.18f, 0.78f) },
-            MaterialOverride = runeMat,
-            Position = new Vector3(0f, 1.32f, 0f),
-            Rotation = new Vector3(0.03f, 0.12f, -0.02f)
-        };
-        AddChild(_runeSlab);
+            seitaGlb.Position = new Vector3(0f, 0.25f, 0f);
+            AddChild(seitaGlb);
+            _runeSlab = GeneratedAssetLibrary.AttachSeitaRuneGlyphs(seitaGlb, accent, 1.70f);
+        }
+        else
+        {
+            AddPart(new BoxMesh { Size = new Vector3(0.92f, 2.05f, 0.72f) }, stoneMat, new Vector3(0f, 1.22f, 0f), new Vector3(0.03f, 0.12f, -0.02f));
+            AddPart(new BoxMesh { Size = new Vector3(1.12f, 0.24f, 0.88f) }, snowMat, new Vector3(0f, 2.30f, 0f));
+
+            // Glowing carved rune band on front & back faces
+            _runeSlab = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.24f, 1.18f, 0.78f) },
+                MaterialOverride = runeMat,
+                Position = new Vector3(0f, 1.32f, 0f),
+                Rotation = new Vector3(0.03f, 0.12f, -0.02f)
+            };
+            AddChild(_runeSlab);
+        }
 
         _floatingCrystal = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.32f, 0.32f, 0.32f) },
+            Mesh = new BoxMesh { Size = new Vector3(0.22f, 0.22f, 0.22f) },
             MaterialOverride = runeMat,
-            Position = new Vector3(0f, 2.78f, 0f)
+            Position = new Vector3(0f, 3.05f, 0f)
         };
         AddChild(_floatingCrystal);
 
@@ -221,7 +230,7 @@ public partial class SeitaShrine3D : Node3D
             PixelSize = 0.007f,
             Modulate = accent,
             OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
-            Position = new Vector3(0f, 3.38f, 0f)
+            Position = new Vector3(0f, 3.55f, 0f)
         };
         AddChild(_label3D);
 

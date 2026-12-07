@@ -1,0 +1,39 @@
+# Beyond the Wall — Session Handoff
+
+## Project & Environment
+- **Engine & Tech:** Godot 4.7.2 .NET (`Forward+`), C#, Jolt Physics, `Terrain3D`
+- **Repo Root:** `C:\Tools\beyond_the_wall` (`src\` is the Godot project)
+- **OS / Shell:** Windows, PowerShell 5.1 (use `;` instead of `&&` / `||`)
+- **D&D 5e Reference Library:** `C:\DevTools\beyond_the_wall\d_and_d_books_pdf\*.md` (all 44 PDFs pre-converted to `.md` via PyMuPDF — **never** read the raw large PDFs directly)
+
+## Completed Milestones
+1. **3D Generated Assets (30 GLBs):** All Run 1, Run 2 & Run 3 GLBs integrated in `src\Assets\Models\Generated\` and `src\Scripts\Gameplay\World\GeneratedAssetLibrary.cs`, wired across Rovakylä, Strongholds, Caches, Cairns, Challenge Rifts, and the 6 Monster Manual enemies (`EnemyAgent3D.cs`).
+2. **D&D *Monster Manual* Enemies (6 Archetypes):** `IceMephit`, `WinterWolf`, `Owlbear`, `Banshee`, `FrostTroll`, and `FrostGiant` wired into `EnemyAgent3D.cs`, `SquadTacticsService.cs`, `ChallengeDungeonService.cs`, `CursedCairnEvent3D.cs`, and `LaplandWorldBuilder.cs`.
+3. **15 Hardened Weekly Colab Notebooks (`Run_03`–`Run_17`):** Located in `research\colab_h100_asset_tests\weekly_colab_runs\` (`INDEX.md`). Drive folder creation & sync (`mkdir(parents=True, exist_ok=True)` + `try/except`) hardened in `beyond_the_wall_l4_sauna_v2.ipynb` and all 15 notebooks.
+4. **Opening Prologue Cinematics & Narration:**
+   - All 4 scenes / 6 clips (`prologue_s0.ogv` at `0.68x` = `11.52s`, `prologue_s0_b1.ogv`, `prologue_s1_b0.ogv`, `prologue_s1_b1.ogv`, `prologue_s2.ogv`, `prologue_s3.ogv`) live in `src\Assets\Cinematics\` (raw `.mp4` sources in `src\Assets\Cinematics\raw\`).
+   - `StoryScreenOverlay.cs` supports per-beat `.ogv` resolution, play-once with final-frame hold & slow drift (`1.00x -> 1.04x`), smooth crossfade to next beat, and `StoryMusicPlayer`.
+   - All **48 story narration MP3s** regenerated in `src\Assets\Audio\Narration\` using `en-US-ChristopherNeural` (`-3Hz`) via `scripts\generate_story_narration.py`.
+5. **World, Pathways, Distance Detail & *Usva* Mist:**
+   - `LaplandWorldBuilder.cs`: Snowy Rovakylä village yards, batched `MultiMeshInstance3D` granite flagstone & timber-plank walkways, Depth-based atmospheric fog (`FogDepthBegin=34m`, `FogDepthEnd~203m`), 6 drifting `FogVolume` *usva* basins, and `[Esc]` controls in `SystemPausePanel.cs` for **Distance Detail (LOD)** presets & **Lapland Usva** slider.
+6. **Bug Fixes Verified:**
+   - Removed duplicate Ice Mephit Death Burst inside `_PhysicsProcess` (fixed 8 FPS drop & 60 Hz noise spam).
+   - Softened & rate-limited spawn/portal/horn/frost SFX in `NordicAudioService.cs`.
+   - Fixed `QuestNpc3D.cs` so only `_bodyRig` rotates toward the player (lantern posts stay bolted in place for all NPCs) and aligned `EmbeddedAxe` on Ilmari's chopping block.
+   - Fixed Challenge Rift boss walkability, 2.5x density, mob-level drop rolling, Rift retreat option, and reload spawn safety.
+
+## Next Up Queue
+1. **Implement Wave 2 D&D Monster Manual Archetypes:** Add `AbominableYeti`, `BarrowWight`, `Remorhaz`, and `YoungWhiteDragon` using the 4 pre-loaded `Run_03` GLBs already registered in `GeneratedAssetLibrary.cs` (`r03_07`–`r03_10`).
+2. **Run `Run_07_Heroes_And_Rovakyla_NPCs.ipynb`:** Generate sculpted A-pose Tietäjä/Soturi & town NPCs (and optionally rig player hero via Mixamo `Skeleton3D` + `AnimationPlayer` in `PlayerVisualBuilder.cs`).
+3. **Optional Flow Music:** Drop `music_prologue_theme.mp3` into `src\Assets\Audio\Music\` (auto-plays in `StoryScreenOverlay.cs`) and wire gameplay Town/Wilds/Boss BGM.
+4. **Optional Town FPS Optimization Pass:** Profile Rovakylä (~40 FPS in Debug) to push toward 90+ FPS if desired.
+
+## Essential Commands
+```powershell
+Set-Location "C:\Tools\beyond_the_wall"
+.\scripts\dev.ps1 build       # MSBuild check (require 0 warnings, 0 errors)
+.\scripts\dev.ps1 test        # Headless C# self-test suite ([SELF-TEST PASS])
+.\scripts\dev.ps1 smoke-gpu   # Vulkan Forward+ GPU smoke check ([SMOKE-GPU PASS])
+python .\scripts\convert_cinematics_to_ogv.py
+python .\scripts\generate_story_narration.py --voice en-US-ChristopherNeural --pitch -3Hz
+```

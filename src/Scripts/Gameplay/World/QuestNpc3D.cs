@@ -81,15 +81,15 @@ public partial class QuestNpc3D : Node3D
             _beaconGem.RotateY(dt * 1.8f);
         }
 
-        // Gently turn toward the player when within 7m!
-        if (PlayerController3D.Instance is { } player)
+        // Gently turn only the NPC body rig toward the player (so their street-lamp post stays bolted to the ground!)
+        if (_bodyRig is not null && PlayerController3D.Instance is { } player)
         {
             Vector3 toPlayer = player.GlobalPosition - GlobalPosition;
             toPlayer.Y = 0f;
             if (toPlayer.LengthSquared() is > 0.2f and < 49f)
             {
-                float targetYaw = Mathf.Atan2(toPlayer.X, toPlayer.Z);
-                Rotation = new Vector3(0f, Mathf.LerpAngle(Rotation.Y, targetYaw, Mathf.Clamp(dt * 5f, 0f, 1f)), 0f);
+                float localTargetYaw = Mathf.Atan2(toPlayer.X, toPlayer.Z) - Rotation.Y;
+                _bodyRig.Rotation = new Vector3(0f, Mathf.LerpAngle(_bodyRig.Rotation.Y, localTargetYaw, Mathf.Clamp(dt * 5f, 0f, 1f)), 0f);
             }
         }
     }

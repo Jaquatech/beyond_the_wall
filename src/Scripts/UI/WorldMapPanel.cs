@@ -500,9 +500,17 @@ public partial class WorldMapPanel : Control
                 $"{bossLine}{affixLine}\n\n" +
                 $"[color=#e6e1d6]{riftPlan.ElderStoryText}[/color]";
 
-            _portalTravelButton.Disabled = true;
-            _portalTravelButton.Text = "✕ Waystone Portals Sealed Inside Challenge Rift";
-            UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
+            _portalTravelButton.Disabled = false;
+            if (!riftArena.IsBossAlive)
+            {
+                _portalTravelButton.Text = "❖ Return to Rovakylä Village (Victory!)";
+                UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: true, fontSize: 15);
+            }
+            else
+            {
+                _portalTravelButton.Text = "⚑ Abandon Rift & Return to Rovakylä (Seals Rift)";
+                UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
+            }
 
             bool hasPin = WorldMapService.CustomWaypointXZ is not null;
             _waypointStatusLabel.Text = hasPin
@@ -617,9 +625,17 @@ public partial class WorldMapPanel : Control
                 $"{bossLine}{affixLine}\n\n" +
                 $"[color=#e6e1d6]{riftPlan.ElderStoryText}[/color]";
 
-            _portalTravelButton.Disabled = true;
-            _portalTravelButton.Text = "✕ Waystone Portals Sealed Inside Challenge Rift";
-            UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
+            _portalTravelButton.Disabled = false;
+            if (!riftArena.IsBossAlive)
+            {
+                _portalTravelButton.Text = "❖ Return to Rovakylä Village (Victory!)";
+                UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: true, fontSize: 15);
+            }
+            else
+            {
+                _portalTravelButton.Text = "⚑ Abandon Rift & Return to Rovakylä (Seals Rift)";
+                UiThemeHelper.ApplyButtonTheme(_portalTravelButton, isPrimary: false, fontSize: 13);
+            }
 
             bool hasPin = WorldMapService.CustomWaypointXZ is not null;
             _waypointStatusLabel.Text = hasPin
@@ -772,6 +788,18 @@ public partial class WorldMapPanel : Control
 
     private void OnPortalTravelPressed()
     {
+        if (ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            bool leftRift = ChallengeDungeonService.IsVictoryReturnReady
+                ? ChallengeDungeonService.ReturnPlayerToTownAfterVictory()
+                : ChallengeDungeonService.AbandonRiftAndReturnToTown(out _);
+            if (leftRift)
+            {
+                CloseRequested?.Invoke();
+            }
+            return;
+        }
+
         if (_selectedTarget is not { } target ||
             PlayerController3D.Instance is not { } player ||
             LaplandWorldBuilder.Instance is not { } world ||

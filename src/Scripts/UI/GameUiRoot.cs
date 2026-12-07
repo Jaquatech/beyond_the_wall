@@ -856,6 +856,10 @@ public partial class GameUiRoot : CanvasLayer
 
     private void OnReturnToCharacterSelect()
     {
+        if (BeyondTheWall.Gameplay.World.ChallengeDungeonService.IsPlayerInsideDungeon)
+        {
+            BeyondTheWall.Gameplay.World.ChallengeDungeonService.AbandonRiftAndReturnToTown(out _);
+        }
         GameSession.Instance?.SaveActiveCharacter();
         _manualPauseActive = false;
         CloseAllModalsInternal();

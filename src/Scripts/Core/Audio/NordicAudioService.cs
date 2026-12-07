@@ -39,6 +39,7 @@ public partial class NordicAudioService : Node
     public const string StudioSfxBusName = "NordicStudioSfx";
 
     private readonly Dictionary<NordicSfxKind, AudioStreamWav> _clips = new();
+    private readonly Dictionary<NordicSfxKind, ulong> _lastPlayMsec = new();
     private readonly List<AudioStreamPlayer> _players = new(ChannelPoolSize);
     private AudioStreamPlayer? _townHearthPlayer;
     private AudioStreamPlayer? _arcticWindPlayer;
@@ -206,6 +207,19 @@ public partial class NordicAudioService : Node
             return;
         }
 
+        ulong nowMsec = Time.GetTicksMsec();
+        ulong minGapMsec = kind is NordicSfxKind.WarHornAmbush
+            or NordicSfxKind.LevelUpHorn
+            or NordicSfxKind.WaystoneTeleport
+            or NordicSfxKind.FrostWind
+            ? 260UL
+            : 75UL;
+        if (svc._lastPlayMsec.TryGetValue(kind, out ulong lastMsec) && nowMsec >= lastMsec && (nowMsec - lastMsec) < minGapMsec)
+        {
+            return;
+        }
+        svc._lastPlayMsec[kind] = nowMsec;
+
         AudioStreamPlayer channel = svc._players[svc._nextPlayerIdx];
         svc._nextPlayerIdx = (svc._nextPlayerIdx + 1) % svc._players.Count;
 
@@ -272,20 +286,19 @@ public partial class NordicAudioService : Node
             }, stereoHaasMs: 5.5f);
         }
 
-        // 4. Frost Wind (Blizzard / Frost Barrier / Story Transition): Soft arctic gust + natural ice-crystal glass harmonics
+        // 4. Frost Wind (Blizzard / Frost Barrier / Story Transition): Soft arctic gust + subtle crystal shimmer
         {
             float w1 = 0f, w2 = 0f;
-            _clips[NordicSfxKind.FrostWind] = BuildStereoClip(0.56f, t =>
+            _clips[NordicSfxKind.FrostWind] = BuildStereoClip(0.40f, t =>
             {
-                float env = MathF.Sin(MathF.Min(1f, t / 0.56f) * MathF.PI);
+                float env = MathF.Sin(MathF.Min(1f, t / 0.40f) * MathF.PI);
                 float raw = (float)rng.NextDouble() * 2f - 1f;
                 w1 += 0.055f * (raw - w1);
                 w2 += 0.055f * (w1 - w2);
                 float crystal =
-                    (MathF.Sin(t * MathF.Tau * 523.25f) * 0.18f +
-                     MathF.Sin(t * MathF.Tau * 783.99f) * 0.14f +
-                     MathF.Sin(t * MathF.Tau * 1174.66f) * 0.08f) * MathF.Exp(-t * 5.5f);
-                return (w2 * 1.85f * env + crystal) * 0.68f;
+                    (MathF.Sin(t * MathF.Tau * 523.25f) * 0.09f +
+                     MathF.Sin(t * MathF.Tau * 783.99f) * 0.06f) * MathF.Exp(-t * 6.5f);
+                return (w2 * 1.15f * env + crystal) * 0.38f;
             }, stereoHaasMs: 9.0f);
         }
 
@@ -386,47 +399,46 @@ public partial class NordicAudioService : Node
             }, stereoHaasMs: 5.0f);
         }
 
-        // 11. Level-Up / Quest Complete Nordic Lur Brass Horn (Rich 6-harmonic natural brass swell with breath vibrato!)
-        _clips[NordicSfxKind.LevelUpHorn] = BuildStereoClip(0.95f, t =>
+        // 11. Level-Up / Quest Complete Nordic Lur Brass Horn (Warm gentle brass swell)
+        _clips[NordicSfxKind.LevelUpHorn] = BuildStereoClip(0.72f, t =>
         {
-            float attack = SmoothRamp(t, 0.11f);
-            float decay = MathF.Exp(-MathF.Max(0f, t - 0.22f) * 2.8f);
+            float attack = SmoothRamp(t, 0.12f);
+            float decay = MathF.Exp(-MathF.Max(0f, t - 0.18f) * 3.4f);
             float vibrato = 1.0f + 0.0045f * MathF.Sin(t * MathF.Tau * 5.2f) * SmoothRamp(t, 0.25f);
             float d3 = BrassNote(t, 146.83f * vibrato) * 0.42f;
             float a3 = BrassNote(t, 220.00f * vibrato) * 0.34f;
             float d4 = BrassNote(t, 293.66f * vibrato) * 0.30f;
             float f4 = t >= 0.08f ? BrassNote(t - 0.08f, 369.99f * vibrato) * 0.22f : 0f;
-            return MathF.Tanh((d3 + a3 + d4 + f4) * 1.15f) * attack * decay * 0.72f;
+            return MathF.Tanh((d3 + a3 + d4 + f4) * 0.90f) * attack * decay * 0.46f;
         }, stereoHaasMs: 10.0f);
 
-        // 12. Waystone Portal / Signpost Travel: Deep stone-rune hum + warm harmonic portal swell
+        // 12. Waystone Portal / Signpost Travel: Subtle low stone-rune resonance
         {
             float airLp = 0f;
-            _clips[NordicSfxKind.WaystoneTeleport] = BuildStereoClip(0.68f, t =>
+            _clips[NordicSfxKind.WaystoneTeleport] = BuildStereoClip(0.46f, t =>
             {
-                float env = MathF.Sin(MathF.Min(1f, t / 0.68f) * MathF.PI);
+                float env = MathF.Sin(MathF.Min(1f, t / 0.46f) * MathF.PI);
                 float raw = (float)rng.NextDouble() * 2f - 1f;
-                airLp = airLp * 0.93f + raw * 0.07f;
-                float sweep = 1.0f + t * 0.35f;
+                airLp = airLp * 0.94f + raw * 0.06f;
+                float sweep = 1.0f + t * 0.16f;
                 float hum =
-                    MathF.Sin(t * MathF.Tau * 110f * sweep) * 0.40f +
-                    MathF.Sin(t * MathF.Tau * 220f * sweep) * 0.30f +
-                    MathF.Sin(t * MathF.Tau * 329.63f * sweep) * 0.22f +
-                    MathF.Sin(t * MathF.Tau * 440f * sweep) * 0.14f;
-                return (hum + airLp * 0.65f) * env * 0.68f;
+                    MathF.Sin(t * MathF.Tau * 110f * sweep) * 0.28f +
+                    MathF.Sin(t * MathF.Tau * 220f * sweep) * 0.18f +
+                    MathF.Sin(t * MathF.Tau * 329.63f * sweep) * 0.10f;
+                return (hum + airLp * 0.45f) * env * 0.34f;
             }, stereoHaasMs: 11.0f);
         }
 
-        // 13. Cursed Cairn / Viking War-Horn Ambush Blast: Deep bone-rattling Norse Gjallarhorn (A1 + E2 + A2 brass harmonics)
-        _clips[NordicSfxKind.WarHornAmbush] = BuildStereoClip(1.10f, t =>
+        // 13. Cursed Cairn / Viking War-Horn Ambush Blast: Warm distant Norse horn cue
+        _clips[NordicSfxKind.WarHornAmbush] = BuildStereoClip(0.68f, t =>
         {
-            float attack = SmoothRamp(t, 0.16f);
-            float decay = MathF.Exp(-MathF.Max(0f, t - 0.42f) * 2.6f);
-            float vib = 1.0f + 0.006f * MathF.Sin(t * MathF.Tau * 4.4f);
-            float low = BrassNote(t, 55.0f * vib) * 0.48f;
-            float fifth = BrassNote(t, 82.41f * vib) * 0.34f;
-            float oct = BrassNote(t, 110.0f * vib) * 0.32f;
-            return MathF.Tanh((low + fifth + oct) * 1.35f) * attack * decay * 0.78f;
+            float attack = SmoothRamp(t, 0.14f);
+            float decay = MathF.Exp(-MathF.Max(0f, t - 0.24f) * 3.4f);
+            float vib = 1.0f + 0.005f * MathF.Sin(t * MathF.Tau * 4.4f);
+            float low = BrassNote(t, 55.0f * vib) * 0.44f;
+            float fifth = BrassNote(t, 82.41f * vib) * 0.30f;
+            float oct = BrassNote(t, 110.0f * vib) * 0.24f;
+            return MathF.Tanh((low + fifth + oct) * 0.85f) * attack * decay * 0.38f;
         }, stereoHaasMs: 12.0f);
     }
 

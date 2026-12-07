@@ -733,8 +733,20 @@ public partial class OccupiedStronghold3D : Node3D
         AddChild(forgeRoot);
         AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(2.3f, 2.4f, 1.75f) }, stoneMat, new Vector3(1.45f, 0.8f, 0f), withCollider: true);
         AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(1.05f, 3.6f, 1.05f) }, stoneMat, new Vector3(1.85f, 1.8f, 0f), withCollider: true);
-        AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.40f, BottomRadius = 0.46f, Height = 0.65f }, timberMat, new Vector3(-0.35f, 0.32f, 0f), withCollider: true);
-        AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(0.84f, 0.38f, 0.42f) }, ironMat, new Vector3(-0.35f, 0.82f, 0f), withCollider: true);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.SmithyHornedAnvil, Vector3.One * 1.0f, "OutpostAnvilGlb") is { } outpostAnvilGlb)
+        {
+            outpostAnvilGlb.Position = new Vector3(-0.35f, 0f, 0f);
+            forgeRoot.AddChild(outpostAnvilGlb);
+            var anvilCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(-0.35f, 0.50f, 0f) };
+            anvilCol.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.50f, Height = 1.00f } });
+            forgeRoot.AddChild(anvilCol);
+        }
+        else
+        {
+            AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.40f, BottomRadius = 0.46f, Height = 0.65f }, timberMat, new Vector3(-0.35f, 0.32f, 0f), withCollider: true);
+            AddStaticPart(forgeRoot, new BoxMesh { Size = new Vector3(0.84f, 0.38f, 0.42f) }, ironMat, new Vector3(-0.35f, 0.82f, 0f), withCollider: true);
+        }
         // Timber Smithy Awning, Water Quench Barrel & Forge Bellows
         AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.12f, Height = 2.85f }, darkTimberMat, new Vector3(-1.45f, 1.42f, -1.35f), withCollider: true);
         AddStaticPart(forgeRoot, new CylinderMesh { TopRadius = 0.10f, BottomRadius = 0.12f, Height = 2.85f }, darkTimberMat, new Vector3(-1.45f, 1.42f, 1.35f), withCollider: true);

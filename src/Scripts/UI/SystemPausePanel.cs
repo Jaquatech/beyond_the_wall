@@ -32,10 +32,16 @@ public partial class SystemPausePanel : Control
 
     private Button _skillsMenuButton = null!;
     private Button _forgeMenuButton = null!;
+    private Button? _abandonRiftButton;
     private Button _lightAutoButton = null!;
     private Button _lightDayButton = null!;
     private Button _lightDuskButton = null!;
     private Button _lightNightButton = null!;
+    private Button _detailPerfButton = null!;
+    private Button _detailBalButton = null!;
+    private Button _detailHighButton = null!;
+    private HSlider _usvaMistSlider = null!;
+    private Label _usvaMistValueLabel = null!;
     private HSlider _sensitivitySlider = null!;
     private Label _sensitivityValueLabel = null!;
     private HSlider _sfxVolumeSlider = null!;
@@ -65,6 +71,13 @@ public partial class SystemPausePanel : Control
         _sensitivitySlider.SetValueNoSignal(mult);
         _sensitivityValueLabel.Text = $"{mult:0.00}x";
 
+        float mist = Mathf.Clamp(LaplandWorldBuilder.Instance?.UsvaMistIntensity ?? 1.0f, 0f, 1.5f);
+        _usvaMistSlider?.SetValueNoSignal(mist);
+        if (_usvaMistValueLabel is not null)
+        {
+            _usvaMistValueLabel.Text = $"{Mathf.RoundToInt(mist * 100f)}%";
+        }
+
         float sfxVol = Mathf.Clamp(NordicAudioService.Instance?.MasterVolume ?? 0.72f, 0f, 1f);
         _sfxVolumeSlider?.SetValueNoSignal(sfxVol);
         if (_sfxVolumeValueLabel is not null)
@@ -91,6 +104,14 @@ public partial class SystemPausePanel : Control
                 : "Return to Rovakylä Village to salvage or temper gear.";
         }
 
+        if (_abandonRiftButton is not null)
+        {
+            _abandonRiftButton.Visible = ChallengeDungeonService.IsPlayerInsideDungeon;
+            _abandonRiftButton.Text = ChallengeDungeonService.IsVictoryReturnReady
+                ? "❖ Return from Challenge Rift → Rovakylä"
+                : "⚑ Abandon Challenge Rift → Return to Rovakylä";
+        }
+
         RefreshLightingButtons();
     }
 
@@ -112,6 +133,20 @@ public partial class SystemPausePanel : Control
         if (_lightNightButton is not null)
         {
             UiThemeHelper.ApplyButtonTheme(_lightNightButton, isPrimary: mode == LaplandLightingMode.MoonlitAuroraNight, fontSize: 12);
+        }
+
+        LaplandDetailPreset detail = LaplandWorldBuilder.Instance?.ActiveDetailPreset ?? LaplandDetailPreset.Balanced;
+        if (_detailPerfButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_detailPerfButton, isPrimary: detail == LaplandDetailPreset.Performance, fontSize: 12);
+        }
+        if (_detailBalButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_detailBalButton, isPrimary: detail == LaplandDetailPreset.Balanced, fontSize: 12);
+        }
+        if (_detailHighButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_detailHighButton, isPrimary: detail == LaplandDetailPreset.High, fontSize: 12);
         }
     }
 
@@ -246,6 +281,47 @@ public partial class SystemPausePanel : Control
         lightRow.AddChild(_lightDuskButton);
         lightRow.AddChild(_lightNightButton);
 
+        camVBox.AddChild(UiThemeHelper.CreateStyledLabel("Distance Detail (LOD & Shadow Range)", UiThemeHelper.PaleGoldText, 14));
+
+        var detailRow = new HBoxContainer();
+        detailRow.AddThemeConstantOverride("separation", 8);
+        camVBox.AddChild(detailRow);
+
+        _detailPerfButton = CreateDetailButton("⚡ Performance", LaplandDetailPreset.Performance);
+        _detailBalButton = CreateDetailButton("✦ Balanced", LaplandDetailPreset.Balanced);
+        _detailHighButton = CreateDetailButton("★ High Detail", LaplandDetailPreset.High);
+        detailRow.AddChild(_detailPerfButton);
+        detailRow.AddChild(_detailBalButton);
+        detailRow.AddChild(_detailHighButton);
+
+        var mistHeaderRow = new HBoxContainer();
+        mistHeaderRow.AddThemeConstantOverride("separation", 10);
+        camVBox.AddChild(mistHeaderRow);
+
+        Label mistLabel = UiThemeHelper.CreateStyledLabel("Lapland Usva (Low Ground Mist)", UiThemeHelper.ParchmentText, 13);
+        mistLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        mistHeaderRow.AddChild(mistLabel);
+
+        _usvaMistValueLabel = UiThemeHelper.CreateStyledLabel("100%", UiThemeHelper.GoldAccent, 13);
+        mistHeaderRow.AddChild(_usvaMistValueLabel);
+
+        _usvaMistSlider = new HSlider
+        {
+            MinValue = 0.0,
+            MaxValue = 1.5,
+            Step = 0.05,
+            Value = 1.0,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 22f)
+        };
+        _usvaMistSlider.ValueChanged += val =>
+        {
+            float m = (float)val;
+            LaplandWorldBuilder.Instance?.SetUsvaMistIntensity(m);
+            _usvaMistValueLabel.Text = $"{Mathf.RoundToInt(m * 100f)}%";
+        };
+        camVBox.AddChild(_usvaMistSlider);
+
         var sensHeaderRow = new HBoxContainer();
         sensHeaderRow.AddThemeConstantOverride("separation", 10);
         camVBox.AddChild(sensHeaderRow);
@@ -316,7 +392,18 @@ public partial class SystemPausePanel : Control
         keysLabel.HorizontalAlignment = HorizontalAlignment.Center;
         keysCard.AddChild(keysLabel);
 
-        // 4. Save & Return to Character Select
+        // 4a. Emergency Rift Retreat when inside an active Challenge Rift
+        _abandonRiftButton = new Button
+        {
+            Text = "⚑ Abandon Challenge Rift → Return to Rovakylä",
+            CustomMinimumSize = new Vector2(0f, 40f),
+            Visible = ChallengeDungeonService.IsPlayerInsideDungeon
+        };
+        UiThemeHelper.ApplyButtonTheme(_abandonRiftButton, isDanger: true, fontSize: 14);
+        _abandonRiftButton.Pressed += OnAbandonRiftPressed;
+        rootVBox.AddChild(_abandonRiftButton);
+
+        // 4b. Save & Return to Character Select
         var charSelectButton = new Button
         {
             Text = "Save & Return to Character Select",
@@ -372,6 +459,23 @@ public partial class SystemPausePanel : Control
         return button;
     }
 
+    private Button CreateDetailButton(string label, LaplandDetailPreset preset)
+    {
+        var button = new Button
+        {
+            Text = label,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 34f)
+        };
+        UiThemeHelper.ApplyButtonTheme(button, fontSize: 12);
+        button.Pressed += () =>
+        {
+            LaplandWorldBuilder.Instance?.ApplyDistanceDetailPreset(preset);
+            RefreshLightingButtons();
+        };
+        return button;
+    }
+
     private static Button CreatePresetButton(string label, float pitchDegrees, float distance)
     {
         var button = new Button
@@ -394,6 +498,12 @@ public partial class SystemPausePanel : Control
         }
 
         _sensitivityValueLabel.Text = $"{mult:0.00}x";
+    }
+
+    private void OnAbandonRiftPressed()
+    {
+        ChallengeDungeonService.AbandonRiftAndReturnToTown(out _);
+        ResumeRequested?.Invoke();
     }
 
     private void OnReturnToCharacterSelectPressed()

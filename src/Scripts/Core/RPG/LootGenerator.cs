@@ -40,10 +40,10 @@ public static class LootGenerator
     public static (double Common, double Magic, double Legendary, double Unique, double Mythic) GetExpectedRarityOdds(
         EnemyDropTier dropTier) => dropTier switch
     {
-        EnemyDropTier.NormalMob => (0.58, 0.40, 0.02, 0.0, 0.0),
-        EnemyDropTier.EliteGeneral => (0.0, 0.68, 0.30, 0.02, 0.0),
-        EnemyDropTier.MiniBoss => (0.0, 0.0, 0.75, 0.25, 0.0),
-        EnemyDropTier.ZoneFinalBoss => (0.0, 0.0, 0.50, 0.35, 0.15),
+        EnemyDropTier.NormalMob => (0.79, 0.20, 0.01, 0.0, 0.0),
+        EnemyDropTier.EliteGeneral => (0.0, 0.84, 0.15, 0.01, 0.0),
+        EnemyDropTier.MiniBoss => (0.0, 0.50, 0.38, 0.12, 0.0),
+        EnemyDropTier.ZoneFinalBoss => (0.0, 0.45, 0.30, 0.18, 0.07),
         _ => (1.0, 0.0, 0.0, 0.0, 0.0)
     };
 
@@ -200,6 +200,35 @@ public static class LootGenerator
     /// <summary>
     /// Generates a level-scaled item rolled using the rarity weights of <paramref name="dropTier"/>.
     /// </summary>
+    /// <summary>
+    /// Rolls a realistic item drop level anchored to <paramref name="mobLevel"/>:
+    /// primarily spanning <c>mobLevel - 4 .. mobLevel</c> with low odds of <c>mobLevel + 1</c>.
+    /// </summary>
+    public static int RollDropItemLevel(int mobLevel, EnemyDropTier dropTier, Random? rng = null)
+    {
+        int baseLvl = Math.Clamp(mobLevel, 1, 60);
+        double roll = (rng ?? Random.Shared).NextDouble();
+        int delta = dropTier == EnemyDropTier.NormalMob
+            ? roll switch
+            {
+                < 0.10 => 1,
+                < 0.38 => 0,
+                < 0.62 => -1,
+                < 0.80 => -2,
+                < 0.92 => -3,
+                _ => -4
+            }
+            : roll switch
+            {
+                < 0.18 => 1,
+                < 0.52 => 0,
+                < 0.76 => -1,
+                < 0.90 => -2,
+                _ => -3
+            };
+        return Math.Clamp(baseLvl + delta, 1, 60);
+    }
+
     public static ItemData GenerateItem(
         int areaLevel,
         CharacterClassType preferredClass,
@@ -262,7 +291,7 @@ public static class LootGenerator
     }
 
     /// <summary>
-    /// Gambles a level-scaled Mystery Frontier item with heightened Magic / Legendary / Unique odds (64% Magic, 30% Legendary, 6% Unique).
+    /// Gambles a level-scaled Mystery Frontier item with Magic / Legendary / Unique odds (82% Magic, 15% Legendary, 3% Unique).
     /// </summary>
     public static ItemData GambleMysteryCurio(
         int characterLevel,
@@ -274,12 +303,12 @@ public static class LootGenerator
         int clampedLevel = Math.Clamp(characterLevel, 1, 60);
         double roll = random.NextDouble();
 
-        if (roll >= 0.94)
+        if (roll >= 0.97)
         {
             return CreateUniqueItem(clampedLevel, random);
         }
 
-        ItemRarity rarity = roll >= 0.64 ? ItemRarity.Legendary : ItemRarity.Magic;
+        ItemRarity rarity = roll >= 0.82 ? ItemRarity.Legendary : ItemRarity.Magic;
         EquipmentSlot[] weaponPool = { EquipmentSlot.MainHand, EquipmentSlot.MainHand, EquipmentSlot.OffHand, EquipmentSlot.Relic };
         EquipmentSlot[] armorPool =
         {
@@ -573,25 +602,27 @@ public static class LootGenerator
         {
             EnemyDropTier.NormalMob => roll switch
             {
-                < 0.58 => ItemRarity.Common,
-                < 0.98 => ItemRarity.Magic,
+                < 0.79 => ItemRarity.Common,
+                < 0.99 => ItemRarity.Magic,
                 _ => ItemRarity.Legendary
             },
             EnemyDropTier.EliteGeneral => roll switch
             {
-                < 0.68 => ItemRarity.Magic,
-                < 0.98 => ItemRarity.Legendary,
+                < 0.84 => ItemRarity.Magic,
+                < 0.99 => ItemRarity.Legendary,
                 _ => ItemRarity.Unique
             },
             EnemyDropTier.MiniBoss => roll switch
             {
-                < 0.75 => ItemRarity.Legendary,
+                < 0.50 => ItemRarity.Magic,
+                < 0.88 => ItemRarity.Legendary,
                 _ => ItemRarity.Unique
             },
             EnemyDropTier.ZoneFinalBoss => roll switch
             {
-                < 0.50 => ItemRarity.Legendary,
-                < 0.85 => ItemRarity.Unique,
+                < 0.45 => ItemRarity.Magic,
+                < 0.75 => ItemRarity.Legendary,
+                < 0.93 => ItemRarity.Unique,
                 _ => ItemRarity.Mythic
             },
             _ => ItemRarity.Common

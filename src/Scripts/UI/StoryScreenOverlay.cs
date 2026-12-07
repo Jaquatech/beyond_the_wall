@@ -44,15 +44,20 @@ internal sealed partial class StoryCinematicBackdrop : Control
             }
         }
 
-        // Top & bottom cinema letterbox gradient vignette so movie subtitles pop cleanly over the painting
-        int steps = 20;
+        DrawCinemaVignette(this, sz);
+    }
+
+    internal static void DrawCinemaVignette(Control canvas, Vector2 sz)
+    {
+        // Top & bottom cinema letterbox gradient vignette so movie subtitles pop cleanly over the painting or video
+        const int steps = 20;
         float bottomBandH = sz.Y * 0.34f;
         for (int i = 0; i < steps; i++)
         {
             float t0 = i / (float)steps;
             float alpha = t0 * t0 * 0.90f;
             float y = sz.Y - bottomBandH + (t0 * bottomBandH);
-            DrawRect(new Rect2(0f, y, sz.X, (bottomBandH / steps) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
+            canvas.DrawRect(new Rect2(0f, y, sz.X, (bottomBandH / steps) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
         }
 
         float topBandH = sz.Y * 0.14f;
@@ -60,7 +65,7 @@ internal sealed partial class StoryCinematicBackdrop : Control
         {
             float alpha = (1f - (i / 10f)) * 0.72f;
             float y = (i / 10f) * topBandH;
-            DrawRect(new Rect2(0f, y, sz.X, (topBandH / 10f) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
+            canvas.DrawRect(new Rect2(0f, y, sz.X, (topBandH / 10f) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
         }
     }
 
@@ -115,15 +120,30 @@ internal sealed partial class StoryCinematicBackdrop : Control
     }
 }
 
+internal sealed partial class StoryCinemaVignetteOverlay : Control
+{
+    public override void _Draw()
+    {
+        Vector2 sz = Size;
+        if (sz.X > 16f && sz.Y > 16f)
+        {
+            StoryCinematicBackdrop.DrawCinemaVignette(this, sz);
+        }
+    }
+}
+
 /// <summary>
-/// Full-screen painted Nordic winter storyboard player with slow Ken Burns camera motion,
-/// spoken storyteller voiceover (toggleable), and timed movie subtitles over the bottom vignette.
+/// Full-screen painted Nordic winter storyboard player with optional animated Flow .ogv cinematics,
+/// slow Ken Burns camera fallback, story music, spoken storyteller voiceover, and timed movie subtitles.
 /// </summary>
 public partial class StoryScreenOverlay : Control
 {
     public event Action? Closed;
 
     private StoryCinematicBackdrop _backdrop = null!;
+    private TextureRect _cinematicHoldFrame = null!;
+    private VideoStreamPlayer _cinematicPlayer = null!;
+    private StoryCinemaVignetteOverlay _videoVignette = null!;
     private Label _titleLabel = null!;
     private Label _chapterBadgeLabel = null!;
     private Label _subtitleTextLabel = null!;
@@ -133,7 +153,11 @@ public partial class StoryScreenOverlay : Control
     private Button _prevButton = null!;
     private Button _nextButton = null!;
     private AudioStreamPlayer _narrationPlayer = null!;
+    private AudioStreamPlayer _musicPlayer = null!;
     private readonly Dictionary<string, AudioStreamMP3?> _cachedNarrationClips = new(StringComparer.Ordinal);
+    private string? _activeVideoResPath;
+    private Tween? _cinematicFadeTween;
+    private Tween? _cinematicHoldTween;
 
     private NordicStoryDefinition? _activeStory;
     private int _slideIndex;
@@ -215,12 +239,14 @@ public partial class StoryScreenOverlay : Control
         EnsureNarratorVoiceResolved();
         _activeStory = story;
         _slideIndex = 0;
+        StartStoryMusicIfAvailable(story.StoryId);
         StartSlide();
     }
 
     public void StopNarrationAndClose()
     {
         StopTtsSafe();
+        StopCinematicAndMusic();
         Closed?.Invoke();
     }
 
@@ -241,6 +267,8 @@ public partial class StoryScreenOverlay : Control
         _slideElapsed = 0f;
         _backdrop.KenBurnsProgress = 0f;
         _backdrop.QueueRedraw();
+        _activeVideoResPath = null;
+        ClearCinematicHoldFrame();
 
         NordicAudioService.Play(NordicSfxKind.FrostWind, 0.50f);
 
@@ -257,6 +285,8 @@ public partial class StoryScreenOverlay : Control
         }
 
         _beatIndex = Math.Clamp(_beatIndex, 0, _subtitleBeats.Count - 1);
+        NordicStorySlide slide = _activeStory.Slides[Math.Clamp(_slideIndex, 0, _activeStory.Slides.Count - 1)];
+        TryStartSlideCinematic(_activeStory.StoryId, _slideIndex, _beatIndex, slide.Illustration);
         string line = _subtitleBeats[_beatIndex];
         _subtitleTextLabel.Text = line;
 
@@ -490,6 +520,280 @@ public partial class StoryScreenOverlay : Control
         return null;
     }
 
+    private void ClearCinematicHoldFrame()
+    {
+        if (_cinematicHoldTween is not null && IsInstanceValid(_cinematicHoldTween))
+        {
+            _cinematicHoldTween.Kill();
+        }
+        _cinematicHoldTween = null;
+
+        if (_cinematicHoldFrame is not null && IsInstanceValid(_cinematicHoldFrame))
+        {
+            _cinematicHoldFrame.Visible = false;
+            _cinematicHoldFrame.Texture = null;
+            _cinematicHoldFrame.Scale = Vector2.One;
+        }
+    }
+
+    private void StopCinematicAndMusic()
+    {
+        if (_cinematicFadeTween is not null && IsInstanceValid(_cinematicFadeTween))
+        {
+            _cinematicFadeTween.Kill();
+        }
+        _cinematicFadeTween = null;
+        ClearCinematicHoldFrame();
+
+        if (_cinematicPlayer is not null && IsInstanceValid(_cinematicPlayer))
+        {
+            _cinematicPlayer.Stop();
+            _cinematicPlayer.Visible = false;
+            _cinematicPlayer.Modulate = Colors.White;
+        }
+        if (_videoVignette is not null && IsInstanceValid(_videoVignette))
+        {
+            _videoVignette.Visible = false;
+        }
+        _activeVideoResPath = null;
+
+        if (_musicPlayer is not null && IsInstanceValid(_musicPlayer) && _musicPlayer.Playing)
+        {
+            _musicPlayer.Stop();
+        }
+    }
+
+    private void TryStartSlideCinematic(string storyId, int slideIndex, int beatIndex, StoryIllustrationKind kind)
+    {
+        if (_cinematicPlayer is null || RenderingServer.GetRenderingDevice() is null)
+        {
+            return;
+        }
+
+        string? resPath = ResolveSlideCinematicPath(storyId, slideIndex, beatIndex, kind);
+        if (resPath is not null)
+        {
+            if (!string.Equals(_activeVideoResPath, resPath, StringComparison.Ordinal))
+            {
+                if (_cinematicFadeTween is not null && IsInstanceValid(_cinematicFadeTween))
+                {
+                    _cinematicFadeTween.Kill();
+                }
+
+                bool crossfadeFromHold = _cinematicHoldFrame is not null && IsInstanceValid(_cinematicHoldFrame) && _cinematicHoldFrame.Visible;
+                _cinematicPlayer.Stop();
+                _cinematicPlayer.Stream = new VideoStreamTheora { File = resPath };
+                _cinematicPlayer.Visible = true;
+                _cinematicPlayer.Modulate = new Color(1f, 1f, 1f, crossfadeFromHold ? 0.0f : 0.15f);
+                _videoVignette.Visible = true;
+                _videoVignette.QueueRedraw();
+                _cinematicPlayer.Play();
+                _activeVideoResPath = resPath;
+
+                _cinematicFadeTween = CreateTween();
+                _cinematicFadeTween.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+                _cinematicFadeTween.TweenProperty(_cinematicPlayer, "modulate", Colors.White, 0.50f);
+                _cinematicFadeTween.TweenCallback(Callable.From(ClearCinematicHoldFrame));
+            }
+            else if (_cinematicPlayer.IsPlaying())
+            {
+                _cinematicPlayer.Visible = true;
+                _videoVignette.Visible = true;
+            }
+            return;
+        }
+
+        if (_cinematicFadeTween is not null && IsInstanceValid(_cinematicFadeTween))
+        {
+            _cinematicFadeTween.Kill();
+        }
+        _cinematicFadeTween = null;
+        ClearCinematicHoldFrame();
+
+        _cinematicPlayer.Stop();
+        _cinematicPlayer.Visible = false;
+        _cinematicPlayer.Modulate = Colors.White;
+        _videoVignette.Visible = false;
+        _activeVideoResPath = null;
+    }
+
+    private void OnCinematicFinished()
+    {
+        if (_cinematicPlayer is null || !IsInstanceValid(_cinematicPlayer) || !_cinematicPlayer.Visible)
+        {
+            return;
+        }
+
+        Texture2D? lastTex = _cinematicPlayer.GetVideoTexture();
+        Image? img = lastTex?.GetImage();
+        if (img is not null && !img.IsEmpty() && _cinematicHoldFrame is not null && IsInstanceValid(_cinematicHoldFrame))
+        {
+            if (_cinematicFadeTween is not null && IsInstanceValid(_cinematicFadeTween))
+            {
+                _cinematicFadeTween.Kill();
+            }
+            _cinematicFadeTween = null;
+
+            if (_cinematicHoldTween is not null && IsInstanceValid(_cinematicHoldTween))
+            {
+                _cinematicHoldTween.Kill();
+            }
+
+            _cinematicHoldFrame.Texture = ImageTexture.CreateFromImage(img);
+            _cinematicHoldFrame.Scale = Vector2.One;
+            _cinematicHoldFrame.PivotOffset = _cinematicHoldFrame.Size * 0.5f;
+            _cinematicHoldFrame.Visible = true;
+
+            _cinematicPlayer.Visible = false;
+            _cinematicPlayer.Modulate = Colors.White;
+            if (_videoVignette is not null && IsInstanceValid(_videoVignette))
+            {
+                _videoVignette.Visible = true;
+            }
+
+            _cinematicHoldTween = CreateTween();
+            _cinematicHoldTween.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+            _cinematicHoldTween.TweenProperty(_cinematicHoldFrame, "scale", new Vector2(1.04f, 1.04f), 12.0f);
+            return;
+        }
+
+        if (_cinematicFadeTween is not null && IsInstanceValid(_cinematicFadeTween))
+        {
+            _cinematicFadeTween.Kill();
+        }
+
+        _cinematicFadeTween = CreateTween();
+        _cinematicFadeTween.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        _cinematicFadeTween.TweenProperty(_cinematicPlayer, "modulate", new Color(1f, 1f, 1f, 0f), 1.0f);
+        _cinematicFadeTween.TweenCallback(Callable.From(() =>
+        {
+            if (_cinematicPlayer is not null && IsInstanceValid(_cinematicPlayer) && !_cinematicPlayer.IsPlaying())
+            {
+                _cinematicPlayer.Visible = false;
+                _cinematicPlayer.Modulate = Colors.White;
+                if (_videoVignette is not null && IsInstanceValid(_videoVignette))
+                {
+                    _videoVignette.Visible = false;
+                }
+            }
+        }));
+    }
+
+    private static string? ResolveSlideCinematicPath(string storyId, int slideIndex, int beatIndex, StoryIllustrationKind kind)
+    {
+        static bool Exists(string resPath) =>
+            System.IO.File.Exists(ProjectSettings.GlobalizePath(resPath)) || FileAccess.FileExists(resPath);
+
+        for (int b = beatIndex; b >= 0; b--)
+        {
+            string beatSpecific = $"res://Assets/Cinematics/{storyId}_s{slideIndex}_b{b}.ogv";
+            if (Exists(beatSpecific))
+            {
+                return beatSpecific;
+            }
+
+            if (string.Equals(storyId, NordicStoryCatalog.PrologueStoryId, StringComparison.Ordinal))
+            {
+                string prologueBeatPath = $"res://Assets/Cinematics/prologue_s{slideIndex}_b{b}.ogv";
+                if (Exists(prologueBeatPath))
+                {
+                    return prologueBeatPath;
+                }
+            }
+        }
+
+        string storySpecific = $"res://Assets/Cinematics/{storyId}_s{slideIndex}.ogv";
+        if (Exists(storySpecific))
+        {
+            return storySpecific;
+        }
+
+        if (string.Equals(storyId, NordicStoryCatalog.PrologueStoryId, StringComparison.Ordinal))
+        {
+            string prologuePath = $"res://Assets/Cinematics/prologue_s{slideIndex}.ogv";
+            if (Exists(prologuePath))
+            {
+                return prologuePath;
+            }
+        }
+
+        string illuStem = kind switch
+        {
+            StoryIllustrationKind.PermafrostExcavation => "story_permafrost_excavation",
+            StoryIllustrationKind.RoutamuuriWall => "story_routamuuri_wall",
+            StoryIllustrationKind.RovakylaHearth => "story_rovakyla_village",
+            StoryIllustrationKind.KorvatunturiTrapper => "story_korvatunturi_trapper",
+            StoryIllustrationKind.FrozenInarinlampi => "story_frozen_inarinlampi",
+            StoryIllustrationKind.SevenSeitaStones => "story_seven_seita",
+            StoryIllustrationKind.VikingDrakkar => "story_viking_drakkar",
+            StoryIllustrationKind.RuskaBirchWolves => "story_ruska_wolves",
+            StoryIllustrationKind.KainuuWatchtower => "story_kainuu_watchtower",
+            StoryIllustrationKind.KontioBearWoods => "story_kontio_bear_woods",
+            StoryIllustrationKind.KultajokiGoldCamp => "story_kultajoki_gold_camp",
+            StoryIllustrationKind.KultajokiBanditAmbush => "story_kultajoki_bandit_ambush",
+            _ => "story_rovakyla_village"
+        };
+        string illuPath = $"res://Assets/Cinematics/{illuStem}.ogv";
+        return Exists(illuPath) ? illuPath : null;
+    }
+
+    private void StartStoryMusicIfAvailable(string storyId)
+    {
+        if (_musicPlayer is null || RenderingServer.GetRenderingDevice() is null)
+        {
+            return;
+        }
+
+        float vol = NordicAudioService.Instance?.MasterVolume ?? 0.76f;
+        if (vol <= 0.02f)
+        {
+            return;
+        }
+
+        string[] candidates =
+        {
+            $"res://Assets/Audio/Music/{storyId}.mp3",
+            $"res://Assets/Audio/Music/{storyId}.ogg",
+            "res://Assets/Audio/Music/music_prologue_theme.mp3",
+            "res://Assets/Audio/Music/music_prologue_theme.ogg",
+            "res://Assets/Audio/Music/music_prologue_theme.wav"
+        };
+
+        foreach (string resPath in candidates)
+        {
+            string absPath = ProjectSettings.GlobalizePath(resPath);
+            AudioStream? stream = null;
+            if (resPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(absPath))
+            {
+                try
+                {
+                    byte[] bytes = System.IO.File.ReadAllBytes(absPath);
+                    if (bytes.Length > 128)
+                    {
+                        stream = new AudioStreamMP3 { Data = bytes, Loop = true };
+                    }
+                }
+                catch
+                {
+                    // Fallback below
+                }
+            }
+            if (stream is null && ResourceLoader.Exists(resPath))
+            {
+                stream = GD.Load<AudioStream>(resPath);
+            }
+
+            if (stream is not null)
+            {
+                _musicPlayer.Stop();
+                _musicPlayer.Stream = stream;
+                _musicPlayer.VolumeDb = Mathf.LinearToDb(Mathf.Clamp(vol * 0.42f, 0.01f, 1.0f));
+                _musicPlayer.Play();
+                return;
+            }
+        }
+    }
+
     private void StopTtsSafe()
     {
         if (_narrationPlayer is not null && _narrationPlayer.Playing)
@@ -530,12 +834,54 @@ public partial class StoryScreenOverlay : Control
         };
         AddChild(_backdrop);
 
+        _cinematicHoldFrame = new TextureRect
+        {
+            Name = "CinematicHoldFrame",
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _cinematicHoldFrame.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_cinematicHoldFrame);
+
+        _cinematicPlayer = new VideoStreamPlayer
+        {
+            Name = "CinematicVideoPlayer",
+            Expand = true,
+            Loop = false,
+            VolumeDb = -10.0f,
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            ProcessMode = ProcessModeEnum.Always
+        };
+        _cinematicPlayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _cinematicPlayer.Finished += OnCinematicFinished;
+        AddChild(_cinematicPlayer);
+
+        _videoVignette = new StoryCinemaVignetteOverlay
+        {
+            Name = "CinematicVideoVignette",
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _videoVignette.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_videoVignette);
+
         _narrationPlayer = new AudioStreamPlayer
         {
             Name = "StudioStorytellerVoice",
             ProcessMode = ProcessModeEnum.Always
         };
         AddChild(_narrationPlayer);
+
+        _musicPlayer = new AudioStreamPlayer
+        {
+            Name = "StoryMusicPlayer",
+            VolumeDb = -14.0f,
+            ProcessMode = ProcessModeEnum.Always
+        };
+        AddChild(_musicPlayer);
 
         // Top subtle header bar (Story Title + Narrator Toggle + Skip)
         var topMargin = new MarginContainer

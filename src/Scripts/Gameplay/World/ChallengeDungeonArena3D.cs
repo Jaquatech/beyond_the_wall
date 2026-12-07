@@ -117,31 +117,31 @@ public partial class ChallengeDungeonArena3D : Node3D
         float signB = rng.Next(2) == 0 ? 1f : -1f;
         float hubX = Mathf.Lerp(-14f, 14f, (float)rng.NextDouble());
 
-        Vector2 entry = Rot(0f, 168f);
-        Vector2 entryBend = Rot(signA * Mathf.Lerp(26f, 40f, (float)rng.NextDouble()), 112f);
-        Vector2 hub = Rot(hubX, 42f);
+        Vector2 entry = Rot(0f, 152f);
+        Vector2 entryBend = Rot(signA * Mathf.Lerp(24f, 36f, (float)rng.NextDouble()), 102f);
+        Vector2 hub = Rot(hubX, 38f);
 
         // West winding canyon branch
-        Vector2 wA1 = Rot(-68f, 32f);
-        Vector2 wA2 = Rot(-132f, -10f);
-        Vector2 wA3 = Rot(-156f, -84f);
-        Vector2 alcoveA = Rot(-146f, -152f);
+        Vector2 wA1 = Rot(-58f, 28f);
+        Vector2 wA2 = Rot(-106f, -10f);
+        Vector2 wA3 = Rot(-124f, -72f);
+        Vector2 alcoveA = Rot(-108f, -112f);
 
         // Deep central winding canyon branch
-        Vector2 wB1 = Rot(signB * 38f, -24f);
-        Vector2 wB2 = Rot(-signB * 40f, -92f);
-        Vector2 alcoveB = Rot(signB * 18f, -166f);
+        Vector2 wB1 = Rot(signB * 34f, -22f);
+        Vector2 wB2 = Rot(-signB * 36f, -84f);
+        Vector2 alcoveB = Rot(signB * 16f, -148f);
 
         // East winding canyon branch
-        Vector2 wC1 = Rot(68f, 28f);
-        Vector2 wC2 = Rot(134f, -14f);
-        Vector2 wC3 = Rot(154f, -88f);
-        Vector2 alcoveC = Rot(144f, -154f);
+        Vector2 wC1 = Rot(58f, 24f);
+        Vector2 wC2 = Rot(108f, -14f);
+        Vector2 wC3 = Rot(122f, -76f);
+        Vector2 alcoveC = Rot(106f, -114f);
 
         // Southern lateral spur branching off Wing A or Wing C
         bool spurLeft = rng.Next(2) == 0;
         Vector2 spurOrigin = spurLeft ? wA1 : wC1;
-        Vector2 alcoveD = Rot(spurLeft ? -148f : 148f, 96f);
+        Vector2 alcoveD = Rot(spurLeft ? -122f : 122f, 82f);
 
         // Shuffle all 4 wing terminal alcoves so Boss Sanctum, 2 Side-Vaults, and Seita Shrine are truly unknown until explored!
         Vector2[] alcoves = { alcoveA, alcoveB, alcoveC, alcoveD };
@@ -208,17 +208,30 @@ public partial class ChallengeDungeonArena3D : Node3D
             _corridors.Add(new DungeonCorridor(wB1, wC2, 8.5f));
         }
 
-        // Distributed monster encounter centers across every corridor junction & side alcove
+        // Distributed monster encounter centers across every corridor junction, midpoint & side alcove (26 centers)
         _packCentersLocal.Add(entryBend);
+        _packCentersLocal.Add((entryBend + hub) * 0.5f);
         _packCentersLocal.Add(hub);
+        _packCentersLocal.Add((hub + wA1) * 0.5f);
         _packCentersLocal.Add(wA1);
+        _packCentersLocal.Add((wA1 + wA2) * 0.5f);
         _packCentersLocal.Add(wA2);
+        _packCentersLocal.Add((wA2 + wA3) * 0.5f);
         _packCentersLocal.Add(wA3);
+        _packCentersLocal.Add((wA3 + alcoveA) * 0.5f);
+        _packCentersLocal.Add((hub + wB1) * 0.5f);
         _packCentersLocal.Add(wB1);
+        _packCentersLocal.Add((wB1 + wB2) * 0.5f);
         _packCentersLocal.Add(wB2);
+        _packCentersLocal.Add((wB2 + alcoveB) * 0.5f);
+        _packCentersLocal.Add((hub + wC1) * 0.5f);
         _packCentersLocal.Add(wC1);
+        _packCentersLocal.Add((wC1 + wC2) * 0.5f);
         _packCentersLocal.Add(wC2);
+        _packCentersLocal.Add((wC2 + wC3) * 0.5f);
         _packCentersLocal.Add(wC3);
+        _packCentersLocal.Add((wC3 + alcoveC) * 0.5f);
+        _packCentersLocal.Add((spurOrigin + alcoveD) * 0.5f);
         _packCentersLocal.Add(_vaultAlcove1Local);
         _packCentersLocal.Add(_vaultAlcove2Local);
         _packCentersLocal.Add(_shrineAlcoveLocal);
@@ -346,14 +359,24 @@ public partial class ChallengeDungeonArena3D : Node3D
             baseH += wallT * (18.2f + crag);
         }
 
-        // Enclosing perimeter cliffs near the outer island rim
-        if (dist > 188f)
+        // Enclosing perimeter cliffs near the outer island rim (never bury carved rooms or alcoves!)
+        if (dist > 194f && carveDist > -1.0f)
         {
-            float rimT = SmoothStep(188f, 212f, dist);
+            float rimT = SmoothStep(194f, 216f, dist);
             baseH = MathF.Max(baseH, 18.0f + rimT * 10.0f);
         }
 
         return Mathf.Clamp(baseH, -1.0f, 30.0f);
+    }
+
+    public bool IsWorldPositionWalkable(Vector3 worldPos)
+    {
+        EnsureLayoutBuilt();
+        if (!IsInsideBounds(worldPos))
+        {
+            return false;
+        }
+        return ComputeCarveSignedDistance(worldPos.X - ArenaCenterX, worldPos.Z - ArenaCenterZ) <= -0.5f;
     }
 
     public bool IsInsideBounds(Vector3 worldPos)
@@ -632,11 +655,23 @@ public partial class ChallengeDungeonArena3D : Node3D
                 EmissionEnergyMultiplier = 0.55f
             };
             AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.85f, 0.80f, 1.25f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(0f, -0.25f, 0f), withCollider: true);
-            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.62f, 0.84f, 1.02f) }, NordicPbrLibrary.TimberPlanks, new Vector3(0f, 0.55f, 0f), withCollider: true);
-            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.68f, 0.22f, 1.06f) }, NordicPbrLibrary.DarkRoofTimber, new Vector3(0f, 1.04f, 0f), withCollider: false);
-            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.14f, 1.04f, 1.08f) }, ironMat, new Vector3(-0.54f, 0.65f, 0f), withCollider: false);
-            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.14f, 1.04f, 1.08f) }, ironMat, new Vector3(0.54f, 0.65f, 0f), withCollider: false);
-            AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.28f, 0.30f, 0.10f) }, brassMat, new Vector3(0f, 0.86f, 0.53f), withCollider: false);
+            if (RenderingServer.GetRenderingDevice() != null &&
+                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ClassStrongbox, Vector3.One * 1.18f, "VictoryStrongboxGlb") is { } victoryGlb)
+            {
+                victoryGlb.Position = new Vector3(0f, 0.15f, 0f);
+                stash.AddChild(victoryGlb);
+                var stashBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.72f, 0f) };
+                stashBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.68f, 1.18f, 1.08f) } });
+                stash.AddChild(stashBody);
+            }
+            else
+            {
+                AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.62f, 0.84f, 1.02f) }, NordicPbrLibrary.TimberPlanks, new Vector3(0f, 0.55f, 0f), withCollider: true);
+                AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(1.68f, 0.22f, 1.06f) }, NordicPbrLibrary.DarkRoofTimber, new Vector3(0f, 1.04f, 0f), withCollider: false);
+                AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.14f, 1.04f, 1.08f) }, ironMat, new Vector3(-0.54f, 0.65f, 0f), withCollider: false);
+                AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.14f, 1.04f, 1.08f) }, ironMat, new Vector3(0.54f, 0.65f, 0f), withCollider: false);
+                AddPropMeshTo(stash, new BoxMesh { Size = new Vector3(0.28f, 0.30f, 0.10f) }, brassMat, new Vector3(0f, 0.86f, 0.53f), withCollider: false);
+            }
             stash.AddChild(new OmniLight3D
             {
                 LightColor = new Color(1.0f, 0.82f, 0.40f),
@@ -859,9 +894,24 @@ public partial class ChallengeDungeonArena3D : Node3D
         Node3D gateArch = new() { Name = "SealedEntryArch", Position = gatePos, Rotation = new Vector3(0f, gateYaw, 0f) };
         AddChild(gateArch);
         _extraNodes.Add(gateArch);
-        AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(-2.1f, 2.0f, 0f), withCollider: true);
-        AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(2.1f, 2.0f, 0f), withCollider: true);
-        AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(5.6f, 0.85f, 1.1f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(0f, 4.25f, 0f), withCollider: false);
+        if (RenderingServer.GetRenderingDevice() != null &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.GraniteWaystoneArch, Vector3.One * 1.35f, "SealedEntryArchGlb") is { } sealedArchGlb)
+        {
+            sealedArchGlb.Position = new Vector3(0f, -0.08f, 0f);
+            gateArch.AddChild(sealedArchGlb);
+            foreach (float sideX in new[] { -2.1f, 2.1f })
+            {
+                var pillarCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(sideX, 2.0f, 0f) };
+                pillarCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.95f, 4.2f, 0.95f) } });
+                gateArch.AddChild(pillarCol);
+            }
+        }
+        else
+        {
+            AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(-2.1f, 2.0f, 0f), withCollider: true);
+            AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(0.95f, 4.2f, 0.95f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(2.1f, 2.0f, 0f), withCollider: true);
+            AddPropMeshTo(gateArch, new BoxMesh { Size = new Vector3(5.6f, 0.85f, 1.1f) }, NordicPbrLibrary.BlackRoutamuuriStone, new Vector3(0f, 4.25f, 0f), withCollider: false);
+        }
 
         var brazierFlameMat = new StandardMaterial3D
         {
@@ -941,8 +991,15 @@ public partial class ChallengeDungeonArena3D : Node3D
             Vector2 cOff = _packCentersLocal[i % _packCentersLocal.Count];
             float ang = (float)rng.NextDouble() * Mathf.Tau;
             float rad = Mathf.Lerp(1.8f, 6.2f, (float)rng.NextDouble());
-            float ex = ArenaCenterX + cOff.X + MathF.Cos(ang) * rad;
-            float ez = ArenaCenterZ + cOff.Y + MathF.Sin(ang) * rad;
+            float lx = cOff.X + MathF.Cos(ang) * rad;
+            float lz = cOff.Y + MathF.Sin(ang) * rad;
+            if (ComputeCarveSignedDistance(lx, lz) > -1.5f)
+            {
+                lx = cOff.X;
+                lz = cOff.Y;
+            }
+            float ex = ArenaCenterX + lx;
+            float ez = ArenaCenterZ + lz;
             float ey = SampleHeight(ex, ez);
 
             EnemyArchetype arch = (EnemyArchetype)pool[i % pool.Length];

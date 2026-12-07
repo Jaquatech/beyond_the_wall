@@ -564,6 +564,14 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 RebuildClassVisuals(character.ClassType);
             }
+            if (MathF.Abs(GlobalPosition.X) > 475f ||
+                GlobalPosition.Z > 110f ||
+                GlobalPosition.Z < -760f ||
+                ChallengeDungeonService.IsInsideDungeonBounds(GlobalPosition))
+            {
+                Velocity = Vector3.Zero;
+                GlobalPosition = (LaplandWorldBuilder.Instance?.TownSpawnPoint ?? CampRespawnFallback) + new Vector3(0f, 0.8f, 0f);
+            }
         }
 
         private void OnPlayerDied(PlayerDeathReport report)

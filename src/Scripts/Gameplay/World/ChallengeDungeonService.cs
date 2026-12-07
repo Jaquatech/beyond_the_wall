@@ -148,10 +148,10 @@ public static class ChallengeDungeonService
 
         EnemyArchetype[] bracketPool = clampedLvl switch
         {
-            <= 4 => new[] { EnemyArchetype.RabidTimberWolf, EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider },
-            <= 9 => new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear, EnemyArchetype.DraugrBerserker },
-            <= 14 => new[] { EnemyArchetype.AhmaWolverine, EnemyArchetype.VikingRaider, EnemyArchetype.LouhiCultist, EnemyArchetype.DraugrBerserker },
-            _ => new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.AhmaWolverine, EnemyArchetype.RimeSwornGeneral }
+            <= 4 => new[] { EnemyArchetype.RabidTimberWolf, EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.IceMephit },
+            <= 9 => new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear, EnemyArchetype.DraugrBerserker, EnemyArchetype.WinterWolf, EnemyArchetype.Owlbear, EnemyArchetype.IceMephit },
+            <= 14 => new[] { EnemyArchetype.AhmaWolverine, EnemyArchetype.VikingRaider, EnemyArchetype.LouhiCultist, EnemyArchetype.DraugrBerserker, EnemyArchetype.WinterWolf, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll },
+            _ => new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.AhmaWolverine, EnemyArchetype.RimeSwornGeneral, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll, EnemyArchetype.FrostGiant }
         };
 
         // Pick 3 randomized existing enemy archetypes
@@ -166,8 +166,8 @@ public static class ChallengeDungeonService
         }
 
         EnemyArchetype[] bossCandidates = clampedLvl <= 6
-            ? new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear }
-            : new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.RimeSwornGeneral, EnemyArchetype.KontioBear };
+            ? new[] { EnemyArchetype.OutlawHighwayman, EnemyArchetype.VikingRaider, EnemyArchetype.KontioBear, EnemyArchetype.Owlbear, EnemyArchetype.WinterWolf }
+            : new[] { EnemyArchetype.DraugrBerserker, EnemyArchetype.LouhiCultist, EnemyArchetype.RimeSwornGeneral, EnemyArchetype.KontioBear, EnemyArchetype.Banshee, EnemyArchetype.FrostTroll, EnemyArchetype.FrostGiant };
         EnemyArchetype bossArch = bossCandidates[rng.Next(bossCandidates.Length)];
 
         int aff1 = 1 + rng.Next(5);
@@ -181,7 +181,7 @@ public static class ChallengeDungeonService
         string affixesSummary = $"{FormatAffixName(aff1)} • {FormatAffixName(aff2)}";
         string omen = OmenOpenings[rng.Next(OmenOpenings.Length)];
         string hook = TaleHooks[rng.Next(TaleHooks.Length)];
-        int mobCount = Math.Clamp(28 + (clampedLvl / 2), 28, 40);
+        int mobCount = Math.Clamp(72 + (clampedLvl * 2), 72, 108);
 
         string rosterSummary = string.Join(" • ", Array.ConvertAll(chosenMobs.ToArray(), id => FormatArchetypeLabel((EnemyArchetype)id)));
         string story =
@@ -244,7 +244,7 @@ public static class ChallengeDungeonService
         _isVictoryReturnReady = false;
 
         session.SaveActiveCharacter();
-        NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.72f);
+        NordicAudioService.Play(NordicSfxKind.LevelUpHorn, 0.50f);
         message = $"Challenge Rift Opened: {plan.DungeonTitle} (-{plan.GoldCost:N0}g). Step through the Elder Portal!";
         session.PostNotification(message);
         StateChanged?.Invoke();
@@ -290,7 +290,7 @@ public static class ChallengeDungeonService
         player.GlobalPosition = _activeArena.EntranceSpawnWorldPosition;
         _activeArena.RevealFogAt(player.GlobalPosition);
 
-        NordicAudioService.Play(NordicSfxKind.FrostWind, 0.85f);
+        NordicAudioService.Play(NordicSfxKind.FrostWind, 0.52f);
         message = $"❖ Entered {_activePlan.DungeonTitle} — No Waystone Portals • 1 Life!";
         GameSession.Instance?.PostNotification(message);
         StateChanged?.Invoke();
@@ -395,6 +395,40 @@ public static class ChallengeDungeonService
 
         ClosePortalAndCleanupArena();
         GameSession.Instance?.PostNotification("★ Returned safely from the Elder Challenge Rift! Inspect your Run Stats at the Elder Portal.");
+        return true;
+    }
+
+    public static bool AbandonRiftAndReturnToTown(out string message)
+    {
+        if (!_isPlayerInside || _activePlan is null)
+        {
+            message = "Not currently inside a Challenge Rift.";
+            return false;
+        }
+
+        if (_isVictoryReturnReady)
+        {
+            bool ok = ReturnPlayerToTownAfterVictory();
+            message = ok ? "Returned safely to Rovakylä Village!" : "Unable to return to Rovakylä.";
+            return ok;
+        }
+
+        ChallengeRunRecord rec = BuildRunRecord(
+            ChallengeRunOutcome.Abandoned,
+            fatalSummary: "Retreated to Rovakylä (Rift Abandoned)");
+        PersistRunRecord(rec);
+
+        if (PlayerController3D.Instance is { } player && GodotObject.IsInstanceValid(player))
+        {
+            player.DismountImmediate(playVfx: false);
+            Vector3 townPos = LaplandWorldBuilder.Instance?.TownSpawnPoint ?? new Vector3(0f, 3f, 2f);
+            player.Velocity = Vector3.Zero;
+            player.GlobalPosition = townPos + new Vector3(0f, 0.5f, 0f);
+        }
+
+        ClosePortalAndCleanupArena();
+        message = "⚑ Abandoned Challenge Rift and returned to Rovakylä Village (Rift sealed).";
+        GameSession.Instance?.PostNotification(message);
         return true;
     }
 
@@ -583,6 +617,12 @@ public static class ChallengeDungeonService
         EnemyArchetype.LouhiCultist => "Cultists",
         EnemyArchetype.DraugrBerserker => "Draugr",
         EnemyArchetype.RimeSwornGeneral => "Rime Generals",
+        EnemyArchetype.IceMephit => "Ice Mephits",
+        EnemyArchetype.WinterWolf => "Winter Wolves",
+        EnemyArchetype.Owlbear => "Owlbears",
+        EnemyArchetype.Banshee => "Banshees",
+        EnemyArchetype.FrostTroll => "Frost Trolls",
+        EnemyArchetype.FrostGiant => "Frost Giants",
         _ => arch.ToString()
     };
 

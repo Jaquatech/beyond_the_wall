@@ -414,7 +414,7 @@ namespace BeyondTheWall.Gameplay.Player
 
                 if (_rightArmPivot != null)
                 {
-                    float readyOffset = _currentClass == CharacterClassType.Warrior ? 0.32f : 0.42f;
+                    float readyOffset = _currentClass == CharacterClassType.Warrior ? 0.38f : 0.42f;
                     _rightArmPivot.Rotation = new Vector3(readyOffset + (armSwing * 0.45f), 0f, 0.12f);
                 }
 
@@ -449,29 +449,76 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 case AnimAction.Swing:
                 {
-                    // Quick windup -> wide horizontal cleave across front.
-                    float sweep = t < 0.25f
-                        ? Mathf.Lerp(0f, -0.75f, t / 0.25f)
-                        : Mathf.Lerp(-0.75f, 1.15f, (t - 0.25f) / 0.75f);
-                    float arch = Mathf.Sin(t * Mathf.Pi);
-                    _torsoPivot.Rotation = new Vector3(0.18f * arch, -sweep * 0.45f, 0f);
-                    _rightArmPivot.Rotation = new Vector3(1.25f * arch + 0.35f, sweep * 0.95f, -0.65f * arch);
-                    _leftArmPivot.Rotation = new Vector3(0.55f * arch, sweep * 0.35f, -0.18f);
+                    if (_currentClass == CharacterClassType.Warrior)
+                    {
+                        // Heavy high-to-low downward diagonal cleave (lifts high above shoulder -> crashes down through front).
+                        float armPitch, armYaw, torsoPitch;
+                        if (t < 0.24f)
+                        {
+                            float u = t / 0.24f;
+                            armPitch = Mathf.Lerp(0.38f, 1.74f, u);
+                            armYaw = Mathf.Lerp(0f, -0.68f, u);
+                            torsoPitch = Mathf.Lerp(0f, -0.12f, u);
+                        }
+                        else if (t < 0.76f)
+                        {
+                            float ease = Mathf.Pow((t - 0.24f) / 0.52f, 0.72f);
+                            armPitch = Mathf.Lerp(1.74f, 0.14f, ease);
+                            armYaw = Mathf.Lerp(-0.68f, 0.86f, ease);
+                            torsoPitch = Mathf.Lerp(-0.12f, 0.24f, ease);
+                        }
+                        else
+                        {
+                            float u = (t - 0.76f) / 0.24f;
+                            armPitch = Mathf.Lerp(0.14f, 0.38f, u);
+                            armYaw = Mathf.Lerp(0.86f, 0f, u);
+                            torsoPitch = Mathf.Lerp(0.24f, 0f, u);
+                        }
+
+                        _torsoPivot.Rotation = new Vector3(torsoPitch, -armYaw * 0.42f, 0f);
+                        _rightArmPivot.Rotation = new Vector3(armPitch, armYaw, 0.16f);
+                        _leftArmPivot.Rotation = new Vector3(armPitch * 0.78f, armYaw * 0.45f, -0.18f);
+                    }
+                    else
+                    {
+                        // Quick horizontal arcane staff flick across front.
+                        float sweep = t < 0.25f
+                            ? Mathf.Lerp(0f, -0.75f, t / 0.25f)
+                            : Mathf.Lerp(-0.75f, 1.15f, (t - 0.25f) / 0.75f);
+                        float arch = Mathf.Sin(t * Mathf.Pi);
+                        _torsoPivot.Rotation = new Vector3(0.16f * arch, -sweep * 0.45f, 0f);
+                        _rightArmPivot.Rotation = new Vector3(0.42f + (0.55f * arch), sweep * 0.95f, -0.55f * arch);
+                        _leftArmPivot.Rotation = new Vector3(0.45f * arch, sweep * 0.35f, -0.18f);
+                    }
                     break;
                 }
 
                 case AnimAction.Slam:
                 {
-                    // High overhead lift (0..0.42) -> violent downward ground smash (0.42..1.0).
-                    float raise = t < 0.42f
-                        ? Mathf.Lerp(0.4f, 2.55f, t / 0.42f)
-                        : Mathf.Lerp(2.55f, -0.35f, Mathf.Pow((t - 0.42f) / 0.58f, 0.65f));
-                    float lean = t < 0.42f
-                        ? Mathf.Lerp(0f, -0.18f, t / 0.42f)
-                        : Mathf.Lerp(-0.18f, 0.38f, (t - 0.42f) / 0.58f);
+                    // High overhead lift (0..0.36) -> violent top-down ground smash (0.36..0.78) -> recovery (0.78..1.0).
+                    float raise, lean;
+                    if (t < 0.36f)
+                    {
+                        float u = t / 0.36f;
+                        raise = Mathf.Lerp(0.38f, 2.08f, u);
+                        lean = Mathf.Lerp(0f, -0.18f, u);
+                    }
+                    else if (t < 0.78f)
+                    {
+                        float fast = Mathf.Pow((t - 0.36f) / 0.42f, 0.60f);
+                        raise = Mathf.Lerp(2.08f, 0.08f, fast);
+                        lean = Mathf.Lerp(-0.18f, 0.36f, fast);
+                    }
+                    else
+                    {
+                        float u = (t - 0.78f) / 0.22f;
+                        raise = Mathf.Lerp(0.08f, 0.38f, u);
+                        lean = Mathf.Lerp(0.36f, 0f, u);
+                    }
+
                     _torsoPivot.Rotation = new Vector3(lean, 0f, 0f);
-                    _rightArmPivot.Rotation = new Vector3(raise, -0.18f, 0.14f);
-                    _leftArmPivot.Rotation = new Vector3(raise * 0.9f, 0.22f, -0.14f);
+                    _rightArmPivot.Rotation = new Vector3(raise, -0.14f, 0.14f);
+                    _leftArmPivot.Rotation = new Vector3(raise * 0.92f, 0.18f, -0.14f);
                     break;
                 }
 
@@ -486,14 +533,34 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case AnimAction.Dodge:
                 {
-                    // Dynamic 360-degree tucked roll around X axis forward (-Z).
+                    // Orbit 360 degrees forward (-Z) around waist center-of-mass (pivotY = 0.90m) so the hero never clips underground.
+                    const float pivotY = 0.90f;
                     float rollAngle = -t * Mathf.Tau;
-                    float drop = Mathf.Sin(t * Mathf.Pi) * -0.28f;
-                    _rigRoot.Position = new Vector3(0f, 0.55f + drop, 0f);
+                    float tuck = Mathf.Sin(t * Mathf.Pi);
+                    float hop = tuck * 0.14f;
+
+                    _rigRoot.Position = new Vector3(
+                        0f,
+                        (pivotY + hop) - (pivotY * Mathf.Cos(rollAngle)),
+                        -pivotY * Mathf.Sin(rollAngle));
                     _rigRoot.Rotation = new Vector3(rollAngle, 0f, 0f);
-                    // Keep limbs tucked slightly during spin.
-                    _rightArmPivot.Rotation = new Vector3(0.95f, 0f, 0.2f);
-                    _leftArmPivot.Rotation = new Vector3(0.95f, 0f, -0.2f);
+
+                    // Tuck torso, head, arms, and knees into a tight combat somersault.
+                    _torsoPivot.Rotation = new Vector3(-0.45f * tuck, 0f, 0f);
+                    if (_headPivot != null)
+                    {
+                        _headPivot.Rotation = new Vector3(-0.50f * tuck, 0f, 0f);
+                    }
+                    _rightArmPivot.Rotation = new Vector3(1.25f * tuck + 0.25f, 0f, 0.22f);
+                    _leftArmPivot.Rotation = new Vector3(1.25f * tuck + 0.25f, 0f, -0.22f);
+                    if (_leftLegPivot != null)
+                    {
+                        _leftLegPivot.Rotation = new Vector3(1.10f * tuck, 0f, 0f);
+                    }
+                    if (_rightLegPivot != null)
+                    {
+                        _rightLegPivot.Rotation = new Vector3(1.10f * tuck, 0f, 0f);
+                    }
                     break;
                 }
             }
@@ -563,7 +630,7 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 Name = "MaulPivot",
                 Position = new Vector3(0f, -0.58f, -0.06f),
-                Rotation = new Vector3(Mathf.DegToRad(72f), 0f, 0f)
+                Rotation = new Vector3(-Mathf.DegToRad(75f), 0f, 0f)
             };
             _rightArmPivot.AddChild(_weaponPivot);
 
@@ -642,7 +709,7 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 Name = "StaffPivot",
                 Position = new Vector3(0f, -0.54f, -0.06f),
-                Rotation = new Vector3(Mathf.DegToRad(58f), 0f, 0f)
+                Rotation = new Vector3(-Mathf.DegToRad(58f), 0f, 0f)
             };
             _rightArmPivot.AddChild(_weaponPivot);
 
