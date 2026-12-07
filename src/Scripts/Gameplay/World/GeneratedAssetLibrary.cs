@@ -821,6 +821,9 @@ public static class GeneratedAssetLibrary
         var mat = new StandardMaterial3D
         {
             AlbedoTexture = albedoTex,
+            AlbedoColor = assetId is ArcticJuniperBush or SnowBentDwarfSpruce or GnarledScotsPineTree or LaplandCandleSpruce
+                ? new Color(0.84f, 0.87f, 0.84f)
+                : Colors.White,
             Metallic = metallic,
             Roughness = roughness,
             MetallicSpecular = specular,
@@ -860,9 +863,90 @@ public static class GeneratedAssetLibrary
         if (RenderingServer.GetRenderingDevice() != null && albedoTex is not null)
         {
             ApplyProceduralEmissionMask(assetId, albedoTex, mat);
+            ApplyDarkNordicAlbedoGrading(assetId, albedoTex, mat);
         }
 
         return mat;
+    }
+
+    private static void ApplyDarkNordicAlbedoGrading(string assetId, Texture2D albedoTex, StandardMaterial3D mat)
+    {
+        if (assetId is not (HirsiLogCabin or RuskaGoldenBirchTree))
+        {
+            return;
+        }
+
+        Image? srcImg = albedoTex.GetImage();
+        if (srcImg is null)
+        {
+            return;
+        }
+
+        Image img = (Image)srcImg.Duplicate();
+        if (img.IsCompressed())
+        {
+            img.Decompress();
+        }
+        if (img.GetFormat() != Image.Format.Rgba8)
+        {
+            img.Convert(Image.Format.Rgba8);
+        }
+
+        int w = img.GetWidth();
+        int h = img.GetHeight();
+        if (w > 1024 || h > 1024)
+        {
+            w = Math.Min(1024, w);
+            h = Math.Min(1024, h);
+            img.Resize(w, h, Image.Interpolation.Bilinear);
+        }
+
+        bool changed = false;
+        if (assetId == HirsiLogCabin)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = img.GetPixel(x, y);
+                    if (c.B > c.R + 0.08f && c.G > c.R + 0.02f)
+                    {
+                        float luma = (c.R * 0.30f) + (c.G * 0.59f) + (c.B * 0.11f);
+                        float r = Mathf.Lerp(c.R, luma * 0.86f, 0.82f);
+                        float g = Mathf.Lerp(c.G, luma * 0.89f, 0.82f);
+                        float b = Mathf.Lerp(c.B, luma * 0.94f, 0.82f);
+                        img.SetPixel(x, y, new Color(r, g, b, c.A));
+                        changed = true;
+                    }
+                }
+            }
+        }
+        else if (assetId == RuskaGoldenBirchTree)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = img.GetPixel(x, y);
+                    if (c.R > c.B + 0.12f)
+                    {
+                        float luma = (c.R * 0.30f) + (c.G * 0.59f) + (c.B * 0.11f);
+                        float darkLuma = luma * 0.84f;
+                        float r = Mathf.Lerp(c.R * 0.84f, darkLuma, 0.36f);
+                        float g = Mathf.Lerp(c.G * 0.84f, darkLuma, 0.36f);
+                        float b = Mathf.Lerp(c.B * 0.84f, darkLuma, 0.36f);
+                        img.SetPixel(x, y, new Color(r, g, b, c.A));
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        if (changed)
+        {
+            img.GenerateMipmaps();
+            mat.AlbedoTexture = ImageTexture.CreateFromImage(img);
+        }
     }
 
     /// <summary>

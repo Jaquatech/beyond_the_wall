@@ -113,7 +113,7 @@ public partial class LaplandWorldBuilder : Node3D
 
     // Dynamic Nordic Sun / Ruska Sunset / Moonlit Polar Night state
     private const float FullDayCycleDurationSeconds = 720.0f; // 12-minute atmospheric Nordic day/night cycle
-    private float _dayNightPhase = 0.27f; // Start in crisp Nordic Sun daylight (cycles smoothly through Ruska Dusk & Moonlit Night)
+    private float _dayNightPhase = 0.45f; // Start in atmospheric Ruska Golden Dusk mood
     private ShaderMaterial? _skyShaderMaterial;
     private DirectionalLight3D? _celestialLight;
     private Godot.Environment? _worldEnvironment;
@@ -121,19 +121,19 @@ public partial class LaplandWorldBuilder : Node3D
     private MultiMeshInstance3D? _instancedGrassNode;
 
     /// <summary>
-    /// Active sky and sun/moon lighting mode (defaults to smooth 9-minute <see cref="LaplandLightingMode.AutoCycle"/>).
+    /// Active sky and sun/moon lighting mode (defaults to atmospheric <see cref="LaplandLightingMode.RuskaGoldenDusk"/>).
     /// </summary>
-    public LaplandLightingMode LightingMode { get; private set; } = LaplandLightingMode.AutoCycle;
+    public LaplandLightingMode LightingMode { get; private set; } = LaplandLightingMode.RuskaGoldenDusk;
 
     /// <summary>
     /// Intensity multiplier for low-lying Lapland <i>usva</i> ground mist (<c>0.0 .. 1.5</c>).
     /// </summary>
-    public float UsvaMistIntensity { get; private set; } = 1.0f;
+    public float UsvaMistIntensity { get; private set; } = 1.25f;
 
     /// <summary>
     /// Active distance detail &amp; LOD preset.
     /// </summary>
-    public LaplandDetailPreset ActiveDetailPreset { get; private set; } = LaplandDetailPreset.Balanced;
+    public LaplandDetailPreset ActiveDetailPreset { get; private set; } = LaplandDetailPreset.High;
 
     /// <summary>
     /// Normalized time-of-day phase in <c>[0..1)</c> (<c>0.24</c> = Nordic Day Sun, <c>0.46</c> = Ruska Dusk, <c>0.70</c> = Moonlit Aurora Night).
@@ -3400,7 +3400,8 @@ public partial class LaplandWorldBuilder : Node3D
 
         // Dense golden-amber & ruska-orange birch stand framing the grove (GPU-instanced GLB birches when GPU active).
         bool useGpuBirchBatch = RenderingServer.GetRenderingDevice() != null;
-        var groveBirchXforms = useGpuBirchBatch ? new System.Collections.Generic.List<Transform3D>(24) : null;
+        int groveTarget = useGpuBirchBatch ? 44 : 24;
+        var groveBirchXforms = useGpuBirchBatch ? new System.Collections.Generic.List<Transform3D>(groveTarget) : null;
         StaticBody3D? groveColliderBody = useGpuBirchBatch
             ? new StaticBody3D { Name = "BirchGroveTrunksCollider", CollisionLayer = 1, CollisionMask = 1 }
             : null;
@@ -3409,28 +3410,47 @@ public partial class LaplandWorldBuilder : Node3D
             groveRoot.AddChild(groveColliderBody);
         }
 
-        for (int i = 0; i < 24; i++)
+        if (useGpuBirchBatch && groveBirchXforms is not null && groveColliderBody is not null)
         {
-            float angle = i * (Mathf.Tau / 24f) + (float)rng.NextDouble() * 0.25f;
-            float radius = Mathf.Lerp(12f, 38f, (float)rng.NextDouble());
-            float tx = BirchGroveCenter.X + MathF.Cos(angle) * radius;
-            float tz = BirchGroveCenter.Y + MathF.Sin(angle) * radius;
-            float ty = SampleLaplandHeight(tx, tz);
-            float scale = Mathf.Lerp(0.95f, 1.45f, (float)rng.NextDouble());
-
-            if (useGpuBirchBatch && groveBirchXforms is not null && groveColliderBody is not null)
+            int grovePlaced = 0;
+            for (int attempt = 0; attempt < 140 && grovePlaced < groveTarget; attempt++)
             {
+                float angle = (attempt * (Mathf.Tau / groveTarget)) + ((float)rng.NextDouble() * 0.35f);
+                float radius = Mathf.Lerp(11f, 39f, (float)rng.NextDouble());
+                float tx = BirchGroveCenter.X + MathF.Cos(angle) * radius;
+                float tz = BirchGroveCenter.Y + MathF.Sin(angle) * radius;
+                Vector3 normal = SampleLaplandNormal(tx, tz);
+                if (normal.Y < 0.83f)
+                {
+                    continue;
+                }
+
+                float ty = SampleLaplandHeight(tx, tz);
+                float scale = Mathf.Lerp(0.95f, 1.48f, (float)rng.NextDouble());
+                float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
+                float sink = 0.32f + (slopeSin * 1.55f * (scale * 0.96f));
                 float yaw = (float)rng.NextDouble() * Mathf.Tau;
                 Basis basis = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * (scale * 0.96f));
-                groveBirchXforms.Add(new Transform3D(basis, new Vector3(tx, ty - 0.22f, tz)));
+                groveBirchXforms.Add(new Transform3D(basis, new Vector3(tx, ty - sink, tz)));
                 groveColliderBody.AddChild(new CollisionShape3D
                 {
                     Position = new Vector3(tx, ty + 2.1f, tz),
                     Shape = new CylinderShape3D { Radius = 0.34f * scale, Height = 4.6f }
                 });
+                grovePlaced++;
             }
-            else
+        }
+        else
+        {
+            for (int i = 0; i < 24; i++)
             {
+                float angle = i * (Mathf.Tau / 24f) + (float)rng.NextDouble() * 0.25f;
+                float radius = Mathf.Lerp(12f, 38f, (float)rng.NextDouble());
+                float tx = BirchGroveCenter.X + MathF.Cos(angle) * radius;
+                float tz = BirchGroveCenter.Y + MathF.Sin(angle) * radius;
+                float ty = SampleLaplandHeight(tx, tz);
+                float scale = Mathf.Lerp(0.95f, 1.45f, (float)rng.NextDouble());
+
                 Node3D birch = new Node3D { Position = new Vector3(tx, ty, tz) };
                 groveRoot.AddChild(birch);
                 BuildBirchTree(birch, scale, birchBarkMat, ruskaGoldMat, ruskaOrangeMat, rng);
@@ -4320,14 +4340,21 @@ public partial class LaplandWorldBuilder : Node3D
 
         Random rng = new Random(1939);
 
-        // ~1,180 trees distributed across the widened X = -455 .. +455 Lapland expanse + 180 tall sightline-screening spruces along mountain ridges.
-        // In Forward+ GPU builds, render all 1,360 trees using sculpted 2K-PBR GLBs via 5 batched MultiMeshInstance3Ds + 1 shared trunk collider.
+        // ~2,250 trees (GPU) / 1,180 (headless) distributed across X = -455..+455 + 280 ridge spruces + 700 understory shrubs.
+        // Reject steep cliff slopes & compute species-aware slope sinking so wide snow bases never overhang hillsides.
         bool useGpuGlbForest = RenderingServer.GetRenderingDevice() != null;
-        var candleSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(700) : null;
-        var scotsPineXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(300) : null;
-        var ruskaBirchXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(300) : null;
-        var deadSnagXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(120) : null;
-        var ridgeSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(180) : null;
+        int mainTreeTarget = useGpuGlbForest ? 2250 : 1180;
+        int mainTreeAttempts = useGpuGlbForest ? 12000 : 5600;
+        int ridgeTarget = useGpuGlbForest ? 280 : 180;
+        int ridgeAttempts = useGpuGlbForest ? 2000 : 1100;
+
+        var candleSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(1400) : null;
+        var scotsPineXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(550) : null;
+        var ruskaBirchXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(550) : null;
+        var deadSnagXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(220) : null;
+        var ridgeSpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(280) : null;
+        var understorySpruceXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(360) : null;
+        var understoryJuniperXforms = useGpuGlbForest ? new System.Collections.Generic.List<Transform3D>(340) : null;
         StaticBody3D? forestTrunksBody = useGpuGlbForest
             ? new StaticBody3D { Name = "ForestTreeTrunksCollider", CollisionLayer = 1, CollisionMask = 1 }
             : null;
@@ -4337,12 +4364,18 @@ public partial class LaplandWorldBuilder : Node3D
         }
 
         int treesPlaced = 0;
-        for (int attempt = 0; attempt < 5600 && treesPlaced < 1180; attempt++)
+        for (int attempt = 0; attempt < mainTreeAttempts && treesPlaced < mainTreeTarget; attempt++)
         {
             float tz = Mathf.Lerp(-708f, 58f, (float)rng.NextDouble());
             float tx = Mathf.Lerp(-455f, 455f, (float)rng.NextDouble());
 
             if (IsInProtectedClearZone(tx, tz))
+            {
+                continue;
+            }
+
+            Vector3 normal = SampleLaplandNormal(tx, tz);
+            if (useGpuGlbForest && normal.Y < 0.83f)
             {
                 continue;
             }
@@ -4358,25 +4391,33 @@ public partial class LaplandWorldBuilder : Node3D
                 float yaw = (float)rng.NextDouble() * Mathf.Tau;
                 float leanX = ((float)rng.NextDouble() - 0.5f) * 0.07f;
                 float leanZ = ((float)rng.NextDouble() - 0.5f) * 0.07f;
+                bool isBirch = !isDeadTree && tz > -340f && rng.NextDouble() < 0.30;
+                bool isScots = !isDeadTree && !isBirch && rng.NextDouble() < 0.22;
+
                 float glbScale = isDeadTree
                     ? scale * 0.95f
-                    : (tz > -340f && rng.NextDouble() < 0.30)
+                    : isBirch
                         ? scale * 0.96f
-                        : (rng.NextDouble() < 0.22 ? scale * 0.98f : scale * 0.92f);
+                        : isScots ? scale * 0.98f : scale * 0.92f;
+
+                float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
+                float sink = (!isDeadTree && !isBirch && !isScots)
+                    ? 0.65f + (slopeSin * 2.85f * glbScale)
+                    : 0.32f + (slopeSin * 1.55f * glbScale);
 
                 Transform3D xform = new Transform3D(
                     Basis.FromEuler(new Vector3(leanX, yaw, leanZ)).Scaled(Vector3.One * glbScale),
-                    new Vector3(tx, ty - 0.22f, tz));
+                    new Vector3(tx, ty - sink, tz));
 
                 if (isDeadTree)
                 {
                     deadSnagXforms!.Add(xform);
                 }
-                else if (tz > -340f && rng.NextDouble() < 0.30)
+                else if (isBirch)
                 {
                     ruskaBirchXforms!.Add(xform);
                 }
-                else if (rng.NextDouble() < 0.22)
+                else if (isScots)
                 {
                     scotsPineXforms!.Add(xform);
                 }
@@ -4424,9 +4465,9 @@ public partial class LaplandWorldBuilder : Node3D
             treesPlaced++;
         }
 
-        // 180 Tall Sightline-Screening Candle-Spruces along Kuruvaara & Tunturiselkä Mountain Ridges
+        // Tall Sightline-Screening Candle-Spruces along Kuruvaara & Tunturiselkä Mountain Ridges
         int screenPlaced = 0;
-        for (int attempt = 0; attempt < 1100 && screenPlaced < 180; attempt++)
+        for (int attempt = 0; attempt < ridgeAttempts && screenPlaced < ridgeTarget; attempt++)
         {
             float sx = (attempt % 2 == 0)
                 ? Mathf.Lerp(-215f, 215f, (float)rng.NextDouble())
@@ -4438,13 +4479,21 @@ public partial class LaplandWorldBuilder : Node3D
             {
                 continue;
             }
+            Vector3 sNorm = SampleLaplandNormal(sx, sz);
+            if (useGpuGlbForest && sNorm.Y < 0.80f)
+            {
+                continue;
+            }
             float sy = SampleLaplandHeight(sx, sz);
             float tallScale = Mathf.Lerp(1.38f, 1.98f, (float)rng.NextDouble());
             if (useGpuGlbForest && ridgeSpruceXforms is not null && forestTrunksBody is not null)
             {
+                float glbScale = tallScale * 0.95f;
+                float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (sNorm.Y * sNorm.Y)));
+                float sink = 0.65f + (slopeSin * 2.85f * glbScale);
                 float yaw = (float)rng.NextDouble() * Mathf.Tau;
-                Basis basis = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * (tallScale * 0.95f));
-                ridgeSpruceXforms.Add(new Transform3D(basis, new Vector3(sx, sy - 0.24f, sz)));
+                Basis basis = Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * glbScale);
+                ridgeSpruceXforms.Add(new Transform3D(basis, new Vector3(sx, sy - sink, sz)));
                 forestTrunksBody.AddChild(new CollisionShape3D
                 {
                     Position = new Vector3(sx, sy + 2.1f, sz),
@@ -4462,6 +4511,53 @@ public partial class LaplandWorldBuilder : Node3D
 
         if (useGpuGlbForest)
         {
+            // Wild understory dwarf spruces (360) & arctic juniper bushes (340) filling open hillsides & forest edges cleanly.
+            int dwarfPlaced = 0;
+            for (int attempt = 0; attempt < 1800 && dwarfPlaced < 360; attempt++)
+            {
+                float ux = Mathf.Lerp(-440f, 440f, (float)rng.NextDouble());
+                float uz = Mathf.Lerp(-680f, 52f, (float)rng.NextDouble());
+                if (IsInProtectedClearZone(ux, uz) || GetNearestFootpathDistance(ux, uz) < 4.5f)
+                {
+                    continue;
+                }
+                Vector3 uNorm = SampleLaplandNormal(ux, uz);
+                if (uNorm.Y < 0.84f)
+                {
+                    continue;
+                }
+                float uy = SampleLaplandHeight(ux, uz);
+                float s = Mathf.Lerp(0.85f, 1.45f, (float)rng.NextDouble());
+                float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (uNorm.Y * uNorm.Y)));
+                float sink = 0.28f + (slopeSin * 1.1f * s);
+                float yaw = (float)rng.NextDouble() * Mathf.Tau;
+                understorySpruceXforms!.Add(new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(ux, uy - sink, uz)));
+                dwarfPlaced++;
+            }
+
+            int juniperPlaced = 0;
+            for (int attempt = 0; attempt < 1800 && juniperPlaced < 340; attempt++)
+            {
+                float jx = Mathf.Lerp(-440f, 440f, (float)rng.NextDouble());
+                float jz = Mathf.Lerp(-660f, 52f, (float)rng.NextDouble());
+                if (IsInProtectedClearZone(jx, jz) || GetNearestFootpathDistance(jx, jz) < 4.2f)
+                {
+                    continue;
+                }
+                Vector3 jNorm = SampleLaplandNormal(jx, jz);
+                if (jNorm.Y < 0.82f)
+                {
+                    continue;
+                }
+                float jy = SampleLaplandHeight(jx, jz);
+                float s = Mathf.Lerp(0.85f, 1.50f, (float)rng.NextDouble());
+                float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (jNorm.Y * jNorm.Y)));
+                float sink = 0.16f + (slopeSin * 0.8f * s);
+                float yaw = (float)rng.NextDouble() * Mathf.Tau;
+                understoryJuniperXforms!.Add(new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(jx, jy - sink, jz)));
+                juniperPlaced++;
+            }
+
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.LaplandCandleSpruce, candleSpruceXforms!, "ForestCandleSpruceBatched"))
             {
@@ -4484,6 +4580,18 @@ public partial class LaplandWorldBuilder : Node3D
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.LaplandCandleSpruce, ridgeSpruceXforms!, "ForestRidgeSpruceBatched",
+                GeometryInstance3D.ShadowCastingSetting.Off))
+            {
+                natureRoot.AddChild(batch);
+            }
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.SnowBentDwarfSpruce, understorySpruceXforms!, "ForestUnderstoryDwarfSpruce",
+                GeometryInstance3D.ShadowCastingSetting.Off))
+            {
+                natureRoot.AddChild(batch);
+            }
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                GeneratedAssetLibrary.ArcticJuniperBush, understoryJuniperXforms!, "ForestUnderstoryJuniper",
                 GeometryInstance3D.ShadowCastingSetting.Off))
             {
                 natureRoot.AddChild(batch);
@@ -5297,7 +5405,7 @@ void sky() {
                      + new Color(0.14f, 0.14f, 0.26f) * duskDawnWeight
                      + new Color(0.028f, 0.058f, 0.135f) * nightWeight;
 
-        Color horizon = new Color(0.34f, 0.42f, 0.54f) * dayWeight
+        Color horizon = new Color(0.27f, 0.34f, 0.44f) * dayWeight
                       + new Color(0.38f, 0.26f, 0.28f) * duskDawnWeight
                       + new Color(0.065f, 0.115f, 0.205f) * nightWeight;
 
@@ -5306,7 +5414,7 @@ void sky() {
                         + new Color(0.03f, 0.045f, 0.08f) * nightWeight;
 
         Color sunTint = new Color(0.90f, 0.85f, 0.78f).Lerp(new Color(0.88f, 0.52f, 0.30f), duskDawnWeight);
-        Color cloudTint = new Color(0.56f, 0.62f, 0.70f) * dayWeight
+        Color cloudTint = new Color(0.45f, 0.50f, 0.58f) * dayWeight
                         + new Color(0.42f, 0.34f, 0.38f) * duskDawnWeight
                         + new Color(0.09f, 0.14f, 0.24f) * nightWeight;
 
@@ -5347,7 +5455,7 @@ void sky() {
 
             // Dip slightly right at the sun/moon handoff (nightWeight ~ 0.52) so shadows never pop harshly
             float handoffDip = 1.0f - (0.38f * MathF.Exp(-MathF.Pow((nightWeight - 0.52f) / 0.11f, 2f)));
-            float baseEnergy = (1.00f * dayWeight) + (0.84f * duskDawnWeight) + (0.50f * nightWeight);
+            float baseEnergy = (0.76f * dayWeight) + (0.84f * duskDawnWeight) + (0.50f * nightWeight);
             _celestialLight.LightEnergy = baseEnergy * handoffDip;
             _celestialLight.ShadowOpacity = Mathf.Lerp(0.68f, 0.66f, nightWeight);
         }
@@ -5357,15 +5465,15 @@ void sky() {
             float mist = UsvaMistIntensity;
             bool inRift = ChallengeDungeonService.IsPlayerInsideDungeon;
 
-            env.TonemapExposure = (0.98f * dayWeight) + (0.94f * duskDawnWeight) + (0.86f * nightWeight);
+            env.TonemapExposure = (0.88f * dayWeight) + (0.94f * duskDawnWeight) + (0.86f * nightWeight);
             env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
             env.AmbientLightColor = new Color(0.46f, 0.52f, 0.64f) * dayWeight
                                   + new Color(0.42f, 0.38f, 0.52f) * duskDawnWeight
                                   + new Color(0.20f, 0.29f, 0.46f) * nightWeight;
-            env.AmbientLightEnergy = (0.54f * dayWeight) + (0.45f * duskDawnWeight) + (0.30f * nightWeight);
+            env.AmbientLightEnergy = (0.38f * dayWeight) + (0.45f * duskDawnWeight) + (0.30f * nightWeight);
 
             // Depth-based atmospheric fog: crystal-clear 0..34m around the hero, rolling smoothly across distant ridges (~175..260m)
-            Color fogTint = new Color(0.58f, 0.66f, 0.76f) * dayWeight
+            Color fogTint = new Color(0.46f, 0.54f, 0.64f) * dayWeight
                           + new Color(0.52f, 0.44f, 0.56f) * duskDawnWeight
                           + new Color(0.18f, 0.28f, 0.44f) * nightWeight;
             env.FogEnabled = mist > 0.02f;
@@ -5378,7 +5486,7 @@ void sky() {
             env.FogHeightDensity = ((0.035f * dayWeight) + (0.050f * duskDawnWeight) + (0.060f * nightWeight)) * mist * (inRift ? 0.5f : 1.0f);
             env.FogSkyAffect = 0.16f;
             env.FogLightColor = fogTint;
-            env.FogLightEnergy = (0.85f * dayWeight) + (0.72f * duskDawnWeight) + (0.55f * nightWeight);
+            env.FogLightEnergy = (0.68f * dayWeight) + (0.72f * duskDawnWeight) + (0.55f * nightWeight);
 
             Color volTint = new Color(0.46f, 0.54f, 0.66f) * dayWeight
                           + new Color(0.40f, 0.36f, 0.46f) * duskDawnWeight

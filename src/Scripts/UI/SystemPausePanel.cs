@@ -302,7 +302,7 @@ public partial class SystemPausePanel : Control
         mistLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         mistHeaderRow.AddChild(mistLabel);
 
-        _usvaMistValueLabel = UiThemeHelper.CreateStyledLabel("100%", UiThemeHelper.GoldAccent, 13);
+        _usvaMistValueLabel = UiThemeHelper.CreateStyledLabel("125%", UiThemeHelper.GoldAccent, 13);
         mistHeaderRow.AddChild(_usvaMistValueLabel);
 
         _usvaMistSlider = new HSlider
@@ -310,7 +310,7 @@ public partial class SystemPausePanel : Control
             MinValue = 0.0,
             MaxValue = 1.5,
             Step = 0.05,
-            Value = 1.0,
+            Value = 1.25,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 22f)
         };
