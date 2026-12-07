@@ -2652,6 +2652,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, 0.08f, p), Mathf.Lerp(0f, -0.14f, p));
                 _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.24f, p), 0f, 0f);
             }
+            else if (Archetype == EnemyArchetype.KontioBear)
+            {
+                // Hulking Kontio bear rears up before bringing down its maul or ground tremor.
+                _visualRoot.Position = new Vector3(0f, Mathf.Lerp(0f, 0.12f, p), Mathf.Lerp(0f, -0.16f, p));
+                _visualRoot.Rotation = new Vector3(Mathf.Lerp(0f, -0.34f, p), 0f, 0f);
+            }
             else
             {
                 // Coiled predator crouch before pouncing!
@@ -3695,6 +3701,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildWolfMesh(Node3D root)
     {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.DireTimberWolf))
+        {
+            return;
+        }
+
         StandardMaterial3D furMat = CreateFlashableMaterial(new Color(0.24f, 0.23f, 0.27f), 0.0f, 0.90f);
         StandardMaterial3D ruffMat = CreateFlashableMaterial(new Color(0.32f, 0.32f, 0.38f), 0.0f, 0.88f);
         StandardMaterial3D fangMat = CreateFlashableMaterial(new Color(0.92f, 0.88f, 0.78f), 0.05f, 0.45f);
@@ -3980,6 +3991,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildBearMesh(Node3D root)
     {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.KontioGrizzlyBear))
+        {
+            return;
+        }
+
         StandardMaterial3D furMat = CreateFlashableMaterial(new Color(0.24f, 0.14f, 0.08f), 0.0f, 0.92f);
         StandardMaterial3D snoutMat = CreateFlashableMaterial(new Color(0.36f, 0.24f, 0.15f), 0.0f, 0.85f);
         StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(1.0f, 0.62f, 0.14f), 0f, 0.2f, new Color(1.0f, 0.55f, 0.10f), 2.0f);
@@ -4026,6 +4042,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private void BuildWolverineMesh(Node3D root)
     {
+        if (TryAttachGeneratedMonsterMesh(root, GeneratedAssetLibrary.AhmaWolverine))
+        {
+            return;
+        }
+
         StandardMaterial3D darkFurMat = CreateFlashableMaterial(new Color(0.14f, 0.13f, 0.16f), 0.0f, 0.90f);
         StandardMaterial3D stripeMat = CreateFlashableMaterial(new Color(0.62f, 0.56f, 0.44f), 0.0f, 0.88f);
         StandardMaterial3D eyeMat = CreateFlashableMaterial(new Color(0.95f, 0.86f, 0.22f), 0f, 0.2f, new Color(0.95f, 0.82f, 0.18f), 2.3f);

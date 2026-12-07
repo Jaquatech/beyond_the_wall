@@ -57,6 +57,18 @@ public static class GeneratedAssetLibrary
     public const string GreenHag = "r04_09_green_hag_game";
     public const string IceDevil = "r04_10_ice_devil_game";
 
+    // Run 5 (D&D Monsters Wave 3 — Beasts, Werebeasts & Wilderness Titans) assets
+    public const string DireTimberWolf = "r05_01_dire_timber_wolf_game";
+    public const string KontioGrizzlyBear = "r05_02_kontio_grizzly_bear_game";
+    public const string AhmaWolverine = "r05_03_ahma_wolverine_game";
+    public const string SaberToothedTiger = "r05_04_saber_toothed_tiger_game";
+    public const string GiantElk = "r05_05_giant_elk_game";
+    public const string WerewolfBerserker = "r05_06_werewolf_berserker_game";
+    public const string WerebearGuardian = "r05_07_werebear_guardian_game";
+    public const string Manticore = "r05_08_manticore_game";
+    public const string ArcticMammoth = "r05_09_arctic_mammoth_game";
+    public const string FrostTreant = "r05_10_frost_treant_game";
+
     public static readonly string[] AllAssetIds =
     {
         SeitaRunestone,
@@ -98,7 +110,17 @@ public static class GeneratedAssetLibrary
         WraithReaper,
         RevenantKnight,
         GreenHag,
-        IceDevil
+        IceDevil,
+        DireTimberWolf,
+        KontioGrizzlyBear,
+        AhmaWolverine,
+        SaberToothedTiger,
+        GiantElk,
+        WerewolfBerserker,
+        WerebearGuardian,
+        Manticore,
+        ArcticMammoth,
+        FrostTreant
     };
 
     private const string GeneratedBaseResPath = "res://Assets/Models/Generated/";
@@ -414,7 +436,10 @@ public static class GeneratedAssetLibrary
             WillOWisp => (0.30f, 0.42f, 0.64f, true),
             IceDevil => (0.20f, 0.38f, 0.68f, true),
             SkeletonWarrior or GhoulStalker => (0.12f, 0.68f, 0.45f, true),
-            TwigBlight or NeedleBlight or VineBlight or GreenHag => (0.04f, 0.84f, 0.34f, true),
+            TwigBlight or NeedleBlight or VineBlight or GreenHag or FrostTreant => (0.04f, 0.84f, 0.34f, true),
+            DireTimberWolf or KontioGrizzlyBear or AhmaWolverine or SaberToothedTiger or ArcticMammoth => (0.02f, 0.85f, 0.32f, true),
+            GiantElk or WerewolfBerserker or Manticore => (0.05f, 0.78f, 0.38f, true),
+            WerebearGuardian => (0.14f, 0.72f, 0.44f, true),
             _ => (0.10f, 0.72f, 0.42f, false)
         };
 
@@ -491,7 +516,7 @@ public static class GeneratedAssetLibrary
         bool isCyanRuneAsset = assetId is SeitaRunestone or BogIronWarhammer or VornaIronAntleredWarden
             or RunicTreasureCache or GraniteWaystoneArch or DraugrFrostChampion or VornaWardenV2Sharp
             or WraithReaper;
-        bool isRedRuneAsset = assetId is CursedAntlerCairn or NeedleBlight;
+        bool isRedRuneAsset = assetId is CursedAntlerCairn or NeedleBlight or FrostTreant;
         bool isWarmGlowAsset = assetId is HirsiLogCabin or Remorhaz;
         bool isVioletWispAsset = assetId == WillOWisp;
         if (!isCyanRuneAsset && !isRedRuneAsset && !isWarmGlowAsset && !isVioletWispAsset)

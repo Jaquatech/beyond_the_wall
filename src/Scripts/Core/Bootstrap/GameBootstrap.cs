@@ -1287,7 +1287,7 @@ namespace BeyondTheWall.Core.Bootstrap
 				tacControl.QueueFree();
 				tacFreshMate.QueueFree();
 
-				// 35. Runtime GLB Pipeline: All 40 Colab/Hunyuan3D-2 Models Loadable with Smoothed Normals & PBR Textures
+				// 35. Runtime GLB Pipeline: All 50 Colab/Hunyuan3D-2 Models Loadable with Smoothed Normals & PBR Textures
 				if (!GeneratedAssetLibrary.VerifyAllAssetsLoadable(out string glbDiag))
 				{
 					throw new InvalidOperationException($"GeneratedAssetLibrary verification failed: {glbDiag}");
@@ -1298,9 +1298,12 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				GD.Print($"[SelfTest] Verified all {GeneratedAssetLibrary.AllAssetIds.Length} generated .glb assets: {glbDiag}");
 
-				// 36. Monster Manual Archetypes: Verify all 6 new D&D-inspired creatures instantiate cleanly with tactics & FrostTroll fire-suppression
+				// 36. Sculpted Enemy Archetypes: Verify all 6 D&D Monster Manual creatures and 3 Lapland beasts instantiate with sculpted GLBs, tactics & FrostTroll fire-suppression
 				EnemyArchetype[] monsterManualTypes =
 				{
+					EnemyArchetype.RabidTimberWolf,
+					EnemyArchetype.KontioBear,
+					EnemyArchetype.AhmaWolverine,
 					EnemyArchetype.IceMephit,
 					EnemyArchetype.WinterWolf,
 					EnemyArchetype.Owlbear,
@@ -1314,12 +1317,12 @@ namespace BeyondTheWall.Core.Bootstrap
 					world.AddChild(mmProbe);
 					if (mmProbe.MaxHealth <= 0f || mmProbe.CurrentHealth <= 0f)
 					{
-						throw new InvalidOperationException($"Monster Manual archetype '{mmArch}' initialized with invalid HP ({mmProbe.MaxHealth}).");
+						throw new InvalidOperationException($"Sculpted enemy archetype '{mmArch}' initialized with invalid HP ({mmProbe.MaxHealth}).");
 					}
 					Node3D? glbVisual = mmProbe.GetNodeOrNull<Node3D>("EnemyVisuals/GeneratedMonsterGlb");
 					if (glbVisual is null || !glbVisual.GetChildren().OfType<MeshInstance3D>().Any())
 					{
-						throw new InvalidOperationException($"Monster Manual archetype '{mmArch}' missing sculpted Run_03 GeneratedMonsterGlb mesh.");
+						throw new InvalidOperationException($"Sculpted enemy archetype '{mmArch}' missing GeneratedMonsterGlb mesh.");
 					}
 					_ = SquadTacticsService.GetRoleForArchetype(mmArch);
 					if (mmArch == EnemyArchetype.FrostTroll)
@@ -1341,7 +1344,7 @@ namespace BeyondTheWall.Core.Bootstrap
 					}
 					mmProbe.QueueFree();
 				}
-				GD.Print("[SelfTest] Verified all 6 Monster Manual archetypes with sculpted Run_03 GLB attachments (IceMephit, WinterWolf, Owlbear, Banshee, FrostTroll, FrostGiant).");
+				GD.Print("[SelfTest] Verified all 9 sculpted enemy archetypes with GeneratedMonsterGlb attachments (RabidTimberWolf, KontioBear, AhmaWolverine, IceMephit, WinterWolf, Owlbear, Banshee, FrostTroll, FrostGiant).");
 
 				// 37. Challenge Rift Boss Walkability (#77031 & others), 2.5x Mob Density (>= 72), and Abandon-to-Town Retreat
 				riftHero.Gold += 2000L;
