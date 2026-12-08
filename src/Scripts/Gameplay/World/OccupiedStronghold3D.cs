@@ -851,8 +851,8 @@ public partial class OccupiedStronghold3D : Node3D
         // Sculpted Raider War Tents & Captive Cage inside perimeter
         (float tx, float tz, float tyaw)[] tentPlacements =
         {
-            (-14.5f, -2.5f, 0.52f),
-            (14.5f, -4.0f, -0.64f)
+            (-16.5f, -3.0f, 0.52f),
+            (16.5f, -4.0f, -0.64f)
         };
         foreach ((float tx, float tz, float tyaw) in tentPlacements)
         {
@@ -898,15 +898,15 @@ public partial class OccupiedStronghold3D : Node3D
             Position = new Vector3(9.0f, 2.0f, 3.2f)
         });
 
-        // Courtyard Barrels & Supply Crates near cabins and strongbox
+        // Courtyard Barrels & Supply Crates tucked beside outer cabins so main avenues stay open
         (float cx, float cz, bool crate)[] yardProps =
         {
-            (-11.0f, -7.2f, false),
-            (-10.2f, -6.5f, true),
-            (11.2f, -7.2f, true),
-            (10.4f, -6.4f, false),
-            (-4.5f, 11.2f, false),
-            (4.5f, 11.2f, true)
+            (-14.2f, -11.6f, false),
+            (-13.4f, -10.8f, true),
+            (14.2f, -11.6f, true),
+            (13.4f, -10.8f, false),
+            (-4.8f, 12.2f, false),
+            (4.8f, 12.2f, true)
         };
         foreach ((float px, float pz, bool crate) in yardProps)
         {

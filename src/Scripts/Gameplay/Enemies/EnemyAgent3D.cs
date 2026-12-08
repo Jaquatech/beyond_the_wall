@@ -148,6 +148,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private int _lastStepHalfCycle;
     private Vector3 _baseVisualScale = Vector3.One;
 
+    // Obstacle-avoidance & stuck-recovery steering
+    private float _stuckTimer;
+    private float _avoidSteerTimer;
+    private float _avoidFlipCooldown;
+    private float _hardUnstuckCooldown;
+    private float _avoidSteerSign = 1.0f;
+    private Vector3 _avoidTangent = Vector3.Zero;
+
     // Choreographed attack sequence state (windup -> committed swing/rush/volley -> brief recovery)
     private ChoreographedAttackKind _activeAttackKind = ChoreographedAttackKind.None;
     private ChoreographedAttackStage _activeAttackStage = ChoreographedAttackStage.None;
@@ -627,6 +635,14 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             _supportSpellCooldown = Mathf.Max(0f, _supportSpellCooldown - dt);
         }
+        if (_avoidFlipCooldown > 0f)
+        {
+            _avoidFlipCooldown = Mathf.Max(0f, _avoidFlipCooldown - dt);
+        }
+        if (_hardUnstuckCooldown > 0f)
+        {
+            _hardUnstuckCooldown = Mathf.Max(0f, _hardUnstuckCooldown - dt);
+        }
 
         Vector3 velocity = Velocity;
         if (!IsOnFloor())
@@ -645,11 +661,31 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             horizontalMove = ComputeAiMovement(dt);
         }
 
+        bool canAvoidSteer = Archetype != EnemyArchetype.TrainingDummy
+            && _activeAttackStage == ChoreographedAttackStage.None
+            && _activeBossPhase == BossPhaseKind.None;
+        float desiredSpeed = new Vector2(horizontalMove.X, horizontalMove.Z).Length();
+        Vector3 desiredMoveDir = desiredSpeed > 0.01f
+            ? new Vector3(horizontalMove.X, 0f, horizontalMove.Z) / desiredSpeed
+            : Vector3.Zero;
+
+        if (_avoidSteerTimer > 0f)
+        {
+            _avoidSteerTimer = Mathf.Max(0f, _avoidSteerTimer - dt);
+            if (canAvoidSteer && desiredSpeed > 0.6f && _avoidTangent.LengthSquared() > 0.01f)
+            {
+                Vector3 blended = (_avoidTangent * 0.82f) + (desiredMoveDir * 0.25f);
+                Vector3 steerNorm = blended.LengthSquared() > 0.001f ? blended.Normalized() : _avoidTangent;
+                horizontalMove = steerNorm * desiredSpeed;
+            }
+        }
+
         _knockbackVelocity = _knockbackVelocity.MoveToward(Vector3.Zero, 22f * dt);
         velocity.X = horizontalMove.X + _knockbackVelocity.X;
         velocity.Z = horizontalMove.Z + _knockbackVelocity.Z;
 
         Velocity = velocity;
+        Vector3 posBeforeMove = GlobalPosition;
         MoveAndSlide();
 
         // Terrain floor safety clamp so enemies never slip beneath sampled Lapland ground.
@@ -665,6 +701,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 }
             }
         }
+
+        UpdateObstacleAvoidanceAndUnstuck(dt, posBeforeMove, desiredSpeed, desiredMoveDir, canAvoidSteer);
     }
 
     /// <inheritdoc />
@@ -1674,6 +1712,118 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         Vector3 combinedChase = steerDir + (_cachedSeparationVec * 0.62f);
         return (combinedChase.LengthSquared() > 0.001f ? combinedChase.Normalized() : steerDir) * (_moveSpeed * (engageClose ? 1.0f : 0.86f) * speedScale);
+    }
+
+    private void UpdateObstacleAvoidanceAndUnstuck(
+        float dt,
+        Vector3 posBeforeMove,
+        float desiredSpeed,
+        Vector3 desiredMoveDir,
+        bool canAvoidSteer)
+    {
+        if (!canAvoidSteer || desiredSpeed <= 0.6f)
+        {
+            _stuckTimer = MathF.Max(0f, _stuckTimer - dt * 2.5f);
+            return;
+        }
+
+        float actualSpeed = dt > 0.0001f ? FlatDistance(GlobalPosition, posBeforeMove) / dt : desiredSpeed;
+        bool blocked = IsOnWall() || actualSpeed < desiredSpeed * 0.35f;
+        if (!blocked)
+        {
+            _stuckTimer = MathF.Max(0f, _stuckTimer - dt * 2.5f);
+            return;
+        }
+
+        _stuckTimer += dt;
+        Vector3 wallNorm = IsOnWall() ? GetWallNormal() : Vector3.Zero;
+        wallNorm.Y = 0f;
+        wallNorm = wallNorm.LengthSquared() >= 0.01f ? wallNorm.Normalized() : -desiredMoveDir;
+        Vector3 tanA = new Vector3(-wallNorm.Z, 0f, wallNorm.X);
+        Vector3 tanB = -tanA;
+
+        if (_avoidSteerTimer <= 0.05f)
+        {
+            float dotA = tanA.Dot(desiredMoveDir);
+            float dotB = tanB.Dot(desiredMoveDir);
+            Vector3 bestTan = MathF.Abs(dotA - dotB) > 0.15f
+                ? (dotA >= dotB ? tanA : tanB)
+                : (_avoidSteerSign >= 0f ? tanA : tanB);
+            _avoidTangent = (bestTan + wallNorm * 0.30f).Normalized();
+            _avoidSteerTimer = 0.72f;
+        }
+
+        if (_stuckTimer >= 0.95f && _avoidFlipCooldown <= 0f)
+        {
+            _avoidSteerSign = -_avoidSteerSign;
+            Vector3 flipTan = _avoidSteerSign >= 0f ? tanA : tanB;
+            _avoidTangent = (flipTan * 0.85f + wallNorm * 0.52f).Normalized();
+            _avoidSteerTimer = 1.05f;
+            _avoidFlipCooldown = 1.10f;
+        }
+
+        float hardLimit = (_isStrongholdBoss || IsRareMonster || DropTier >= EnemyDropTier.EliteGeneral) ? 2.1f : 2.9f;
+        if (_stuckTimer >= hardLimit && _hardUnstuckCooldown <= 0f)
+        {
+            bool stepped = TryStepFreeFromObstacle(desiredMoveDir);
+            _stuckTimer = 0f;
+            _avoidSteerTimer = 0f;
+            _hardUnstuckCooldown = stepped ? 2.4f : 1.2f;
+        }
+    }
+
+    private bool TryStepFreeFromObstacle(Vector3 desiredMoveDir)
+    {
+        PhysicsDirectSpaceState3D? spaceState = GetWorld3D()?.DirectSpaceState;
+        if (spaceState is null)
+        {
+            return false;
+        }
+
+        PlayerController3D? player = PlayerController3D.Instance;
+        bool hasLivingPlayer = _isAggroed && player is { IsAlive: true } && IsInstanceValid(player);
+        Vector3 targetPoint = hasLivingPlayer ? player!.GlobalPosition : _homePosition;
+        Vector3 toTarget = new Vector3(targetPoint.X - GlobalPosition.X, 0f, targetPoint.Z - GlobalPosition.Z);
+        Vector3 baseDir = toTarget.LengthSquared() > 0.01f
+            ? toTarget.Normalized()
+            : (desiredMoveDir.LengthSquared() > 0.01f ? desiredMoveDir.Normalized() : Vector3.Back);
+
+        float stepDist = MathF.Max(2.8f, BodyHitRadius * 2.35f);
+        float minPlayerDist = MathF.Max(1.6f, _standOffDistance * 0.85f);
+        float probeRadius = MathF.Max(0.45f, BodyHitRadius * 0.85f);
+        float probeCenterYOffset = MathF.Max(0.9f, BodyHitRadius * 1.1f);
+        var exclude = new Godot.Collections.Array<Rid> { GetRid() };
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = new SphereShape3D { Radius = probeRadius },
+            CollisionMask = 1u,
+            Exclude = exclude
+        };
+
+        float[] candidateAngles = { 0.78f, -0.78f, 1.57f, -1.57f, 0f, MathF.PI };
+        foreach (float angle in candidateAngles)
+        {
+            Vector3 dir = baseDir.Rotated(Vector3.Up, angle);
+            Vector3 candXZ = GlobalPosition + dir * stepDist;
+            if (hasLivingPlayer && FlatDistance(candXZ, player!.GlobalPosition) < minPlayerDist)
+            {
+                continue;
+            }
+
+            float cy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(candXZ.X, candXZ.Z) ?? GlobalPosition.Y;
+            query.Transform = new Transform3D(Basis.Identity, new Vector3(candXZ.X, cy + probeCenterYOffset, candXZ.Z));
+            if (spaceState.IntersectShape(query, 1).Count == 0)
+            {
+                GlobalPosition = new Vector3(candXZ.X, cy + 0.08f, candXZ.Z);
+                if (CombatVfxFactory.HasGpu && GetParent() is Node parent)
+                {
+                    CombatVfxFactory.SpawnStepPuff(parent, new Vector3(candXZ.X, cy + 0.08f, candXZ.Z), MathF.Max(1.0f, BodyHitRadius * 1.4f));
+                }
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private Vector3 ReturnToHome(float dt)
@@ -3725,6 +3875,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _patrolOffset = Vector3.Zero;
         _patrolTimer = 0f;
         _patrolPauseTimer = 0.6f + Random.Shared.NextSingle() * 2.2f;
+        _stuckTimer = 0f;
+        _avoidSteerTimer = 0f;
+        _avoidFlipCooldown = 0f;
+        _hardUnstuckCooldown = 0f;
         CurrentHealth = MaxHealth;
         GlobalPosition = _homePosition;
         Velocity = Vector3.Zero;
