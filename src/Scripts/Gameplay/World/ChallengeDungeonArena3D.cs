@@ -369,6 +369,15 @@ public partial class ChallengeDungeonArena3D : Node3D
         return Mathf.Clamp(baseH, -1.0f, 30.0f);
     }
 
+    private Vector3 SampleNormal(float worldX, float worldZ)
+    {
+        float hL = SampleHeight(worldX - 1.4f, worldZ);
+        float hR = SampleHeight(worldX + 1.4f, worldZ);
+        float hD = SampleHeight(worldX, worldZ - 1.4f);
+        float hU = SampleHeight(worldX, worldZ + 1.4f);
+        return new Vector3(hL - hR, 2.8f, hD - hU).Normalized();
+    }
+
     public bool IsWorldPositionWalkable(Vector3 worldPos)
     {
         EnsureLayoutBuilt();
@@ -754,11 +763,7 @@ public partial class ChallengeDungeonArena3D : Node3D
                 int idx = gz * vertsPerSide + gx;
                 vertices[idx] = new Vector3(wx, h, wz);
 
-                float hL = SampleHeight(wx - 1.4f, wz);
-                float hR = SampleHeight(wx + 1.4f, wz);
-                float hD = SampleHeight(wx, wz - 1.4f);
-                float hU = SampleHeight(wx, wz + 1.4f);
-                normals[idx] = new Vector3(hL - hR, 2.8f, hD - hU).Normalized();
+                normals[idx] = SampleNormal(wx, wz);
                 colors[idx] = SampleBiomeColor(wx, wz, h);
             }
         }
@@ -831,20 +836,52 @@ public partial class ChallengeDungeonArena3D : Node3D
         };
 
         float carveDist = ComputeCarveSignedDistance(lx, lz);
+        float patchNoise = 0.5f + 0.5f * (MathF.Sin(lx * 0.085f + 0.4f) * MathF.Cos(lz * 0.082f - 0.7f));
+        Color snowCrust = new Color(0.66f, 0.74f, 0.84f);
+
         if (carveDist > 0.2f || height > 5.8f)
         {
             Color ridgeWall = new Color(0.11f, 0.13f, 0.17f);
             float ridgeT = MathF.Max(SmoothStep(0.2f, 5.0f, carveDist), SmoothStep(5.8f, 11.5f, height));
-            return floor.Lerp(ridgeWall, ridgeT * 0.92f);
+            Color slopeCol = floor.Lerp(ridgeWall, ridgeT * 0.90f);
+            float snowCap = SmoothStep(12.5f, 20.5f, height + (patchNoise - 0.5f) * 3.5f);
+            return slopeCol.Lerp(snowCrust, snowCap * 0.58f);
         }
 
-        // Subtle brighter pathway down corridor centers
+        // Subtle frosted pathway & natural snow-drift variation down canyon valleys
         if (carveDist < -4.2f)
         {
-            floor = floor.Lerp(new Color(0.40f, 0.42f, 0.48f), 0.38f);
+            floor = floor.Lerp(new Color(0.42f, 0.45f, 0.52f), 0.36f);
+        }
+        else if (patchNoise > 0.58f)
+        {
+            floor = floor.Lerp(snowCrust * 0.78f, (patchNoise - 0.58f) * 0.75f);
         }
 
         return floor;
+    }
+
+    private bool IsNearRiftClearing(float lx, float lz)
+    {
+        Vector2 pt = new(lx, lz);
+        if (pt.DistanceTo(_entryLocal) < 11.5f
+            || pt.DistanceTo(_bossLocal) < 14.5f
+            || pt.DistanceTo(_vaultAlcove1Local) < 6.5f
+            || pt.DistanceTo(_vaultAlcove2Local) < 6.5f
+            || pt.DistanceTo(_shrineAlcoveLocal) < 6.5f)
+        {
+            return true;
+        }
+
+        foreach (Vector2 tl in _torchPositionsLocal)
+        {
+            if (pt.DistanceTo(tl) < 4.5f)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void BuildBiomeScenery()
@@ -989,41 +1026,323 @@ public partial class ChallengeDungeonArena3D : Node3D
             }
         }
 
-        // Biome spruces & boulders along canyon ridge skirts (never blocking walkable corridor centers)
-        int placedProps = 0;
-        for (int attempt = 0; attempt < 260 && placedProps < 85; attempt++)
+        // Sculpted GPU-batched GLB Nordic forests, ridge crest silhouettes, shrubs, boulders, fallen logs & frost spires
+        var candleSpruceXforms = new List<Transform3D>(180);
+        var scotsPineXforms = new List<Transform3D>(90);
+        var ruskaBirchXforms = new List<Transform3D>(110);
+        var deadSnagXforms = new List<Transform3D>(70);
+        var blightTreeXforms = new List<Transform3D>(50);
+        var ridgeSpruceXforms = new List<Transform3D>(140);
+        var ridgeAltTreeXforms = new List<Transform3D>(80);
+        var dwarfSpruceXforms = new List<Transform3D>(64);
+        var juniperXforms = new List<Transform3D>(64);
+        var boulderXforms = new List<Transform3D>(60);
+        var iceSpireXforms = new List<Transform3D>(32);
+        var fallenLogXforms = new List<Transform3D>(30);
+        var mushroomXforms = new List<Transform3D>(40);
+
+        var riftTrunksBody = new StaticBody3D { Name = "RiftTreeTrunksCollider", CollisionLayer = 1, CollisionMask = 1 };
+        AddChild(riftTrunksBody);
+        _extraNodes.Add(riftTrunksBody);
+
+        // Pass 1: Canyon-skirt & lower-flank Nordic trees (never blocking corridor centers or boss/entry rings)
+        int valleyTreesPlaced = 0;
+        for (int attempt = 0; attempt < 2400 && valleyTreesPlaced < 260; attempt++)
         {
             float lx = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
             float lz = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
             float carve = ComputeCarveSignedDistance(lx, lz);
-            if (carve < -3.0f || carve > 4.5f)
+            if (carve < -3.8f || carve > 3.5f || IsNearRiftClearing(lx, lz))
             {
                 continue;
             }
 
             float px = ArenaCenterX + lx;
             float pz = ArenaCenterZ + lz;
-            float py = SampleHeight(px, pz);
-            placedProps++;
-
-            if (placedProps % 3 == 0)
+            Vector3 normal = SampleNormal(px, pz);
+            if (normal.Y < 0.52f)
             {
-                float r = Mathf.Lerp(1.2f, 2.5f, (float)rng.NextDouble());
-                AddPropMeshTo(this, new SphereMesh { Radius = r, Height = r * 1.4f, RadialSegments = 8, Rings = 4 },
-                    NordicPbrLibrary.GraniteRock, new Vector3(px, py + r * 0.4f, pz), withCollider: true);
+                continue;
+            }
+
+            float py = SampleHeight(px, pz);
+            float scale = Mathf.Lerp(0.85f, 1.48f, (float)rng.NextDouble());
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            float leanX = ((float)rng.NextDouble() - 0.5f) * 0.06f;
+            float leanZ = ((float)rng.NextDouble() - 0.5f) * 0.06f;
+            float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
+            double roll = rng.NextDouble();
+
+            string species = Plan.Biome switch
+            {
+                ChallengeBiomeKind.RuskaBloodWoods => roll < 0.40 ? GeneratedAssetLibrary.RuskaGoldenBirchTree
+                    : roll < 0.75 ? GeneratedAssetLibrary.LaplandCandleSpruce
+                    : roll < 0.95 ? GeneratedAssetLibrary.GnarledScotsPineTree
+                    : GeneratedAssetLibrary.DeadMireSnagTree,
+                ChallengeBiomeKind.MustanevaBlightFen => roll < 0.34 ? GeneratedAssetLibrary.LaplandCandleSpruce
+                    : roll < 0.60 ? GeneratedAssetLibrary.DeadMireSnagTree
+                    : roll < 0.82 ? GeneratedAssetLibrary.CorruptedBlightTree
+                    : GeneratedAssetLibrary.GnarledScotsPineTree,
+                ChallengeBiomeKind.FrozenTarnBasin => roll < 0.55 ? GeneratedAssetLibrary.LaplandCandleSpruce
+                    : roll < 0.80 ? GeneratedAssetLibrary.SnowBentDwarfSpruce
+                    : roll < 0.92 ? GeneratedAssetLibrary.GnarledScotsPineTree
+                    : GeneratedAssetLibrary.DeadMireSnagTree,
+                ChallengeBiomeKind.KontioGraniteRavine => roll < 0.45 ? GeneratedAssetLibrary.LaplandCandleSpruce
+                    : roll < 0.77 ? GeneratedAssetLibrary.GnarledScotsPineTree
+                    : roll < 0.92 ? GeneratedAssetLibrary.RuskaGoldenBirchTree
+                    : GeneratedAssetLibrary.DeadMireSnagTree,
+                _ => roll < 0.48 ? GeneratedAssetLibrary.LaplandCandleSpruce
+                    : roll < 0.74 ? GeneratedAssetLibrary.SnowBentDwarfSpruce
+                    : roll < 0.88 ? GeneratedAssetLibrary.DeadMireSnagTree
+                    : GeneratedAssetLibrary.CorruptedBlightTree
+            };
+
+            bool isSpruce = species == GeneratedAssetLibrary.LaplandCandleSpruce;
+            float glbScale = isSpruce ? scale * 0.92f : scale * 0.96f;
+            float sink = isSpruce
+                ? 0.55f + (slopeSin * 2.40f * glbScale)
+                : 0.30f + (slopeSin * 1.45f * glbScale);
+            Transform3D xform = new(
+                Basis.FromEuler(new Vector3(leanX, yaw, leanZ)).Scaled(Vector3.One * glbScale),
+                new Vector3(px, py - sink, pz));
+
+            if (species == GeneratedAssetLibrary.RuskaGoldenBirchTree)
+            {
+                ruskaBirchXforms.Add(xform);
+            }
+            else if (species == GeneratedAssetLibrary.GnarledScotsPineTree)
+            {
+                scotsPineXforms.Add(xform);
+            }
+            else if (species == GeneratedAssetLibrary.DeadMireSnagTree)
+            {
+                deadSnagXforms.Add(xform);
+            }
+            else if (species == GeneratedAssetLibrary.CorruptedBlightTree)
+            {
+                blightTreeXforms.Add(xform);
+            }
+            else if (species == GeneratedAssetLibrary.SnowBentDwarfSpruce)
+            {
+                dwarfSpruceXforms.Add(xform);
             }
             else
             {
-                Material treeMat = Plan.Biome is ChallengeBiomeKind.FrozenTarnBasin or ChallengeBiomeKind.RoutamuuriFrostSanctum
-                    ? NordicPbrLibrary.FrostedPineNeedles
-                    : NordicPbrLibrary.PineNeedles;
-                float s = Mathf.Lerp(0.95f, 1.55f, (float)rng.NextDouble());
-                AddPropMeshTo(this, new CylinderMesh { TopRadius = 0.14f * s, BottomRadius = 0.28f * s, Height = 5.5f * s },
-                    NordicPbrLibrary.PineBark, new Vector3(px, py + 2.75f * s, pz), withCollider: true);
-                AddPropMeshTo(this, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 1.65f * s, Height = 5.0f * s },
-                    treeMat, new Vector3(px, py + 5.8f * s, pz), withCollider: false);
+                candleSpruceXforms.Add(xform);
+            }
+
+            if (carve < 1.2f && species != GeneratedAssetLibrary.SnowBentDwarfSpruce)
+            {
+                riftTrunksBody.AddChild(new CollisionShape3D
+                {
+                    Position = new Vector3(px, py + 2.1f, pz),
+                    Shape = new CylinderShape3D { Radius = 0.34f * scale, Height = 4.6f }
+                });
+            }
+
+            valleyTreesPlaced++;
+        }
+
+        // Pass 2: Upper canyon ridge crest & wall flank silhouettes (no colliders, shadow-off)
+        int ridgeTreesPlaced = 0;
+        for (int attempt = 0; attempt < 1400 && ridgeTreesPlaced < 170; attempt++)
+        {
+            float lx = Mathf.Lerp(-PlayableRadius - 12f, PlayableRadius + 12f, (float)rng.NextDouble());
+            float lz = Mathf.Lerp(-PlayableRadius - 12f, PlayableRadius + 12f, (float)rng.NextDouble());
+            if ((lx * lx + lz * lz) > (ArenaHalfExtent - 10f) * (ArenaHalfExtent - 10f))
+            {
+                continue;
+            }
+
+            float carve = ComputeCarveSignedDistance(lx, lz);
+            if (carve <= 3.5f || carve > 15.0f)
+            {
+                continue;
+            }
+
+            float px = ArenaCenterX + lx;
+            float pz = ArenaCenterZ + lz;
+            Vector3 normal = SampleNormal(px, pz);
+            if (normal.Y < 0.42f)
+            {
+                continue;
+            }
+
+            float py = SampleHeight(px, pz);
+            float sc = Mathf.Lerp(0.85f, 1.38f, (float)rng.NextDouble());
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
+            float sink = 0.95f + (slopeSin * 3.00f * sc);
+            Transform3D xform = new(
+                Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * sc),
+                new Vector3(px, py - sink, pz));
+
+            if (rng.NextDouble() < 0.65)
+            {
+                ridgeSpruceXforms.Add(xform);
+            }
+            else
+            {
+                ridgeAltTreeXforms.Add(xform);
+            }
+
+            ridgeTreesPlaced++;
+        }
+
+        // Pass 3: Understory dwarf spruces, arctic junipers, boulders, ice spires, mossy logs & frost mushrooms
+        int understoryPlaced = 0;
+        for (int attempt = 0; attempt < 900 && understoryPlaced < 95; attempt++)
+        {
+            float lx = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float lz = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float carve = ComputeCarveSignedDistance(lx, lz);
+            if (carve < -4.4f || carve > 3.2f || IsNearRiftClearing(lx, lz))
+            {
+                continue;
+            }
+
+            float px = ArenaCenterX + lx;
+            float pz = ArenaCenterZ + lz;
+            Vector3 normal = SampleNormal(px, pz);
+            if (normal.Y < 0.62f)
+            {
+                continue;
+            }
+
+            float py = SampleHeight(px, pz);
+            float s = Mathf.Lerp(0.82f, 1.42f, (float)rng.NextDouble());
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
+            float sink = 0.16f + (slopeSin * 0.85f * s);
+            Transform3D xform = new(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(px, py - sink, pz));
+
+            if (rng.NextDouble() < 0.50)
+            {
+                dwarfSpruceXforms.Add(xform);
+            }
+            else
+            {
+                juniperXforms.Add(xform);
+            }
+
+            understoryPlaced++;
+        }
+
+        int rocksPlaced = 0;
+        bool icyBiome = Plan.Biome is ChallengeBiomeKind.FrozenTarnBasin or ChallengeBiomeKind.RoutamuuriFrostSanctum;
+        for (int attempt = 0; attempt < 650 && rocksPlaced < 55; attempt++)
+        {
+            float lx = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float lz = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float carve = ComputeCarveSignedDistance(lx, lz);
+            if (carve < -3.4f || carve > 4.2f || IsNearRiftClearing(lx, lz))
+            {
+                continue;
+            }
+
+            float px = ArenaCenterX + lx;
+            float pz = ArenaCenterZ + lz;
+            Vector3 normal = SampleNormal(px, pz);
+            if (normal.Y < 0.56f)
+            {
+                continue;
+            }
+
+            float py = SampleHeight(px, pz);
+            float s = Mathf.Lerp(0.85f, 1.45f, (float)rng.NextDouble());
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
+            float sink = 0.28f + (slopeSin * 1.15f * s);
+            Transform3D xform = new(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(px, py - sink, pz));
+
+            if (icyBiome && rng.NextDouble() < 0.45)
+            {
+                iceSpireXforms.Add(xform);
+            }
+            else
+            {
+                boulderXforms.Add(xform);
+            }
+
+            if (carve < 1.0f)
+            {
+                riftTrunksBody.AddChild(new CollisionShape3D
+                {
+                    Position = new Vector3(px, py + 0.85f * s, pz),
+                    Shape = new CylinderShape3D { Radius = 0.95f * s, Height = 2.0f * s }
+                });
+            }
+
+            rocksPlaced++;
+        }
+
+        int floorPropsPlaced = 0;
+        for (int attempt = 0; attempt < 500 && floorPropsPlaced < 52; attempt++)
+        {
+            float lx = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float lz = Mathf.Lerp(-PlayableRadius, PlayableRadius, (float)rng.NextDouble());
+            float carve = ComputeCarveSignedDistance(lx, lz);
+            if (carve < -4.2f || carve > 1.8f || IsNearRiftClearing(lx, lz))
+            {
+                continue;
+            }
+
+            float px = ArenaCenterX + lx;
+            float pz = ArenaCenterZ + lz;
+            Vector3 normal = SampleNormal(px, pz);
+            if (normal.Y < 0.72f)
+            {
+                continue;
+            }
+
+            float py = SampleHeight(px, pz);
+            float yaw = (float)rng.NextDouble() * Mathf.Tau;
+            if (floorPropsPlaced % 2 == 0)
+            {
+                float s = Mathf.Lerp(0.85f, 1.25f, (float)rng.NextDouble());
+                fallenLogXforms.Add(new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(px, py - 0.14f, pz)));
+            }
+            else
+            {
+                float s = Mathf.Lerp(0.80f, 1.35f, (float)rng.NextDouble());
+                mushroomXforms.Add(new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(px, py - 0.08f, pz)));
+            }
+
+            floorPropsPlaced++;
+        }
+
+        string ridgeAltAsset = Plan.Biome == ChallengeBiomeKind.MustanevaBlightFen
+            ? GeneratedAssetLibrary.DeadMireSnagTree
+            : GeneratedAssetLibrary.GnarledScotsPineTree;
+
+        void AddBatchedProps(string assetId, List<Transform3D> xforms, string namePrefix, GeometryInstance3D.ShadowCastingSetting shadows)
+        {
+            if (xforms.Count == 0)
+            {
+                return;
+            }
+
+            foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+                assetId, xforms, namePrefix, shadows))
+            {
+                AddChild(batch);
+                _extraNodes.Add(batch);
             }
         }
+
+        AddBatchedProps(GeneratedAssetLibrary.LaplandCandleSpruce, candleSpruceXforms, "RiftCandleSpruceBatched", GeometryInstance3D.ShadowCastingSetting.On);
+        AddBatchedProps(GeneratedAssetLibrary.GnarledScotsPineTree, scotsPineXforms, "RiftScotsPineBatched", GeometryInstance3D.ShadowCastingSetting.On);
+        AddBatchedProps(GeneratedAssetLibrary.RuskaGoldenBirchTree, ruskaBirchXforms, "RiftRuskaBirchBatched", GeometryInstance3D.ShadowCastingSetting.On);
+        AddBatchedProps(GeneratedAssetLibrary.DeadMireSnagTree, deadSnagXforms, "RiftDeadSnagBatched", GeometryInstance3D.ShadowCastingSetting.On);
+        AddBatchedProps(GeneratedAssetLibrary.CorruptedBlightTree, blightTreeXforms, "RiftBlightTreeBatched", GeometryInstance3D.ShadowCastingSetting.On);
+        AddBatchedProps(GeneratedAssetLibrary.LaplandCandleSpruce, ridgeSpruceXforms, "RiftRidgeSpruceBatched", GeometryInstance3D.ShadowCastingSetting.Off);
+        AddBatchedProps(ridgeAltAsset, ridgeAltTreeXforms, "RiftRidgeAltBatched", GeometryInstance3D.ShadowCastingSetting.Off);
+        AddBatchedProps(GeneratedAssetLibrary.SnowBentDwarfSpruce, dwarfSpruceXforms, "RiftDwarfSpruceBatched", GeometryInstance3D.ShadowCastingSetting.Off);
+        AddBatchedProps(GeneratedAssetLibrary.ArcticJuniperBush, juniperXforms, "RiftJuniperBatched", GeometryInstance3D.ShadowCastingSetting.Off);
+        AddBatchedProps(GeneratedAssetLibrary.MossyGraniteBoulderCluster, boulderXforms, "RiftBouldersBatched", GeometryInstance3D.ShadowCastingSetting.On);
+        AddBatchedProps(GeneratedAssetLibrary.JaggedPermafrostIceSpire, iceSpireXforms, "RiftIceSpiresBatched", GeometryInstance3D.ShadowCastingSetting.On);
+        AddBatchedProps(GeneratedAssetLibrary.FallenMossyPineLog, fallenLogXforms, "RiftFallenLogsBatched", GeometryInstance3D.ShadowCastingSetting.Off);
+        AddBatchedProps(GeneratedAssetLibrary.GlowingFrostMushroomCluster, mushroomXforms, "RiftFrostMushroomsBatched", GeometryInstance3D.ShadowCastingSetting.Off);
     }
 
     private void SpawnDungeonEnemies()

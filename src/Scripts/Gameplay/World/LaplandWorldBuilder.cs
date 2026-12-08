@@ -121,6 +121,11 @@ public partial class LaplandWorldBuilder : Node3D
     private Godot.Environment? _worldEnvironment;
     private ShaderMaterial? _usvaFogVolumeMaterial;
     private MultiMeshInstance3D? _instancedGrassNode;
+    private Node3D? _distantHorizonVistaRoot;
+    private float _lastAppliedDayNightPhase = -1f;
+    private float _lastAppliedMist = -1f;
+    private bool _lastAppliedInRift;
+    private LaplandDetailPreset _lastAppliedDetailPreset = (LaplandDetailPreset)(-1);
     private bool _watchtowerAmbushTriggered;
     private Node3D? _watchtowerLurkerEyes;
     private Node3D? _frontierEnemiesRoot;
@@ -5560,7 +5565,7 @@ vec3 sample_aurora_curtains(vec3 dir, float t) {
 
         float rayA = value_noise(vec2(p.x * 6.8 + sin(p.y * 2.1) * 0.75 + t * 0.16, p.y * 2.3 - t * 0.08));
         float rayB = value_noise(vec2(p.x * 15.5 - t * 0.24, p.y * 4.6 + t * 0.11));
-        float striations = mix(0.28, 1.30, pow(rayA, 1.55) * 0.64 + pow(rayB, 2.2) * 0.56);
+        float striations = mix(0.28, 1.30, pow(max(rayA, 0.0001), 1.55) * 0.64 + pow(max(rayB, 0.0001), 2.2) * 0.56);
 
         float bottomEdge = smoothstep(0.0, 0.11, s) * exp(-s * 2.25);
         float skirtHighlight = exp(-pow((s - 0.085) / 0.07, 2.0)) * 0.68;
@@ -5582,7 +5587,7 @@ vec3 sample_aurora_curtains(vec3 dir, float t) {
     }
 
     float horizonFade = smoothstep(0.025, 0.14, dir.y);
-    float domeBias = mix(0.50, 1.20, smoothstep(0.68, -0.45, dir.z));
+    float domeBias = mix(0.50, 1.20, (1.0 - smoothstep(-0.45, 0.68, dir.z)));
     return accum * horizonFade * domeBias;
 }
 
@@ -5592,16 +5597,21 @@ void sky() {
 
     vec3 col;
     if (up >= 0.0) {
-        float t1 = pow(1.0 - up, 3.0);
-        col = mix(mix(sky_zenith_color, sky_mid_color, smoothstep(0.68, 0.16, up)), sky_horizon_color, t1);
+        float t1 = pow(max(1.0 - up, 0.0001), 3.0);
+        col = mix(mix(sky_zenith_color, sky_mid_color, (1.0 - smoothstep(0.16, 0.68, up))), sky_horizon_color, t1);
 
         // Warm sunset / dawn glow around the solar azimuth near the horizon
         if (sun_visibility > 0.01) {
             float sunHoriz = max(0.0, dot(normalize(vec3(dir.x, 0.0, dir.z) + vec3(0.0001)), normalize(vec3(sun_dir.x, 0.0, sun_dir.z) + vec3(0.0001))));
-            float glowBand = pow(sunHoriz, 3.0) * exp(-up * 4.2) * sun_visibility;
+            float glowBand = pow(max(sunHoriz, 0.0001), 3.0) * exp(-up * 4.2) * sun_visibility;
             col += sun_color * glowBand * 0.28;
         }
+    } else {
+        col = mix(sky_horizon_color, sky_ground_color, (1.0 - smoothstep(-0.30, 0.0, up)));
+    }
 
+    // Radiance/reflection cubemap pass stays smooth and free of animated noise/stars so static lighting never flickers
+    if (!AT_CUBEMAP_PASS && up >= 0.0) {
         // Faint Milky Way & dual-layer crisp twinkling Polar night stars
         if (star_visibility > 0.01 && up > 0.04) {
             float starFade = star_visibility * smoothstep(0.04, 0.26, up);
@@ -5615,7 +5625,7 @@ void sky() {
             float rndFine = hash21(fineCell + vec2(17.3, 9.1));
             if (rndFine > 0.962) {
                 float twinkleF = 0.65 + 0.35 * sin(TIME * 2.9 + rndFine * 71.3);
-                float sparkF = smoothstep(0.20, 0.02, length(fineFrac)) * twinkleF;
+                float sparkF = (1.0 - smoothstep(0.02, 0.20, length(fineFrac))) * twinkleF;
                 vec3 fineTint = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.90, 0.86), fract(rndFine * 41.9));
                 col += fineTint * sparkF * starFade * 0.65;
             }
@@ -5627,7 +5637,7 @@ void sky() {
             if (rnd > 0.970) {
                 float dist = length(starFrac);
                 float twinkle = 0.70 + 0.30 * sin(TIME * 2.4 + rnd * 62.8);
-                float spark = smoothstep(0.24, 0.015, dist) * twinkle;
+                float spark = (1.0 - smoothstep(0.015, 0.24, dist)) * twinkle;
                 vec3 starTint = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.94, 0.84), fract(rnd * 31.7));
                 col += starTint * spark * starFade * 1.25;
             }
@@ -5649,8 +5659,8 @@ void sky() {
             float sunDot = max(0.0, dot(dir, normalize(sun_dir)));
             float sunDisc = smoothstep(0.9990, 0.99945, sunDot);
             col += sun_color * sunDisc * 2.2 * sun_visibility;
-            col += sun_color * pow(sunDot, 140.0) * 0.85 * sun_visibility;
-            col += sun_color * pow(sunDot, 12.0) * 0.14 * sun_visibility;
+            col += sun_color * pow(max(sunDot, 0.0001), 140.0) * 0.85 * sun_visibility;
+            col += sun_color * pow(max(sunDot, 0.0001), 12.0) * 0.14 * sun_visibility;
         }
 
         // Full Silver Polar Moon disc with subtle lunar maria shading & frosty halo
@@ -5666,11 +5676,9 @@ void sky() {
                 vec3 moonSurface = mix(vec3(0.90, 0.95, 1.0), vec3(0.62, 0.70, 0.82), maria);
                 col = mix(col, moonSurface * 1.45, moonDisc * moon_visibility);
             }
-            col += vec3(0.56, 0.72, 0.96) * pow(moonDot, 90.0) * 0.52 * moon_visibility;
-            col += vec3(0.36, 0.52, 0.82) * pow(moonDot, 16.0) * 0.14 * moon_visibility;
+            col += vec3(0.56, 0.72, 0.96) * pow(max(moonDot, 0.0001), 90.0) * 0.52 * moon_visibility;
+            col += vec3(0.36, 0.52, 0.82) * pow(max(moonDot, 0.0001), 16.0) * 0.14 * moon_visibility;
         }
-    } else {
-        col = mix(sky_horizon_color, sky_ground_color, smoothstep(0.0, -0.30, up));
     }
 
     COLOR = col;
@@ -5681,6 +5689,9 @@ void sky() {
         _skyShaderMaterial = new ShaderMaterial { Shader = skyShader };
         env.Sky ??= new Sky();
         env.Sky.SkyMaterial = _skyShaderMaterial;
+        env.Sky.ProcessMode = Sky.ProcessModeEnum.Quality;
+        env.Sky.RadianceSize = Sky.RadianceSizeEnum.Size256;
+        _lastAppliedDayNightPhase = -1f;
     }
 
     private void UpdateCelestialLighting(float dt)
@@ -5692,6 +5703,26 @@ void sky() {
             {
                 _dayNightPhase += 1.0f;
             }
+        }
+
+        bool inRift = ChallengeDungeonService.IsPlayerInsideDungeon;
+        float mist = UsvaMistIntensity;
+        if (MathF.Abs(_dayNightPhase - _lastAppliedDayNightPhase) < 0.00005f
+            && MathF.Abs(mist - _lastAppliedMist) < 0.0005f
+            && inRift == _lastAppliedInRift
+            && ActiveDetailPreset == _lastAppliedDetailPreset)
+        {
+            return;
+        }
+
+        _lastAppliedDayNightPhase = _dayNightPhase;
+        _lastAppliedMist = mist;
+        _lastAppliedInRift = inRift;
+        _lastAppliedDetailPreset = ActiveDetailPreset;
+
+        if (_distantHorizonVistaRoot is not null && IsInstanceValid(_distantHorizonVistaRoot))
+        {
+            _distantHorizonVistaRoot.Visible = !inRift;
         }
 
         // Convert phase [0..1) into solar elevation & azimuth:
@@ -5784,9 +5815,6 @@ void sky() {
 
         if (_worldEnvironment is { } env)
         {
-            float mist = UsvaMistIntensity;
-            bool inRift = ChallengeDungeonService.IsPlayerInsideDungeon;
-
             env.TonemapExposure = (0.88f * dayWeight) + (0.94f * duskDawnWeight) + (0.86f * nightWeight);
             env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
             env.AmbientLightColor = new Color(0.46f, 0.52f, 0.64f) * dayWeight
@@ -5813,12 +5841,14 @@ void sky() {
             Color volTint = new Color(0.46f, 0.54f, 0.66f) * dayWeight
                           + new Color(0.40f, 0.36f, 0.46f) * duskDawnWeight
                           + new Color(0.15f, 0.23f, 0.36f) * nightWeight;
-            bool enableVolFog = mist > 0.02f && ActiveDetailPreset != LaplandDetailPreset.Performance;
+            bool enableVolFog = !inRift && mist > 0.02f && ActiveDetailPreset != LaplandDetailPreset.Performance;
             env.VolumetricFogEnabled = enableVolFog;
             env.VolumetricFogDensity = ((0.0006f * dayWeight) + (0.0009f * duskDawnWeight) + (0.0012f * nightWeight)) * mist;
             env.VolumetricFogAlbedo = volTint;
             env.VolumetricFogLength = 96.0f;
             env.VolumetricFogDetailSpread = 1.6f;
+            env.VolumetricFogSkyAffect = 0.0f;
+            env.VolumetricFogTemporalReprojectionEnabled = false;
 
             if (_usvaFogVolumeMaterial is not null && IsInstanceValid(_usvaFogVolumeMaterial))
             {
@@ -5904,6 +5934,7 @@ void fog() {
     private void BuildDistantLaplandHorizonVista()
     {
         Node3D vistaRoot = new Node3D { Name = "DistantLaplandHorizonVista" };
+        _distantHorizonVistaRoot = vistaRoot;
         AddChild(vistaRoot);
 
         // Stitch directly just inside the widened Terrain3D outer perimeter (X in [-512..512], Z in [-768..256])
