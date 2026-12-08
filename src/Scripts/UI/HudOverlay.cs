@@ -2144,6 +2144,7 @@ public partial class HudOverlay : Control
     private bool? _lastMountUnlocked;
     private bool? _lastIsMounted;
     private string _lastMountGlyph = string.Empty;
+    private int _lastMountLockoutSec = -1;
 
     private void UpdateMountButtonState()
     {
@@ -2155,8 +2156,12 @@ public partial class HudOverlay : Control
         bool unlocked = GameSession.Instance?.ActiveCharacter?.ReindeerUnlocked == true;
         bool mounted = PlayerController3D.Instance?.IsMounted == true;
         string glyph = InputDeviceManager.Instance?.GetPromptGlyph("toggle_mount") ?? "[Z]";
+        int lockoutSec = Mathf.CeilToInt(PlayerController3D.Instance?.MountLockoutRemainingSeconds ?? 0f);
 
-        if (_lastMountUnlocked == unlocked && _lastIsMounted == mounted && _lastMountGlyph == glyph)
+        if (_lastMountUnlocked == unlocked
+            && _lastIsMounted == mounted
+            && _lastMountGlyph == glyph
+            && _lastMountLockoutSec == lockoutSec)
         {
             return;
         }
@@ -2164,6 +2169,7 @@ public partial class HudOverlay : Control
         _lastMountUnlocked = unlocked;
         _lastIsMounted = mounted;
         _lastMountGlyph = glyph;
+        _lastMountLockoutSec = lockoutSec;
 
         if (!unlocked)
         {
@@ -2178,6 +2184,13 @@ public partial class HudOverlay : Control
             _mountButton.TooltipText = "Riding Valkko (+72% Speed, hold [Shift] to Gallop!). Press [Z] or use any skill to dismount.";
             UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: true, fontSize: 12);
             _mountButton.Modulate = Colors.White;
+        }
+        else if (lockoutSec > 0)
+        {
+            _mountButton.Text = $"⏳ {glyph} {lockoutSec}s";
+            _mountButton.TooltipText = $"Knocked off Valkko! You can remount in {lockoutSec}s.";
+            UiThemeHelper.ApplyButtonTheme(_mountButton, isPrimary: false, fontSize: 12);
+            _mountButton.Modulate = new Color(0.96f, 0.56f, 0.34f, 0.92f);
         }
         else
         {

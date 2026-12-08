@@ -53,6 +53,8 @@ namespace BeyondTheWall.Gameplay.Player
         private Vector3 _dodgeDirection = Vector3.Forward;
         private float _resourceWarnCooldown;
         private float _lockedSkillWarnCooldown;
+        private float _mountLockoutTimer;
+        private float _mountLockoutWarnCooldown;
         private static ImageTexture? _snowCrystalTex;
 
         // Active buff & sustained skill timers
@@ -90,10 +92,17 @@ namespace BeyondTheWall.Gameplay.Player
         /// </summary>
         public bool IsDodging => _dodgeTimer > 0f || _invulnerableTimer > 0f;
 
+        public const float DismountHitLockoutSeconds = 20.0f;
+
         /// <summary>
         /// True while the hero is riding Valkko the Lapland Reindeer (<c>[Z]</c>).
         /// </summary>
         public bool IsMounted { get; private set; }
+
+        /// <summary>
+        /// Remaining cooldown in seconds before the hero can remount after being knocked off by a hit.
+        /// </summary>
+        public float MountLockoutRemainingSeconds => _mountLockoutTimer;
 
         /// <summary>
         /// Currently active Ancient Sámi Seita Shrine blessing, if any.
@@ -222,6 +231,18 @@ namespace BeyondTheWall.Gameplay.Player
                 return false;
             }
 
+            if (_mountLockoutTimer > 0f)
+            {
+                if (_mountLockoutWarnCooldown <= 0f)
+                {
+                    _mountLockoutWarnCooldown = 1.2f;
+                    int secs = Mathf.CeilToInt(_mountLockoutTimer);
+                    GameSession.Instance?.PostNotification(
+                        $"⚠ Valkko Spooked! Cannot remount for {secs}s after being knocked off.");
+                }
+                return false;
+            }
+
             IsMounted = true;
             _visualBuilder.SetMounted(true);
             NordicAudioService.Play(NordicSfxKind.ReindeerSleighBells);
@@ -299,6 +320,15 @@ namespace BeyondTheWall.Gameplay.Player
         }
 
         /// <summary>
+        /// Clears any mount hit-lockout cooldown during <c>--self-test</c> checks.
+        /// </summary>
+        public void ClearMountLockoutForTest()
+        {
+            _mountLockoutTimer = 0f;
+            _mountLockoutWarnCooldown = 0f;
+        }
+
+        /// <summary>
         /// Executes the named skill slot deterministically for automated <c>--self-test</c> verification,
         /// bypassing modal and mouse-capture UI checks.
         /// </summary>
@@ -365,6 +395,20 @@ namespace BeyondTheWall.Gameplay.Player
             if (healthLost > 0f)
             {
                 ChallengeDungeonService.RecordPlayerDamageTaken(healthLost, adjusted.Element);
+                if (IsMounted)
+                {
+                    DismountImmediate(playVfx: true);
+                    _mountLockoutTimer = DismountHitLockoutSeconds;
+                    _mountLockoutWarnCooldown = 1.2f;
+                    NordicAudioService.Play(NordicSfxKind.HeavySlam, 0.72f);
+                    BeyondTheWall.Gameplay.Enemies.FloatingText3D.SpawnStatusCallout(
+                        GetVfxParent(),
+                        TargetCenterGlobal + new Vector3(0f, 0.85f, 0f),
+                        $"⚠ UNMOUNTED! ({(int)DismountHitLockoutSeconds}s)",
+                        new Color(1.0f, 0.62f, 0.24f));
+                    GameSession.Instance?.PostNotification(
+                        $"⚠ Knocked off Valkko! Cannot remount for {(int)DismountHitLockoutSeconds}s.");
+                }
             }
 
             if (healthLost > 0.5f)
@@ -560,6 +604,8 @@ namespace BeyondTheWall.Gameplay.Player
             ActiveShrineBlessing = SeitaBlessingKind.None;
             ActiveShrineRemainingSeconds = 0f;
             _lockedSkillWarnCooldown = 0f;
+            _mountLockoutTimer = 0f;
+            _mountLockoutWarnCooldown = 0f;
             _visualBuilder.SetFallenPose(false);
             if (GameSession.Instance?.ActiveCharacter is CharacterSaveData character)
             {
@@ -593,6 +639,8 @@ namespace BeyondTheWall.Gameplay.Player
         private void OnPlayerRespawned()
         {
             DismountImmediate(playVfx: false);
+            _mountLockoutTimer = 0f;
+            _mountLockoutWarnCooldown = 0f;
             _visualBuilder.SetFallenPose(false);
             RespawnAtCamp();
         }
@@ -1170,6 +1218,8 @@ namespace BeyondTheWall.Gameplay.Player
             _dodgeTimer = Mathf.Max(0f, _dodgeTimer - dt);
             _resourceWarnCooldown = Mathf.Max(0f, _resourceWarnCooldown - dt);
             _lockedSkillWarnCooldown = Mathf.Max(0f, _lockedSkillWarnCooldown - dt);
+            _mountLockoutTimer = Mathf.Max(0f, _mountLockoutTimer - dt);
+            _mountLockoutWarnCooldown = Mathf.Max(0f, _mountLockoutWarnCooldown - dt);
             _warcryBuffTimer = Mathf.Max(0f, _warcryBuffTimer - dt);
             _graniteSkinTimer = Mathf.Max(0f, _graniteSkinTimer - dt);
             _wrathOfKalevaTimer = Mathf.Max(0f, _wrathOfKalevaTimer - dt);

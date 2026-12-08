@@ -486,6 +486,20 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException("Executing a combat skill while mounted did not auto-dismount.");
 				}
+				if (!player.TryToggleMount() || !player.IsMounted)
+				{
+					throw new InvalidOperationException("Skill dismount should allow immediate remounting without lockout.");
+				}
+				player.ClearSpawnInvulnerabilityForTest();
+				player.ApplyDamage(new DamageInfo(15f, DamageElement.Physical, false, player.GlobalPosition + Vector3.Forward, KnockbackForce: 2f));
+				if (player.IsMounted ||
+					player.MountLockoutRemainingSeconds < PlayerController3D.DismountHitLockoutSeconds - 0.5f ||
+					player.TryToggleMount())
+				{
+					throw new InvalidOperationException("Taking damage while mounted did not knock player off Valkko with 20s remount lockout.");
+				}
+				player.ClearMountLockoutForTest();
+				session.Heal(50f);
 
 				// 17. Verify Map Fog-of-War Discovery
 				WorldMapService.SyncCharacterFog(sorcerer);
