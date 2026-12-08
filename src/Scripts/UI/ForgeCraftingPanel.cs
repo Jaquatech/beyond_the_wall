@@ -407,8 +407,10 @@ public partial class ForgeCraftingPanel : Control
 
         _targetShowcase = new ItemArtworkShowcaseControl
         {
-            CustomMinimumSize = new Vector2(132f, 132f),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            CustomMinimumSize = new Vector2(168f, 142f),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Frameless = true,
+            ShowArchetypeCaption = false,
             Visible = false
         };
         targetHBox.AddChild(_targetShowcase);
@@ -555,8 +557,10 @@ public partial class ForgeCraftingPanel : Control
 
         _diagramShowcase = new ItemArtworkShowcaseControl
         {
-            CustomMinimumSize = new Vector2(132f, 132f),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
+            CustomMinimumSize = new Vector2(168f, 142f),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Frameless = true,
+            ShowArchetypeCaption = false
         };
         diagDetailHBox.AddChild(_diagramShowcase);
 
@@ -806,7 +810,7 @@ public partial class ForgeCraftingPanel : Control
 
         _targetItemPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(target.Rarity), 2, 4, 12, 8));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(target.Rarity), 2, 4, 8, 6));
         _targetItemText.Text = UiThemeHelper.BuildItemRichBbcode(target, character.Level, isEquipped);
         _possibleStatsText.Text = CraftingService.BuildPossibleStatsSummaryBbcode(target.Slot);
     }

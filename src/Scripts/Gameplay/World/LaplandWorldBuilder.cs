@@ -666,8 +666,8 @@ public partial class LaplandWorldBuilder : Node3D
         if (_elderPortalLabel3D is not null && GodotObject.IsInstanceValid(_elderPortalLabel3D))
         {
             _elderPortalLabel3D.Text = open && ChallengeDungeonService.ActivePlan is { } plan
-                ? $"❖ ACTIVE RIFT: {plan.DungeonTitle}\n<Press [E] — Enter Portal or View Run Stats>"
-                : "❖ Elder Challenge Rift Portal\n<Press [E] — Generate Custom Dungeon (1,000g) & Run Stats>";
+                ? $"❖ Active Rift: {plan.DungeonTitle}"
+                : "❖ Challenge Rift";
         }
     }
 
@@ -2048,14 +2048,17 @@ public partial class LaplandWorldBuilder : Node3D
         stashNode.AddChild(new Label3D
         {
             Name = "StrongboxLabel3D",
-            Text = "❖ Class Storage Strongbox\n<Press [E] or [B]>",
+            Text = "❖ Town Stash",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 24,
             OutlineSize = 7,
             PixelSize = 0.007f,
             Modulate = new Color(0.98f, 0.86f, 0.46f),
             OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
-            Position = new Vector3(0f, 1.72f, 0f)
+            Position = new Vector3(0f, 2.35f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         });
 
         // Rovakylä Frontier Waystone Portal Arch at PortalWorldPosition (0, h, -10.8)
@@ -2114,14 +2117,17 @@ public partial class LaplandWorldBuilder : Node3D
         portalNode.AddChild(new Label3D
         {
             Name = "WaystonePortalLabel3D",
-            Text = "❖ Frontier Waystone Portal\n<Press [E] or [V] — Travel to Discovered Signposts>",
+            Text = "❖ Waystone Portal",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 26,
             OutlineSize = 7,
             PixelSize = 0.007f,
             Modulate = new Color(0.46f, 0.94f, 1.0f),
             OutlineModulate = new Color(0.02f, 0.04f, 0.07f),
-            Position = new Vector3(0f, 4.10f, 0f)
+            Position = new Vector3(0f, 4.95f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         });
 
         // Rovakylä Town Elder Challenge Rift Portal Arch at ElderPortalWorldPosition (-10.6, h, -8.8)
@@ -2190,14 +2196,17 @@ public partial class LaplandWorldBuilder : Node3D
         _elderPortalLabel3D = new Label3D
         {
             Name = "ElderPortalLabel3D",
-            Text = "❖ Elder Challenge Rift Portal\n<Press [E] — Generate Custom Dungeon (1,000g) & Run Stats>",
+            Text = "❖ Challenge Rift",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 25,
             OutlineSize = 7,
             PixelSize = 0.007f,
             Modulate = new Color(0.98f, 0.74f, 0.38f),
             OutlineModulate = new Color(0.02f, 0.03f, 0.06f),
-            Position = new Vector3(0f, 4.05f, 0f)
+            Position = new Vector3(0f, 5.15f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         elderPortalNode.AddChild(_elderPortalLabel3D);
 
@@ -2330,15 +2339,18 @@ public partial class LaplandWorldBuilder : Node3D
         Label3D forgeLabel = new Label3D
         {
             Name = "ForgePromptLabel",
-            Text = "Rovakylä Forge — Salvage & Craft [F]",
+            Text = "Rovakylä Forge",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
-            FontSize = 32,
+            FontSize = 30,
             OutlineSize = 7,
             PixelSize = 0.0075f,
             Modulate = new Color(1.0f, 0.82f, 0.36f),
             OutlineModulate = new Color(0.04f, 0.03f, 0.02f, 0.95f),
-            Position = new Vector3(0.15f, 2.35f, 0f)
+            Position = new Vector3(0.15f, 3.85f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         forgeNode.AddChild(forgeLabel);
 
@@ -2597,7 +2609,7 @@ public partial class LaplandWorldBuilder : Node3D
 
         wreckRoot.AddChild(new Label3D
         {
-            Text = "Joulupukki's Overturned Sleigh\n<Korvatunturi Sleigh-Bells>",
+            Text = "Joulupukki's Sleigh",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             FontSize = 26,
@@ -2605,7 +2617,10 @@ public partial class LaplandWorldBuilder : Node3D
             PixelSize = 0.008f,
             Modulate = new Color(1.0f, 0.88f, 0.38f),
             OutlineModulate = new Color(0.05f, 0.04f, 0.02f),
-            Position = new Vector3(0.4f, 2.1f, 0f)
+            Position = new Vector3(0.4f, 2.85f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         });
     }
 
@@ -2937,8 +2952,8 @@ public partial class LaplandWorldBuilder : Node3D
                 (GeneratedAssetLibrary.StackedFirewoodShelter, 24.5f, 19.8f, -0.65f, 0.96f, new Vector3(1.8f, 1.5f, 1.7f)),
                 (GeneratedAssetLibrary.NordicFeastTableBench, -6.5f, -10.5f, 0.85f, 0.88f, new Vector3(2.1f, 0.9f, 2.8f)),
                 (GeneratedAssetLibrary.NordicMeadHallLonghouse, 15.5f, -31.5f, -0.20f, 1.58f, new Vector3(11.0f, 6.4f, 9.0f)),
-                (GeneratedAssetLibrary.WoodenWatchtowerSmall, -33.5f, -29.5f, 0.45f, 1.35f, new Vector3(4.4f, 6.8f, 4.4f)),
-                (GeneratedAssetLibrary.WoodenWatchtowerSmall, 33.5f, -26.5f, -0.55f, 1.35f, new Vector3(4.4f, 6.8f, 4.4f)),
+                (GeneratedAssetLibrary.WoodenWatchtowerSmall, -33.5f, -29.5f, 0.45f, 1.75f, new Vector3(5.6f, 11.2f, 5.6f)),
+                (GeneratedAssetLibrary.WoodenWatchtowerSmall, 33.5f, -26.5f, -0.55f, 1.75f, new Vector3(5.6f, 11.2f, 5.6f)),
                 (GeneratedAssetLibrary.ReindeerPaddockShelter, 33.2f, -15.0f, -1.35f, 1.38f, new Vector3(5.0f, 3.8f, 4.4f)),
                 (GeneratedAssetLibrary.IronCauldronCampfire, -5.0f, -13.2f, 0.35f, 0.95f, new Vector3(1.3f, 1.1f, 1.3f)),
                 (GeneratedAssetLibrary.RunicRoadsideSignpost, -4.4f, -30.5f, 0.30f, 0.95f, new Vector3(0.6f, 2.4f, 0.6f)),
@@ -2950,6 +2965,11 @@ public partial class LaplandWorldBuilder : Node3D
                 if (GeneratedAssetLibrary.InstantiateAsset(assetId, Vector3.One * scale, $"TownLandmark_{assetId}") is { } lmGlb)
                 {
                     float ly = SampleLaplandHeight(lx, lz);
+                    if (assetId == GeneratedAssetLibrary.WoodenWatchtowerSmall)
+                    {
+                        lmGlb.Scale = new Vector3(1.75f, 2.25f, 1.75f);
+                        ly -= 0.12f;
+                    }
                     Node3D lmHost = new() { Name = $"Landmark_{assetId}", Position = new Vector3(lx, ly, lz), Rotation = new Vector3(0f, yaw, 0f) };
                     detailsRoot.AddChild(lmHost);
                     lmHost.AddChild(lmGlb);
@@ -3224,14 +3244,14 @@ public partial class LaplandWorldBuilder : Node3D
 
         (string assetId, float x, float z, float yaw, float scale, float plinthRadius, string label, Color tint)[] exhibits =
         {
-            (GeneratedAssetLibrary.SeitaRunestone, 6.2f, 17.5f, -2.78f, 1.0f, 1.15f, "Seita Runestone [Tier 1 GLB]", new Color(0.45f, 0.95f, 1.0f)),
-            (GeneratedAssetLibrary.BogIronWarhammer, 9.8f, 19.2f, -2.67f, 1.15f, 0.72f, "Soturi Bog-Iron Maul [Tier 4 GLB]", new Color(0.55f, 0.92f, 1.0f)),
-            (GeneratedAssetLibrary.SoturiWarriorApose, 13.6f, 20.2f, -2.55f, 1.05f, 0.85f, "Soturi Iron-Guard [Tier 9 GLB]", new Color(0.96f, 0.84f, 0.48f)),
-            (GeneratedAssetLibrary.VornaWardenV2Sharp, 17.8f, 19.6f, -2.55f, 1.05f, 1.10f, "Vorna Warden v2 [Run 2 GLB]", new Color(0.42f, 0.94f, 1.0f)),
-            (GeneratedAssetLibrary.FrozenVikingDrakkar, 12.2f, 25.2f, 0.42f, 1.0f, 1.55f, "Carved Drakkar Hull [Tier 8 GLB]", new Color(0.94f, 0.76f, 0.42f)),
-            (GeneratedAssetLibrary.DraugrFrostChampion, 15.8f, 25.2f, -2.55f, 1.05f, 0.85f, "Draugr Frost-Champion [Run 2 GLB]", new Color(0.50f, 0.94f, 1.0f)),
-            (GeneratedAssetLibrary.VikingShieldAndAxe, 6.2f, 24.2f, -2.55f, 1.0f, 0.85f, "Viking Shield & Axe [Run 2 GLB]", new Color(0.94f, 0.62f, 0.42f)),
-            (GeneratedAssetLibrary.LaplandCandleSpruce, 21.5f, 23.8f, 0.20f, 0.62f, 1.15f, "Lapland Candle-Spruce [Tier 6 GLB]", new Color(0.76f, 0.96f, 0.78f))
+            (GeneratedAssetLibrary.SeitaRunestone, 6.2f, 17.5f, -2.78f, 1.0f, 1.15f, "Seita Runestone", new Color(0.45f, 0.95f, 1.0f)),
+            (GeneratedAssetLibrary.BogIronWarhammer, 9.8f, 19.2f, -2.67f, 1.15f, 0.72f, "Bog-Iron Maul", new Color(0.55f, 0.92f, 1.0f)),
+            (GeneratedAssetLibrary.SoturiWarriorApose, 13.6f, 20.2f, -2.55f, 1.05f, 0.85f, "Soturi Vanguard", new Color(0.96f, 0.84f, 0.48f)),
+            (GeneratedAssetLibrary.VornaWardenV2Sharp, 17.8f, 19.6f, -2.55f, 1.05f, 1.10f, "Vorna, Gate Warden", new Color(0.42f, 0.94f, 1.0f)),
+            (GeneratedAssetLibrary.FrozenVikingDrakkar, 12.2f, 25.2f, 0.42f, 1.0f, 1.55f, "Viking Drakkar", new Color(0.94f, 0.76f, 0.42f)),
+            (GeneratedAssetLibrary.DraugrFrostChampion, 15.8f, 25.2f, -2.55f, 1.05f, 0.85f, "Draugr Champion", new Color(0.50f, 0.94f, 1.0f)),
+            (GeneratedAssetLibrary.VikingShieldAndAxe, 6.2f, 24.2f, -2.55f, 1.0f, 0.85f, "Viking Arms", new Color(0.94f, 0.62f, 0.42f)),
+            (GeneratedAssetLibrary.LaplandCandleSpruce, 21.5f, 23.8f, 0.20f, 0.62f, 1.15f, "Candle-Spruce", new Color(0.76f, 0.96f, 0.78f))
         };
 
         foreach ((string assetId, float gx, float gz, float yaw, float scale, float plinthRadius, string labelText, Color tint) in exhibits)
@@ -3257,7 +3277,7 @@ public partial class LaplandWorldBuilder : Node3D
                 if (assetId == GeneratedAssetLibrary.SeitaRunestone)
                 {
                     Color seitaCyan = new(0.28f, 0.94f, 1.0f);
-                    GeneratedAssetLibrary.AttachSeitaRuneGlyphs(glbNode, seitaCyan, 1.70f);
+                    GeneratedAssetLibrary.AttachSeitaRuneGlyphs(glbNode, seitaCyan, 0.78f);
                     glbNode.AddChild(new MeshInstance3D
                     {
                         Name = "SeitaHoverCrystal",
@@ -3267,8 +3287,8 @@ public partial class LaplandWorldBuilder : Node3D
                             AlbedoColor = seitaCyan,
                             EmissionEnabled = true,
                             Emission = seitaCyan,
-                            EmissionEnergyMultiplier = 1.65f,
-                            Roughness = 0.20f
+                            EmissionEnergyMultiplier = 0.95f,
+                            Roughness = 0.22f
                         },
                         Position = new Vector3(0f, 2.92f, 0f),
                         Rotation = new Vector3(0.38f, 0.62f, 0.26f)
@@ -3289,7 +3309,10 @@ public partial class LaplandWorldBuilder : Node3D
                 PixelSize = 0.0068f,
                 Modulate = tint,
                 OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
-                Position = new Vector3(0f, 3.05f, 0f)
+                Position = new Vector3(0f, assetId == GeneratedAssetLibrary.VornaWardenV2Sharp ? 5.10f : 3.55f, 0f),
+                VisibilityRangeEnd = 18.0f,
+                VisibilityRangeEndMargin = 4.0f,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
             });
         }
 
@@ -3428,17 +3451,17 @@ public partial class LaplandWorldBuilder : Node3D
             Label3D signLabel = new Label3D
             {
                 Name = "SignpostLabel",
-                Text = labelText,
+                Text = shortTitle.Replace(" Signpost", string.Empty),
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
                 NoDepthTest = true,
-                FontSize = 32,
+                FontSize = 30,
                 OutlineSize = 9,
                 PixelSize = 0.0072f,
                 Modulate = tint,
                 OutlineModulate = new Color(0.02f, 0.02f, 0.03f, 0.98f),
-                Position = new Vector3(0f, 4.65f, 0f),
-                VisibilityRangeEnd = 74.0f,
-                VisibilityRangeEndMargin = 10.0f,
+                Position = new Vector3(0f, 5.10f, 0f),
+                VisibilityRangeEnd = 26.0f,
+                VisibilityRangeEndMargin = 5.0f,
                 VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
             };
             signNode.AddChild(signLabel);

@@ -1029,7 +1029,7 @@ public static class GeneratedAssetLibrary
     /// Attaches carved emissive Elder-rune inlays flush along the four faces of the
     /// <see cref="SeitaRunestone"/> monolith so its runes glow vividly from every angle.
     /// </summary>
-    public static Node3D AttachSeitaRuneGlyphs(Node3D parent, Color glowColor, float energyMultiplier = 1.65f)
+    public static Node3D AttachSeitaRuneGlyphs(Node3D parent, Color glowColor, float energyMultiplier = 0.72f)
     {
         var runeRoot = new Node3D { Name = "SeitaRuneGlyphInlays" };
         parent.AddChild(runeRoot);
@@ -1040,7 +1040,7 @@ public static class GeneratedAssetLibrary
             EmissionEnabled = true,
             Emission = glowColor,
             EmissionEnergyMultiplier = energyMultiplier,
-            Roughness = 0.22f
+            Roughness = 0.30f
         };
 
         void AddStrip(Vector3 size, Vector3 pos, Vector3 rot)
@@ -1054,22 +1054,31 @@ public static class GeneratedAssetLibrary
             });
         }
 
-        // Front (+Z) and back (-Z) primary Elder-rune monolith inscriptions.
+        // Front (+Z) and back (-Z) separated carved Elder-rune symbols (top, middle, bottom) so bloom never fuses strokes.
         foreach (float faceZ in new[] { 0.224f, -0.194f })
         {
-            AddStrip(new Vector3(0.036f, 1.18f, 0.018f), new Vector3(-0.01f, 1.42f, faceZ), Vector3.Zero);
-            AddStrip(new Vector3(0.18f, 0.032f, 0.018f), new Vector3(-0.01f, 1.82f, faceZ), new Vector3(0f, 0f, 0.58f));
-            AddStrip(new Vector3(0.18f, 0.032f, 0.018f), new Vector3(-0.01f, 1.82f, faceZ), new Vector3(0f, 0f, -0.58f));
-            AddStrip(new Vector3(0.15f, 0.032f, 0.018f), new Vector3(-0.01f, 1.44f, faceZ), new Vector3(0f, 0f, 0.62f));
-            AddStrip(new Vector3(0.15f, 0.032f, 0.018f), new Vector3(-0.01f, 1.44f, faceZ), new Vector3(0f, 0f, -0.62f));
-            AddStrip(new Vector3(0.16f, 0.030f, 0.018f), new Vector3(-0.01f, 1.06f, faceZ), new Vector3(0f, 0f, 0.52f));
+            // Upper Ansuz / Algiz rune
+            AddStrip(new Vector3(0.020f, 0.24f, 0.014f), new Vector3(-0.01f, 1.80f, faceZ), Vector3.Zero);
+            AddStrip(new Vector3(0.14f, 0.019f, 0.014f), new Vector3(-0.01f, 1.86f, faceZ), new Vector3(0f, 0f, 0.62f));
+            AddStrip(new Vector3(0.14f, 0.019f, 0.014f), new Vector3(-0.01f, 1.86f, faceZ), new Vector3(0f, 0f, -0.62f));
+
+            // Middle Sowilo / Dagaz rune
+            AddStrip(new Vector3(0.020f, 0.24f, 0.014f), new Vector3(-0.01f, 1.42f, faceZ), Vector3.Zero);
+            AddStrip(new Vector3(0.13f, 0.019f, 0.014f), new Vector3(-0.01f, 1.46f, faceZ), new Vector3(0f, 0f, 0.64f));
+            AddStrip(new Vector3(0.13f, 0.019f, 0.014f), new Vector3(-0.01f, 1.38f, faceZ), new Vector3(0f, 0f, -0.64f));
+
+            // Lower Othala / Tiwaz rune
+            AddStrip(new Vector3(0.020f, 0.22f, 0.014f), new Vector3(-0.01f, 1.05f, faceZ), Vector3.Zero);
+            AddStrip(new Vector3(0.13f, 0.019f, 0.014f), new Vector3(-0.01f, 1.08f, faceZ), new Vector3(0f, 0f, 0.56f));
         }
 
-        // Left (-X) and right (+X) narrow side rune staves.
+        // Left (-X) and right (+X) separated side rune marks.
         foreach (float sideX in new[] { -0.216f, 0.197f })
         {
-            AddStrip(new Vector3(0.018f, 0.86f, 0.032f), new Vector3(sideX, 1.42f, 0.015f), Vector3.Zero);
-            AddStrip(new Vector3(0.018f, 0.030f, 0.14f), new Vector3(sideX, 1.56f, 0.015f), new Vector3(0.55f, 0f, 0f));
+            AddStrip(new Vector3(0.014f, 0.22f, 0.018f), new Vector3(sideX, 1.66f, 0.015f), Vector3.Zero);
+            AddStrip(new Vector3(0.014f, 0.018f, 0.11f), new Vector3(sideX, 1.72f, 0.015f), new Vector3(0.58f, 0f, 0f));
+            AddStrip(new Vector3(0.014f, 0.22f, 0.018f), new Vector3(sideX, 1.20f, 0.015f), Vector3.Zero);
+            AddStrip(new Vector3(0.014f, 0.018f, 0.11f), new Vector3(sideX, 1.24f, 0.015f), new Vector3(-0.58f, 0f, 0f));
         }
 
         return runeRoot;
@@ -1161,7 +1170,7 @@ public static class GeneratedAssetLibrary
         {
             mat.EmissionEnabled = true;
             mat.EmissionTexture = ImageTexture.CreateFromImage(emisImg);
-            mat.EmissionEnergyMultiplier = isRedRuneAsset ? 1.85f : isVioletWispAsset ? 1.75f : isCyanRuneAsset ? 1.55f : (assetId == Remorhaz ? 1.65f : 1.50f);
+            mat.EmissionEnergyMultiplier = isRedRuneAsset ? 1.85f : isVioletWispAsset ? 1.75f : isCyanRuneAsset ? 0.78f : (assetId == Remorhaz ? 1.65f : 1.50f);
         }
     }
 }

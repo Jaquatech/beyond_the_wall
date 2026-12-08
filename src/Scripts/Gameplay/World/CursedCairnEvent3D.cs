@@ -904,7 +904,10 @@ public partial class CursedCairnEvent3D : Node3D
             PixelSize = 0.007f,
             Modulate = new Color(0.98f, 0.32f, 0.32f),
             OutlineModulate = new Color(0.04f, 0.02f, 0.03f),
-            Position = new Vector3(0f, 5.05f, 0f)
+            Position = new Vector3(0f, 5.60f, 0f),
+            VisibilityRangeEnd = 26.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         AddChild(_label3D);
 

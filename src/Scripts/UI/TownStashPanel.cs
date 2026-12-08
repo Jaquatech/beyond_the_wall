@@ -432,9 +432,11 @@ public partial class TownStashPanel : Control
 
         _inspectShowcase = new ItemArtworkShowcaseControl
         {
-            CustomMinimumSize = new Vector2(136f, 136f),
+            CustomMinimumSize = new Vector2(186f, 152f),
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Frameless = true,
+            ShowArchetypeCaption = false,
             Visible = false
         };
         inspectHBox.AddChild(_inspectShowcase);
@@ -472,9 +474,11 @@ public partial class TownStashPanel : Control
 
         _compareShowcase = new ItemArtworkShowcaseControl
         {
-            CustomMinimumSize = new Vector2(136f, 136f),
+            CustomMinimumSize = new Vector2(186f, 152f),
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Frameless = true,
+            ShowArchetypeCaption = false,
             Visible = false
         };
         compareHBox.AddChild(_compareShowcase);
@@ -1011,7 +1015,7 @@ public partial class TownStashPanel : Control
         _inspectShowcase.Visible = true;
         _inspectPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(selectedItem.Rarity), 2, 4, 10, 8));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(selectedItem.Rarity), 2, 4, 8, 6));
         _inspectText.Text = UiThemeHelper.BuildItemRichBbcode(
             selectedItem,
             character.Level,
@@ -1026,7 +1030,7 @@ public partial class TownStashPanel : Control
             _compareShowcase.Visible = true;
             _comparePanel.AddThemeStyleboxOverride(
                 "panel",
-                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GetRarityBorderColor(equippedCompare.Rarity), 1, 4, 10, 8));
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GetRarityBorderColor(equippedCompare.Rarity), 1, 4, 8, 6));
             _compareText.Text =
                 "[b][color=#d8b455]CURRENTLY EQUIPPED IN SLOT[/color][/b]\n" +
                 UiThemeHelper.BuildItemRichBbcode(equippedCompare, character.Level, isEquipped: true);

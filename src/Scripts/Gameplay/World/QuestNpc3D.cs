@@ -15,6 +15,7 @@ public partial class QuestNpc3D : Node3D
     public const float InteractRadius = 4.6f;
 
     private Node3D? _bodyRig;
+    private Label3D? _nameLabel;
     private Label3D? _questBeaconLabel;
     private MeshInstance3D? _beaconGem;
     private StandardMaterial3D? _beaconGemMat;
@@ -72,21 +73,37 @@ public partial class QuestNpc3D : Node3D
 
         if (_questBeaconLabel is not null && _questBeaconLabel.Visible)
         {
-            _questBeaconLabel.Position = new Vector3(0f, 3.58f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
+            _questBeaconLabel.Position = new Vector3(0f, 3.82f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
         }
 
         if (_beaconGem is not null && _beaconGem.Visible)
         {
-            _beaconGem.Position = new Vector3(0f, 3.08f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
+            _beaconGem.Position = new Vector3(0f, 3.32f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
             _beaconGem.RotateY(dt * 1.8f);
         }
 
-        // Gently turn only the NPC body rig toward the player (so their street-lamp post stays bolted to the ground!)
-        if (_bodyRig is not null && PlayerController3D.Instance is { } player)
+        if (PlayerController3D.Instance is { } player)
         {
             Vector3 toPlayer = player.GlobalPosition - GlobalPosition;
             toPlayer.Y = 0f;
-            if (toPlayer.LengthSquared() is > 0.2f and < 49f)
+            float distSq = toPlayer.LengthSquared();
+
+            if (_nameLabel is not null)
+            {
+                const float NameVisibleDist = 20.0f;
+                float playerDist = MathF.Sqrt(distSq);
+                bool showName = playerDist <= NameVisibleDist;
+                _nameLabel.Visible = showName;
+                if (showName)
+                {
+                    float alpha = 1.0f - Mathf.Clamp((playerDist - 15.0f) / (NameVisibleDist - 15.0f), 0f, 1f);
+                    _nameLabel.Modulate = new Color(0.55f, 0.96f, 0.68f, alpha);
+                    _nameLabel.OutlineModulate = new Color(0.04f, 0.06f, 0.08f, alpha);
+                }
+            }
+
+            // Gently turn only the NPC body rig toward the player (so their street-lamp post stays bolted to the ground!)
+            if (_bodyRig is not null && distSq is > 0.2f and < 49f)
             {
                 float localTargetYaw = Mathf.Atan2(toPlayer.X, toPlayer.Z) - Rotation.Y;
                 _bodyRig.Rotation = new Vector3(0f, Mathf.LerpAngle(_bodyRig.Rotation.Y, localTargetYaw, Mathf.Clamp(dt * 5f, 0f, 1f)), 0f);
@@ -409,19 +426,20 @@ public partial class QuestNpc3D : Node3D
             OmniRange = 7.5f
         });
 
-        // Upright Billboard Nameplate
-        var nameLabel = new Label3D
+        // Dynamic distance-faded Billboard Nameplate (appears within 20m)
+        _nameLabel = new Label3D
         {
-            Text = $"{Definition.DisplayName}\n<{Definition.RoleTitle}>",
-            Position = new Vector3(0f, 2.72f, 0f),
+            Text = Definition.DisplayName,
+            Position = new Vector3(0f, 2.92f, 0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             FontSize = 26,
             OutlineSize = 8,
             Modulate = new Color(0.55f, 0.96f, 0.68f),
-            OutlineModulate = new Color(0.04f, 0.06f, 0.08f)
+            OutlineModulate = new Color(0.04f, 0.06f, 0.08f),
+            Visible = false
         };
-        AddChild(nameLabel);
+        AddChild(_nameLabel);
 
         // Bobbing Golden Quest Gem + ! / ? Marker
         _beaconGemMat = new StandardMaterial3D
@@ -435,7 +453,7 @@ public partial class QuestNpc3D : Node3D
         _beaconGem = new MeshInstance3D
         {
             Mesh = new PrismMesh { Size = new Vector3(0.26f, 0.34f, 0.26f) },
-            Position = new Vector3(0f, 3.08f, 0f),
+            Position = new Vector3(0f, 3.32f, 0f),
             MaterialOverride = _beaconGemMat
         };
         AddChild(_beaconGem);
@@ -443,7 +461,7 @@ public partial class QuestNpc3D : Node3D
         _questBeaconLabel = new Label3D
         {
             Text = "!",
-            Position = new Vector3(0f, 3.58f, 0f),
+            Position = new Vector3(0f, 3.82f, 0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             FontSize = 54,

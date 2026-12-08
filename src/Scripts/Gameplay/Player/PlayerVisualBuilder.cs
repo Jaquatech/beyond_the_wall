@@ -54,6 +54,8 @@ namespace BeyondTheWall.Gameplay.Player
         private bool _isSculptedHero;
         private bool _isSculptedReindeer;
         private int _lastMountStepHalfCycle;
+        private int _lastFootstepHalfCycle;
+        private float _smoothMoveBlend;
 
         private CharacterClassType _currentClass = CharacterClassType.Warrior;
         private AnimAction _activeAnim = AnimAction.None;
@@ -216,15 +218,19 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 if (_isMounted)
                 {
-                    _torsoPivot.Position = new Vector3(0f, 0.72f, 0.08f);
+                    _torsoPivot.Position = new Vector3(0f, 0.44f, 0.14f);
+                    _torsoPivot.Scale = new Vector3(1.0f, 0.88f, 1.04f);
+                    _torsoPivot.Rotation = new Vector3(-0.14f, 0f, 0f);
                     if (_auraShell != null)
                     {
-                        _auraShell.Position = new Vector3(0f, 1.55f, 0.04f);
+                        _auraShell.Position = new Vector3(0f, 1.52f, 0.10f);
                     }
                 }
                 else
                 {
                     _torsoPivot.Position = Vector3.Zero;
+                    _torsoPivot.Scale = Vector3.One;
+                    _torsoPivot.Rotation = Vector3.Zero;
                     if (_auraShell != null)
                     {
                         _auraShell.Position = new Vector3(0f, 1.02f, 0f);
@@ -363,6 +369,7 @@ namespace BeyondTheWall.Gameplay.Player
             }
             float speed = new Vector2(horizontalVelocity.X, horizontalVelocity.Z).Length();
             float moveBlend = Mathf.Clamp(speed / 6.8f, 0f, 1.35f);
+            _smoothMoveBlend = Mathf.Lerp(_smoothMoveBlend, moveBlend, Mathf.Min(1f, delta * 9.5f));
 
             if (isGrounded && speed > 0.25f)
             {
@@ -378,9 +385,10 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 if (_isSculptedReindeer && _reindeerRoot != null)
                 {
-                    float gallopHop = isGrounded ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.14f * Mathf.Min(1.25f, moveBlend) : 0.05f;
-                    float gallopPitch = isGrounded ? Mathf.Cos(_walkPhase) * 0.12f * Mathf.Min(1.25f, moveBlend) : -0.10f;
-                    float gallopRoll = isGrounded ? Mathf.Sin(_walkPhase) * 0.05f * Mathf.Min(1.25f, moveBlend) : 0f;
+                    float gallopStride = 0.5f - 0.5f * Mathf.Cos(_walkPhase * 2.0f);
+                    float gallopHop = isGrounded ? gallopStride * 0.10f * Mathf.Min(1.25f, _smoothMoveBlend) : 0.04f;
+                    float gallopPitch = isGrounded ? Mathf.Cos(_walkPhase) * 0.08f * Mathf.Min(1.25f, _smoothMoveBlend) : -0.08f;
+                    float gallopRoll = isGrounded ? Mathf.Sin(_walkPhase) * 0.03f * Mathf.Min(1.25f, _smoothMoveBlend) : 0f;
                     _reindeerRoot.Position = new Vector3(0f, gallopHop, 0f);
                     _reindeerRoot.Rotation = new Vector3(gallopPitch, 0f, gallopRoll);
 
@@ -455,33 +463,47 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 if (_isSculptedHero)
                 {
-                    float breath = Mathf.Sin(_idleBreathPhase) * 0.018f;
+                    float breath = Mathf.Sin(_idleBreathPhase) * 0.012f;
+                    float m = Mathf.Min(1.1f, _smoothMoveBlend);
+                    float stride = 0.5f - 0.5f * Mathf.Cos(_walkPhase * 2.0f);
                     if (_isMounted)
                     {
-                        float rideBob = isGrounded ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.09f * Mathf.Min(1.25f, moveBlend) : 0.04f;
+                        float rideBob = isGrounded ? stride * 0.08f * Mathf.Min(1.25f, m) : 0.03f;
                         _rigRoot.Position = new Vector3(0f, rideBob, 0f);
                         _rigRoot.Rotation = Vector3.Zero;
-                        _torsoPivot.Rotation = new Vector3(-0.10f * MathF.Min(1.1f, moveBlend) + breath, 0f, 0f);
-                        _torsoPivot.Scale = Vector3.One;
+                        _torsoPivot.Rotation = new Vector3(-0.14f - (0.09f * m) + breath * 0.5f, 0f, Mathf.Sin(_walkPhase) * 0.018f * m);
+                        _torsoPivot.Scale = new Vector3(1.0f, 0.88f, 1.04f);
                     }
                     else if (isGrounded && speed > 0.25f)
                     {
-                        float m = Mathf.Min(1.1f, moveBlend);
-                        float bob = Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.11f * m;
-                        float pitch = -0.10f * m;
-                        float yaw = Mathf.Cos(_walkPhase) * 0.10f * m;
-                        float roll = Mathf.Sin(_walkPhase) * 0.075f * m;
+                        float bob = stride * 0.038f * m;
+                        float pitch = -0.085f * m;
+                        float yaw = Mathf.Cos(_walkPhase) * 0.024f * m;
+                        float roll = Mathf.Sin(_walkPhase) * 0.012f * m;
                         _rigRoot.Position = new Vector3(0f, bob, 0f);
                         _rigRoot.Rotation = Vector3.Zero;
                         _torsoPivot.Rotation = new Vector3(pitch, yaw, roll);
                         _torsoPivot.Scale = Vector3.One;
+
+                        int footHalfCycle = (int)MathF.Floor(_walkPhase / MathF.PI);
+                        if (footHalfCycle != _lastFootstepHalfCycle)
+                        {
+                            _lastFootstepHalfCycle = footHalfCycle;
+                            if (speed > 2.2f && BeyondTheWall.Gameplay.Combat.CombatVfxFactory.HasGpu && GetParent() is Node3D worldOwner)
+                            {
+                                BeyondTheWall.Gameplay.Combat.CombatVfxFactory.SpawnStepPuff(
+                                    worldOwner.GetParent() ?? worldOwner,
+                                    GlobalPosition + new Vector3(0f, 0.05f, 0f),
+                                    0.55f);
+                            }
+                        }
                     }
                     else
                     {
-                        _rigRoot.Position = new Vector3(0f, isGrounded ? 0f : 0.04f, 0f);
+                        _rigRoot.Position = new Vector3(0f, isGrounded ? 0f : 0.03f, 0f);
                         _rigRoot.Rotation = Vector3.Zero;
                         _torsoPivot.Rotation = new Vector3(breath * 0.6f, 0f, 0f);
-                        _torsoPivot.Scale = new Vector3(1.0f, 1.0f + breath, 1.0f);
+                        _torsoPivot.Scale = Vector3.One;
                     }
                 }
                 else
@@ -1036,7 +1058,7 @@ namespace BeyondTheWall.Gameplay.Player
             root.AddChild(_reindeerRoot);
 
             if (RenderingServer.GetRenderingDevice() != null &&
-                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ValkkoReindeerMount, Vector3.One * 1.05f, "SculptedValkkoMountGlb") is { } valkkoGlb)
+                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.ValkkoReindeerMount, new Vector3(1.42f, 1.24f, 1.18f), "SculptedValkkoMountGlb") is { } valkkoGlb)
             {
                 _isSculptedReindeer = true;
                 // Valkko GLB faces -X in model space; -90 deg Y aims antlers toward -Z forward.

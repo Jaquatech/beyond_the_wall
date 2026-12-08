@@ -761,12 +761,15 @@ public partial class OccupiedStronghold3D : Node3D
 
         _forgeLabel3D = new Label3D
         {
-            Text = "Outpost Blacksmith Forge",
+            Text = "Outpost Forge",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 23,
             OutlineSize = 7,
             PixelSize = 0.007f,
-            Position = new Vector3(0.3f, 2.55f, 0f)
+            Position = new Vector3(0.3f, 3.15f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         forgeRoot.AddChild(_forgeLabel3D);
 
@@ -795,12 +798,15 @@ public partial class OccupiedStronghold3D : Node3D
 
         _stashLabel3D = new Label3D
         {
-            Text = "Personal Class Strongbox",
+            Text = "Town Stash",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 23,
             OutlineSize = 7,
             PixelSize = 0.007f,
-            Position = new Vector3(0f, 1.95f, 0f)
+            Position = new Vector3(0f, 2.50f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         stashRoot.AddChild(_stashLabel3D);
 

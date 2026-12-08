@@ -48,8 +48,8 @@ public partial class CharacterInventoryPanel : Control
         EquipmentSlot.OffHand
     };
 
-    private static readonly Vector2 SingleInspectArtSize = new(196f, 196f);
-    private static readonly Vector2 CompareInspectArtSize = new(168f, 168f);
+    private static readonly Vector2 SingleInspectArtSize = new(204f, 168f);
+    private static readonly Vector2 CompareInspectArtSize = new(176f, 156f);
 
     public event Action? CloseRequested;
     public event Action<Guid?>? OpenForgeRequested;
@@ -446,6 +446,8 @@ public partial class CharacterInventoryPanel : Control
         {
             Name = "MainHandArt",
             CustomMinimumSize = new Vector2(116f, 116f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            Frameless = false,
             ShowArchetypeCaption = false
         };
         centerIconWrap.AddChild(showcase);
@@ -632,7 +634,9 @@ public partial class CharacterInventoryPanel : Control
         {
             CustomMinimumSize = CompareInspectArtSize,
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Frameless = true,
+            ShowArchetypeCaption = false,
             Visible = false
         };
         inspectHBox.AddChild(_inspectionShowcase);
@@ -690,8 +694,9 @@ public partial class CharacterInventoryPanel : Control
         {
             CustomMinimumSize = CompareInspectArtSize,
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-            ShowArchetypeCaption = true,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Frameless = true,
+            ShowArchetypeCaption = false,
             Visible = false
         };
         compareContentHBox.AddChild(_compareShowcase);
@@ -1301,7 +1306,7 @@ public partial class CharacterInventoryPanel : Control
 
         _inspectionPanel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(item.Rarity), 2, 4, 12, 10));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.CardBg, UiThemeHelper.GetRarityBorderColor(item.Rarity), 2, 4, 8, 6));
         EquipmentComparisonDelta? swapDelta = null;
         if (!isEquipped)
         {
@@ -1359,7 +1364,7 @@ public partial class CharacterInventoryPanel : Control
                 : UiThemeHelper.IronBorder;
             _comparePanel.AddThemeStyleboxOverride(
                 "panel",
-                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, compareBorder, 1, 4, 12, 10));
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, compareBorder, 1, 4, 8, 6));
 
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"[b][color=#d8b455]COMPARING AGAINST {activeLabel}[/color][/b]");
@@ -1385,7 +1390,7 @@ public partial class CharacterInventoryPanel : Control
             _compareShowcase.Visible = true;
             _comparePanel.AddThemeStyleboxOverride(
                 "panel",
-                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GetRarityBorderColor(compareTarget.Rarity), 1, 4, 12, 10));
+                UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.GetRarityBorderColor(compareTarget.Rarity), 1, 4, 8, 6));
             _compareText.Text =
                 "[b][color=#d8b455]CURRENTLY EQUIPPED IN SLOT[/color][/b]\n" +
                 UiThemeHelper.BuildItemRichBbcode(compareTarget, character.Level, isEquipped: true, viewerClass: character.ClassType);

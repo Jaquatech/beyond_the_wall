@@ -354,7 +354,10 @@ public partial class RunicCache3D : Node3D
             PixelSize = 0.007f,
             Modulate = glowHue,
             OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
-            Position = new Vector3(0f, IsMasteryChest ? 2.35f : 1.58f, 0f)
+            Position = new Vector3(0f, IsMasteryChest ? 2.90f : 2.15f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         AddChild(_label3D);
 

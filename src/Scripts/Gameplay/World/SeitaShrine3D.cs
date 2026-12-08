@@ -186,7 +186,7 @@ public partial class SeitaShrine3D : Node3D
         {
             seitaGlb.Position = new Vector3(0f, 0.25f, 0f);
             AddChild(seitaGlb);
-            _runeSlab = GeneratedAssetLibrary.AttachSeitaRuneGlyphs(seitaGlb, accent, 1.70f);
+            _runeSlab = GeneratedAssetLibrary.AttachSeitaRuneGlyphs(seitaGlb, accent, 0.78f);
         }
         else
         {
@@ -230,7 +230,10 @@ public partial class SeitaShrine3D : Node3D
             PixelSize = 0.007f,
             Modulate = accent,
             OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
-            Position = new Vector3(0f, 3.55f, 0f)
+            Position = new Vector3(0f, 4.10f, 0f),
+            VisibilityRangeEnd = 24.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         AddChild(_label3D);
 

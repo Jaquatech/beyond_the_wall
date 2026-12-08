@@ -256,13 +256,10 @@ public partial class ItemSlotIconControl : Control
             ItemVisualCatalog.ResolveArtwork(_item, _slot, out string artPath, out _);
             if (ItemVisualCatalog.GetTexture(artPath) is { } tex)
             {
-                Rect2 imgRect = rect.Grow(-2f);
-                DrawTextureRect(tex, imgRect, tile: false);
+                DrawTextureRect(tex, rect, tile: false);
 
-                // Subtle rarity inner edge glow so rarity reads instantly at a glance
-                DrawRect(rect.Grow(-2f), new Color(_tintColor.R, _tintColor.G, _tintColor.B, 0.42f), filled: false, width: 1.4f);
-                DrawRect(rect, _frameColor, filled: false, width: 2.0f);
-                DrawCornerRivets(rect, UiThemeHelper.PaleGoldText);
+                // Clean subtle 1px rarity hairline without bulky inner double box or corner rivets
+                DrawRect(rect, new Color(_frameColor.R, _frameColor.G, _frameColor.B, 0.72f), filled: false, width: 1.2f);
                 return;
             }
 
@@ -413,13 +410,14 @@ public partial class ItemArtworkShowcaseControl : Control
 {
     private ItemData? _item;
     private EquipmentSlot _fallbackSlot = EquipmentSlot.MainHand;
-    private bool _showArchetypeCaption = true;
+    private bool _showArchetypeCaption;
+    private bool _frameless = true;
 
     public ItemArtworkShowcaseControl()
     {
-        CustomMinimumSize = new Vector2(172f, 172f);
+        CustomMinimumSize = new Vector2(172f, 152f);
         SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        SizeFlagsVertical = SizeFlags.ExpandFill;
         MouseFilter = MouseFilterEnum.Ignore;
     }
 
@@ -429,6 +427,16 @@ public partial class ItemArtworkShowcaseControl : Control
         set
         {
             _showArchetypeCaption = value;
+            QueueRedraw();
+        }
+    }
+
+    public bool Frameless
+    {
+        get => _frameless;
+        set
+        {
+            _frameless = value;
             QueueRedraw();
         }
     }
@@ -443,6 +451,12 @@ public partial class ItemArtworkShowcaseControl : Control
     /// <inheritdoc />
     public override void _Draw()
     {
+        if (_frameless)
+        {
+            DrawFrameless();
+            return;
+        }
+
         float side = MathF.Min(Size.X, Size.Y);
         if (side < 16f)
         {
@@ -530,5 +544,68 @@ public partial class ItemArtworkShowcaseControl : Control
         DrawCircle(new Vector2(rect.End.X - 5.5f, rect.Position.Y + 5.5f), r, UiThemeHelper.PaleGoldText);
         DrawCircle(new Vector2(rect.Position.X + 5.5f, rect.End.Y - 5.5f), r, UiThemeHelper.PaleGoldText);
         DrawCircle(new Vector2(rect.End.X - 5.5f, rect.End.Y - 5.5f), r, UiThemeHelper.PaleGoldText);
+    }
+
+    private void DrawFrameless()
+    {
+        if (Size.X < 16f || Size.Y < 16f)
+        {
+            return;
+        }
+
+        Rect2 fullRect = new(Vector2.Zero, Size);
+        Color bg = new(0.035f, 0.04f, 0.055f, 0.72f);
+
+        if (_item is null)
+        {
+            Vector2 c = Size * 0.5f;
+            float s = MathF.Min(Size.X, Size.Y) * 0.28f;
+            ItemSlotIconControl.DrawVectorFallbackGlyph(
+                this,
+                _fallbackSlot,
+                c,
+                s,
+                new Color(0.38f, 0.40f, 0.45f, 0.55f),
+                new Color(0.48f, 0.45f, 0.38f, 0.55f),
+                bg);
+            return;
+        }
+
+        Color rarityCol = UiThemeHelper.GetRarityColor(_item.Rarity);
+        ItemVisualCatalog.ResolveArtwork(_item, _item.Slot, out string resPath, out _);
+
+        if (ItemVisualCatalog.GetTexture(resPath) is { } tex)
+        {
+            Vector2 texSize = tex.GetSize();
+            float coverScale = MathF.Max(Size.X / MathF.Max(1f, texSize.X), Size.Y / MathF.Max(1f, texSize.Y));
+            float srcW = Size.X / coverScale;
+            float srcH = Size.Y / coverScale;
+            Rect2 srcRect = new((texSize.X - srcW) * 0.5f, (texSize.Y - srcH) * 0.5f, srcW, srcH);
+            DrawTextureRectRegion(tex, fullRect, srcRect);
+        }
+        else
+        {
+            float side = MathF.Min(Size.X, Size.Y);
+            Vector2 c = Size * 0.5f;
+            DrawCircle(c, side * 0.38f, new Color(rarityCol.R, rarityCol.G, rarityCol.B, 0.18f));
+            ItemSlotIconControl.DrawVectorFallbackGlyph(this, _item.Slot, c, side * 0.30f, rarityCol, UiThemeHelper.PaleGoldText, bg);
+        }
+
+        // Subtle right-edge gradient scrim so artwork blends naturally into adjacent item stat text
+        DrawRect(new Rect2(Size.X - 4f, 0f, 4f, Size.Y), new Color(0.04f, 0.045f, 0.06f, 0.55f), filled: true);
+
+        // Clean top-right Upgrade Rank / Temper badge when forged
+        Font? font = ThemeDB.FallbackFont;
+        if (font is not null && (_item.UpgradeRank > 0 || _item.IsTempered) && Size.X >= 92f)
+        {
+            string badge = _item.UpgradeRank > 0
+                ? (_item.IsTempered ? $"+{_item.UpgradeRank} ★" : $"+{_item.UpgradeRank}")
+                : "★ TEMPERED";
+            Vector2 ts = font.GetStringSize(badge, HorizontalAlignment.Left, -1f, 11);
+            Rect2 pill = new(Size.X - ts.X - 14f, 6f, ts.X + 8f, 18f);
+            DrawRect(pill, new Color(0.03f, 0.04f, 0.06f, 0.90f), filled: true);
+            DrawRect(pill, UiThemeHelper.GoldAccent, filled: false, width: 1.0f);
+            DrawString(font, new Vector2(pill.Position.X + 4f, pill.Position.Y + 13f), badge, HorizontalAlignment.Left, -1f, 11, UiThemeHelper.GoldAccent);
+        }
     }
 }

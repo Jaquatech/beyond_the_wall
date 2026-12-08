@@ -619,7 +619,7 @@ public partial class ChallengeDungeonArena3D : Node3D
             });
             portal.AddChild(new Label3D
             {
-                Text = "❖ Boss Vanquished!\n<Press [E] — Return to Rovakylä>",
+                Text = "❖ Return Portal",
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
                 NoDepthTest = true,
                 FontSize = 28,
@@ -627,7 +627,10 @@ public partial class ChallengeDungeonArena3D : Node3D
                 PixelSize = 0.0075f,
                 Modulate = new Color(1.0f, 0.90f, 0.38f),
                 OutlineModulate = new Color(0.04f, 0.03f, 0.02f),
-                Position = new Vector3(0f, 3.65f, 0f)
+                Position = new Vector3(0f, 4.20f, 0f),
+                VisibilityRangeEnd = 24.0f,
+                VisibilityRangeEndMargin = 5.0f,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
             });
         }
 
@@ -681,7 +684,7 @@ public partial class ChallengeDungeonArena3D : Node3D
             });
             stash.AddChild(new Label3D
             {
-                Text = "❖ Personal Class Strongbox\n<Press [E] or [B] — Store Loot>",
+                Text = "❖ Class Strongbox",
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
                 NoDepthTest = true,
                 FontSize = 26,
@@ -689,7 +692,10 @@ public partial class ChallengeDungeonArena3D : Node3D
                 PixelSize = 0.0072f,
                 Modulate = new Color(0.98f, 0.88f, 0.46f),
                 OutlineModulate = new Color(0.03f, 0.04f, 0.06f),
-                Position = new Vector3(0f, 1.78f, 0f)
+                Position = new Vector3(0f, 2.35f, 0f),
+                VisibilityRangeEnd = 24.0f,
+                VisibilityRangeEndMargin = 5.0f,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
             });
         }
     }
