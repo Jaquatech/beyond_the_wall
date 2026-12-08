@@ -5568,7 +5568,8 @@ vec3 sample_aurora_curtains(vec3 dir, float t) {
         float striations = mix(0.28, 1.30, pow(max(rayA, 0.0001), 1.55) * 0.64 + pow(max(rayB, 0.0001), 2.2) * 0.56);
 
         float bottomEdge = smoothstep(0.0, 0.11, s) * exp(-s * 2.25);
-        float skirtHighlight = exp(-pow((s - 0.085) / 0.07, 2.0)) * 0.68;
+        float dSkirt = (s - 0.085) / 0.07;
+        float skirtHighlight = exp(-(dSkirt * dSkirt)) * 0.68;
         float sliceWeight = (bottomEdge + skirtHighlight) / 16.0;
 
         vec3 limeSkirt = vec3(0.56, 0.98, 0.42);
@@ -5681,6 +5682,9 @@ void sky() {
         }
     }
 
+    if (any(isnan(col)) || any(isinf(col))) {
+        col = sky_horizon_color;
+    }
     COLOR = clamp(col, vec3(0.0), vec3(1.35));
 }
 "
@@ -5817,6 +5821,9 @@ void sky() {
         {
             env.TonemapExposure = (0.88f * dayWeight) + (0.94f * duskDawnWeight) + (0.86f * nightWeight);
             env.TonemapWhite = 6.0f;
+            env.SsilEnabled = false;
+            env.GlowNormalized = true;
+            env.GlowHdrLuminanceCap = 2.0f;
             env.GlowIntensity = 0.42f;
             env.GlowBloom = 0.06f;
             env.GlowHdrThreshold = 1.25f;
