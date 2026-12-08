@@ -39,6 +39,7 @@ public partial class QuestNpc3D : Node3D
     {
         AddToGroup("quest_npcs");
         _bobTime = Random.Shared.NextSingle() * Mathf.Tau;
+        EnsureColliders();
         BuildVisuals();
         QuestService.QuestsUpdated += RefreshMarkerVisual;
         if (GameSession.Instance is { } session)
@@ -113,6 +114,41 @@ public partial class QuestNpc3D : Node3D
 
     public NpcQuestMarkerKind CurrentMarkerState
         => QuestService.GetNpcMarkerState(GameSession.Instance?.ActiveCharacter, Definition.NpcId);
+
+    private void EnsureColliders()
+    {
+        if (GetNodeOrNull<StaticBody3D>("NpcBodyCollider") is null)
+        {
+            var body = new StaticBody3D
+            {
+                Name = "NpcBodyCollider",
+                CollisionLayer = 1,
+                CollisionMask = 1,
+                Position = new Vector3(0f, 1.05f, 0f)
+            };
+            body.AddChild(new CollisionShape3D
+            {
+                Shape = new CylinderShape3D { Radius = 0.48f, Height = 2.10f }
+            });
+            AddChild(body);
+        }
+
+        if (GetNodeOrNull<StaticBody3D>("NpcLanternCollider") is null)
+        {
+            var lanternBody = new StaticBody3D
+            {
+                Name = "NpcLanternCollider",
+                CollisionLayer = 1,
+                CollisionMask = 1,
+                Position = new Vector3(0.84f, 1.05f, 0.36f)
+            };
+            lanternBody.AddChild(new CollisionShape3D
+            {
+                Shape = new CylinderShape3D { Radius = 0.22f, Height = 2.10f }
+            });
+            AddChild(lanternBody);
+        }
+    }
 
     public void RefreshMarkerVisual()
     {

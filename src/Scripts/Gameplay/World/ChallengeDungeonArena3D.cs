@@ -1008,10 +1008,16 @@ public partial class ChallengeDungeonArena3D : Node3D
         {
             float trx = BossSanctumWorldPosition.X + sanctumOutward.X * 15.5f;
             float trz = BossSanctumWorldPosition.Z + sanctumOutward.Y * 15.5f;
-            sanctumThroneGlb.Position = new Vector3(trx, SampleHeight(trx, trz), trz);
-            sanctumThroneGlb.Rotation = new Vector3(0f, MathF.Atan2(-sanctumOutward.X, -sanctumOutward.Y), 0f);
+            float tryY = SampleHeight(trx, trz);
+            float throneYaw = MathF.Atan2(-sanctumOutward.X, -sanctumOutward.Y);
+            sanctumThroneGlb.Position = new Vector3(trx, tryY, trz);
+            sanctumThroneGlb.Rotation = new Vector3(0f, throneYaw, 0f);
             AddChild(sanctumThroneGlb);
             _extraNodes.Add(sanctumThroneGlb);
+            var throneCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(trx, tryY + 1.4f, trz), Rotation = new Vector3(0f, throneYaw, 0f) };
+            throneCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.5f, 2.8f, 2.2f) } });
+            AddChild(throneCol);
+            _extraNodes.Add(throneCol);
         }
         Vector2 sanctumSide = new(-sanctumOutward.Y, sanctumOutward.X);
         foreach (float sSign in new[] { -1f, 1f })
@@ -1020,9 +1026,14 @@ public partial class ChallengeDungeonArena3D : Node3D
             {
                 float px = BossSanctumWorldPosition.X + sanctumOutward.X * 13.5f + sanctumSide.X * (sSign * 6.5f);
                 float pz = BossSanctumWorldPosition.Z + sanctumOutward.Y * 13.5f + sanctumSide.Y * (sSign * 6.5f);
-                pillarGlb.Position = new Vector3(px, SampleHeight(px, pz), pz);
+                float py = SampleHeight(px, pz);
+                pillarGlb.Position = new Vector3(px, py, pz);
                 AddChild(pillarGlb);
                 _extraNodes.Add(pillarGlb);
+                var skullCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(px, py + 2.1f, pz) };
+                skullCol.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 1.25f, Height = 4.2f } });
+                AddChild(skullCol);
+                _extraNodes.Add(skullCol);
             }
         }
 
@@ -1131,12 +1142,17 @@ public partial class ChallengeDungeonArena3D : Node3D
                 candleSpruceXforms.Add(xform);
             }
 
-            if (carve < 1.2f && species != GeneratedAssetLibrary.SnowBentDwarfSpruce)
+            if (carve < 1.2f)
             {
+                bool dwarfTree = species == GeneratedAssetLibrary.SnowBentDwarfSpruce;
                 riftTrunksBody.AddChild(new CollisionShape3D
                 {
-                    Position = new Vector3(px, py + 2.1f, pz),
-                    Shape = new CylinderShape3D { Radius = 0.34f * scale, Height = 4.6f }
+                    Position = new Vector3(px, py + (dwarfTree ? 1.4f * scale : 2.1f), pz),
+                    Shape = new CylinderShape3D
+                    {
+                        Radius = (dwarfTree ? 0.65f : 0.34f) * scale,
+                        Height = dwarfTree ? 2.8f * scale : 4.6f
+                    }
                 });
             }
 
@@ -1219,6 +1235,14 @@ public partial class ChallengeDungeonArena3D : Node3D
             if (rng.NextDouble() < 0.50)
             {
                 dwarfSpruceXforms.Add(xform);
+                if (carve < 1.0f)
+                {
+                    riftTrunksBody.AddChild(new CollisionShape3D
+                    {
+                        Position = new Vector3(px, py + 1.3f * s, pz),
+                        Shape = new CylinderShape3D { Radius = 0.62f * s, Height = 2.6f * s }
+                    });
+                }
             }
             else
             {
@@ -1269,7 +1293,7 @@ public partial class ChallengeDungeonArena3D : Node3D
                 riftTrunksBody.AddChild(new CollisionShape3D
                 {
                     Position = new Vector3(px, py + 0.85f * s, pz),
-                    Shape = new CylinderShape3D { Radius = 0.95f * s, Height = 2.0f * s }
+                    Shape = new CylinderShape3D { Radius = 1.30f * s, Height = 2.0f * s }
                 });
             }
 
@@ -1301,6 +1325,15 @@ public partial class ChallengeDungeonArena3D : Node3D
             {
                 float s = Mathf.Lerp(0.85f, 1.25f, (float)rng.NextDouble());
                 fallenLogXforms.Add(new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(px, py - 0.14f, pz)));
+                if (carve < 1.0f)
+                {
+                    riftTrunksBody.AddChild(new CollisionShape3D
+                    {
+                        Position = new Vector3(px, py + 0.45f * s, pz),
+                        Rotation = new Vector3(0f, yaw, 0f),
+                        Shape = new BoxShape3D { Size = new Vector3(3.8f * s, 0.9f * s, 1.3f * s) }
+                    });
+                }
             }
             else
             {

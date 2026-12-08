@@ -51,6 +51,7 @@ public partial class OccupiedStronghold3D : Node3D
     private Node3D? _liberatedFiresRoot;
     private Node3D? _forgeLockChains;
     private Node3D? _stashLockChains;
+    private CollisionShape3D? _occupiedBrazierCollider;
     private Label3D? _campHeaderLabel;
     private Label3D? _forgeLabel3D;
     private Label3D? _stashLabel3D;
@@ -595,6 +596,7 @@ public partial class OccupiedStronghold3D : Node3D
         {
             _stashLockChains.Visible = !liberated;
         }
+        _occupiedBrazierCollider?.SetDeferred(CollisionShape3D.PropertyName.Disabled, liberated);
 
         if (_campHeaderLabel is not null)
         {
@@ -814,6 +816,10 @@ public partial class OccupiedStronghold3D : Node3D
         stashRoot.AddChild(_stashLabel3D);
 
         // 5. Occupied Criminal Banners vs. Liberated Warm Hearth Fires!
+        var centralHearthBody = new StaticBody3D { Name = "CentralTotemOrHearthCollider", CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 1.3f, 0f) };
+        centralHearthBody.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 1.05f, Height = 2.6f } });
+        AddChild(centralHearthBody);
+
         _occupiedBannersRoot = new Node3D { Name = "OccupiedCriminalTotems" };
         AddChild(_occupiedBannersRoot);
         if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.SkullBannerWarTotem, Vector3.One * 1.25f, "OccupiedTotemGlb") is { } totemGlb)
@@ -829,6 +835,10 @@ public partial class OccupiedStronghold3D : Node3D
         {
             brazierGlb.Position = new Vector3(1.6f, 0f, 1.2f);
             _occupiedBannersRoot.AddChild(brazierGlb);
+            var brazierBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(1.6f, 1.0f, 1.2f) };
+            _occupiedBrazierCollider = new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.68f, Height = 2.0f } };
+            brazierBody.AddChild(_occupiedBrazierCollider);
+            AddChild(brazierBody);
         }
         _occupiedBannersRoot.AddChild(new OmniLight3D
         {
@@ -851,8 +861,8 @@ public partial class OccupiedStronghold3D : Node3D
                 tentGlb.Position = new Vector3(tx, 0f, tz);
                 tentGlb.Rotation = new Vector3(0f, tyaw, 0f);
                 AddChild(tentGlb);
-                var tentCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(tx, 1.4f, tz) };
-                tentCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.4f, 2.8f, 3.4f) } });
+                var tentCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(tx, 1.4f, tz), Rotation = new Vector3(0f, tyaw, 0f) };
+                tentCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.9f, 3.2f, 3.9f) } });
                 AddChild(tentCol);
             }
         }
