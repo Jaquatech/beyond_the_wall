@@ -509,7 +509,10 @@ public partial class LootPickup3D : Node3D
             PixelSize = 0.007f,
             Modulate = accentColor,
             OutlineModulate = new Color(0.03f, 0.03f, 0.05f, 0.95f),
-            Position = new Vector3(0f, MathF.Min(beamHeight * 0.55f + 0.55f, 2.35f), 0f)
+            Position = new Vector3(0f, MathF.Min(beamHeight * 0.55f + 0.55f, 2.35f), 0f),
+            VisibilityRangeEnd = 20.0f,
+            VisibilityRangeEndMargin = 4.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         _visualRoot.AddChild(_nameplate);
     }

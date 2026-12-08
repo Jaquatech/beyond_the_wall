@@ -719,7 +719,10 @@ public partial class OccupiedStronghold3D : Node3D
             PixelSize = 0.0085f,
             Modulate = new Color(1.0f, 0.38f, 0.28f),
             OutlineModulate = new Color(0.03f, 0.03f, 0.05f),
-            Position = new Vector3(GateDirX * (wallRadius - 0.6f), 6.95f, 0f)
+            Position = new Vector3(GateDirX * (wallRadius - 0.6f), 6.95f, 0f),
+            VisibilityRangeEnd = 26.0f,
+            VisibilityRangeEndMargin = 5.0f,
+            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self
         };
         AddChild(_campHeaderLabel);
 

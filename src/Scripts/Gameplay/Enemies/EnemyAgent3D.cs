@@ -227,10 +227,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     /// <summary>Delay in seconds before non-boss enemies respawn after dying.</summary>
     public float RespawnSeconds { get; set; } = 65.0f;
 
-    // Realistic human-eye sight distance (155m) for 3D monster bodies & 46m close range for overhead health bars!
+    // Realistic human-eye sight distance (155m) for 3D monster bodies & 20m close range for overhead health bars!
     private const float MaxMonsterMeshSightMeters = 155.0f;
-    private const float MaxOverheadHealthBarMeters = 46.0f;
-    private const float AggroedOverheadHealthBarMeters = 58.0f;
+    private const float MaxOverheadHealthBarMeters = 20.0f;
+    private const float AggroedOverheadHealthBarMeters = 34.0f;
 
     /// <inheritdoc />
     public string DisplayName { get; private set; } = "Rabid Timber Wolf";
@@ -338,6 +338,10 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             _visualRoot.Scale = new Vector3(1.38f, 1.38f, 1.38f);
             _baseVisualScale = _visualRoot.Scale;
+        }
+        if (_hudAnchor is not null && IsInstanceValid(_hudAnchor))
+        {
+            _hudAnchor.Position = new Vector3(0f, (_hudAnchor.Position.Y * 1.32f) + 0.55f, 0f);
         }
         UpdateHealthBarVisual();
     }
@@ -449,11 +453,12 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 : (isChallengeBoss && !_isAggroed ? 38.0f : MaxMonsterMeshSightMeters);
             showMesh = distSq <= (sightLimit * sightLimit);
 
-            float barLimit = isChallengeBoss && !_isAggroed
-                ? 32.0f
-                : ((_isAggroed || CurrentHealth < MaxHealth * 0.995f || Archetype == EnemyArchetype.VornaGateWarden)
-                    ? AggroedOverheadHealthBarMeters
-                    : MaxOverheadHealthBarMeters);
+            bool isInjuredOrAggro = _isAggroed || CurrentHealth < MaxHealth * 0.995f;
+            float barLimit = Archetype == EnemyArchetype.VornaGateWarden
+                ? (isInjuredOrAggro ? 48.0f : 36.0f)
+                : (isChallengeBoss && !_isAggroed
+                    ? 22.0f
+                    : (isInjuredOrAggro ? AggroedOverheadHealthBarMeters : MaxOverheadHealthBarMeters));
             showHud = showMesh && distSq <= (barLimit * barLimit);
         }
 

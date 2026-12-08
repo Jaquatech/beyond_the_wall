@@ -4288,15 +4288,139 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D cragsRoot = new Node3D { Name = "NordicGraniteCragFormations" };
         AddChild(cragsRoot);
 
-        Material rockMat = NordicPbrLibrary.GraniteRock;
-        Material mossyMat = NordicPbrLibrary.MossyGraniteRock;
-        Material snowMat = NordicPbrLibrary.ArcticSnowCap;
+        bool hasGpu = RenderingServer.GetRenderingDevice() is not null;
         var rng = new Random(7741);
 
-        int placed = 0;
-        for (int attempt = 0; attempt < 900 && placed < 48; attempt++)
+        // 4 Frontier Hilltop Watch Towers overlooking Rovakylä, Frozen Tarn, Kultajoki, Mustaneva, and Routamuuri approaches
+        (float x, float z, float yaw)[] hilltopWatchtowers =
         {
-            // Concentrate towering granite crags along the sightline-blocking fells and river overlooks
+            (-62f, -172f, 0.35f),
+            (74f, -174f, -0.45f),
+            (-36f, -372f, 0.50f),
+            (46f, -386f, -0.35f)
+        };
+
+        if (!hasGpu)
+        {
+            Material rockMat = NordicPbrLibrary.GraniteRock;
+            Material mossyMat = NordicPbrLibrary.MossyGraniteRock;
+            Material snowMat = NordicPbrLibrary.ArcticSnowCap;
+
+            int fallbackPlaced = 0;
+            for (int attempt = 0; attempt < 900 && fallbackPlaced < 24; attempt++)
+            {
+                float cx = Mathf.Lerp(-320f, 320f, (float)rng.NextDouble());
+                float cz = Mathf.Lerp(-610f, -65f, (float)rng.NextDouble());
+                if (IsInProtectedClearZone(cx, cz) || GetNearestFootpathDistance(cx, cz) < 9.0f)
+                {
+                    continue;
+                }
+
+                float cy = SampleLaplandHeight(cx, cz);
+                if (cy < 2.2f)
+                {
+                    continue;
+                }
+
+                float r = Mathf.Lerp(1.6f, 3.2f, (float)rng.NextDouble());
+                AddStaticBoxOrMesh(
+                    cragsRoot,
+                    new SphereMesh { Radius = r, Height = r * 1.15f, RadialSegments = 8, Rings = 4 },
+                    rng.NextDouble() < 0.35 ? mossyMat : rockMat,
+                    new Vector3(cx, cy + r * 0.32f, cz),
+                    withCollider: true);
+                AddStaticBoxOrMesh(
+                    cragsRoot,
+                    new SphereMesh { Radius = r * 0.78f, Height = r * 0.36f, RadialSegments = 8, Rings = 4 },
+                    snowMat,
+                    new Vector3(cx, cy + r * 0.72f, cz),
+                    withCollider: false);
+                fallbackPlaced++;
+            }
+            return;
+        }
+
+        var emberMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(1.0f, 0.62f, 0.22f),
+            EmissionEnabled = true,
+            Emission = new Color(1.0f, 0.54f, 0.16f),
+            EmissionEnergyMultiplier = 2.1f
+        };
+
+        for (int i = 0; i < hilltopWatchtowers.Length; i++)
+        {
+            (float wx, float wz, float wyaw) = hilltopWatchtowers[i];
+            float wy = SampleLaplandHeight(wx, wz);
+
+            if (GeneratedAssetLibrary.InstantiateAsset(
+                GeneratedAssetLibrary.WoodenWatchtowerSmall,
+                new Vector3(1.85f, 2.35f, 1.85f),
+                $"SummitWatchtower_{i}") is { } towerGlb)
+            {
+                towerGlb.Position = new Vector3(wx, wy - 0.55f, wz);
+                towerGlb.Rotation = new Vector3(0f, wyaw, 0f);
+                cragsRoot.AddChild(towerGlb);
+
+                var towerCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(wx, wy + 5.0f, wz), Rotation = new Vector3(0f, wyaw, 0f) };
+                towerCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(5.6f, 11.2f, 5.6f) } });
+                cragsRoot.AddChild(towerCol);
+            }
+
+            float bx = wx + MathF.Cos(wyaw) * 4.4f;
+            float bz = wz - MathF.Sin(wyaw) * 4.4f;
+            float by = SampleLaplandHeight(bx, bz);
+            if (GeneratedAssetLibrary.InstantiateAsset(
+                GeneratedAssetLibrary.IronBrazierWarBeacon,
+                Vector3.One * 1.15f,
+                $"SummitBeacon_{i}") is { } beaconGlb)
+            {
+                beaconGlb.Position = new Vector3(bx, by - 0.10f, bz);
+                beaconGlb.Rotation = new Vector3(0f, wyaw + 0.4f, 0f);
+                cragsRoot.AddChild(beaconGlb);
+
+                cragsRoot.AddChild(new MeshInstance3D
+                {
+                    Mesh = new SphereMesh { Radius = 0.24f, RadialSegments = 10, Rings = 6 },
+                    MaterialOverride = emberMat,
+                    Position = new Vector3(bx, by + 1.55f, bz)
+                });
+                cragsRoot.AddChild(new OmniLight3D
+                {
+                    LightColor = new Color(1.0f, 0.66f, 0.28f),
+                    LightEnergy = 2.4f,
+                    OmniRange = 16.0f,
+                    Position = new Vector3(bx, by + 2.2f, bz)
+                });
+            }
+
+            float fx = wx - MathF.Cos(wyaw) * 4.2f;
+            float fz = wz + MathF.Sin(wyaw) * 4.2f;
+            float fy = SampleLaplandHeight(fx, fz);
+            if (GeneratedAssetLibrary.InstantiateAsset(
+                GeneratedAssetLibrary.StackedFirewoodShelter,
+                Vector3.One,
+                $"SummitWoodpile_{i}") is { } woodpileGlb)
+            {
+                woodpileGlb.Position = new Vector3(fx, fy - 0.12f, fz);
+                woodpileGlb.Rotation = new Vector3(0f, wyaw - 0.25f, 0f);
+                cragsRoot.AddChild(woodpileGlb);
+
+                var woodCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(fx, fy + 0.85f, fz), Rotation = new Vector3(0f, wyaw - 0.25f, 0f) };
+                woodCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.4f, 1.8f, 1.8f) } });
+                cragsRoot.AddChild(woodCol);
+            }
+        }
+
+        // Sculpted low-profile granite boulder clusters & northern ice spires (zero chimney cylinders!)
+        var boulderXforms = new System.Collections.Generic.List<Transform3D>(44);
+        var iceSpireXforms = new System.Collections.Generic.List<Transform3D>(20);
+        var cragColliderBody = new StaticBody3D { Name = "GraniteCragsCollider", CollisionLayer = 1, CollisionMask = 1 };
+        cragsRoot.AddChild(cragColliderBody);
+
+        int placed = 0;
+        for (int attempt = 0; attempt < 900 && placed < 44; attempt++)
+        {
             float cx = Mathf.Lerp(-320f, 320f, (float)rng.NextDouble());
             float cz = (attempt % 3) switch
             {
@@ -4310,33 +4434,66 @@ public partial class LaplandWorldBuilder : Node3D
                 continue;
             }
 
+            bool nearSummitTower = false;
+            foreach ((float wx, float wz, _) in hilltopWatchtowers)
+            {
+                float dx = cx - wx;
+                float dz = cz - wz;
+                if ((dx * dx + dz * dz) < (16.0f * 16.0f))
+                {
+                    nearSummitTower = true;
+                    break;
+                }
+            }
+            if (nearSummitTower)
+            {
+                continue;
+            }
+
+            Vector3 normal = SampleLaplandNormal(cx, cz);
+            if (normal.Y < 0.55f)
+            {
+                continue;
+            }
+
             float cy = SampleLaplandHeight(cx, cz);
             if (cy < 2.2f)
             {
                 continue;
             }
 
-            float cragH = Mathf.Lerp(4.2f, 10.8f, (float)rng.NextDouble());
-            float cragW = Mathf.Lerp(2.8f, 5.6f, (float)rng.NextDouble());
+            float s = Mathf.Lerp(0.90f, 1.55f, (float)rng.NextDouble());
             float yaw = (float)rng.NextDouble() * Mathf.Tau;
-            Material useMat = rng.NextDouble() < 0.35 ? mossyMat : rockMat;
+            float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
+            float sink = 0.35f + (slopeSin * 1.35f * s);
+            Transform3D xform = new(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(cx, cy - sink, cz));
 
-            Node3D formation = new Node3D
+            if (cz < -340f && rng.NextDouble() < 0.35)
             {
-                Position = new Vector3(cx, cy, cz),
-                Rotation = new Vector3(0f, yaw, 0f)
-            };
-            cragsRoot.AddChild(formation);
+                iceSpireXforms.Add(xform);
+            }
+            else
+            {
+                boulderXforms.Add(xform);
+            }
 
-            // Stepped jagged primary monolith + shoulder spire + snow cap
-            AddStaticBoxOrMesh(formation, new CylinderMesh { TopRadius = cragW * 0.34f, BottomRadius = cragW * 0.72f, Height = cragH, RadialSegments = 7 },
-                useMat, new Vector3(0f, cragH * 0.44f, 0f), new Vector3(0.06f, 0f, -0.05f), withCollider: true);
-            AddStaticBoxOrMesh(formation, new CylinderMesh { TopRadius = cragW * 0.22f, BottomRadius = cragW * 0.50f, Height = cragH * 0.68f, RadialSegments = 7 },
-                rockMat, new Vector3(cragW * 0.52f, cragH * 0.28f, cragW * 0.18f), new Vector3(-0.08f, 0.4f, 0.14f), withCollider: true);
-            AddStaticBoxOrMesh(formation, new CylinderMesh { TopRadius = cragW * 0.16f, BottomRadius = cragW * 0.42f, Height = cragH * 0.20f, RadialSegments = 7 },
-                snowMat, new Vector3(0f, cragH * 0.86f, 0f), withCollider: false);
-
+            cragColliderBody.AddChild(new CollisionShape3D
+            {
+                Position = new Vector3(cx, cy + 0.90f * s, cz),
+                Shape = new CylinderShape3D { Radius = 1.10f * s, Height = 2.1f * s }
+            });
             placed++;
+        }
+
+        foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+            GeneratedAssetLibrary.MossyGraniteBoulderCluster, boulderXforms, "SlopeGraniteBouldersBatched"))
+        {
+            cragsRoot.AddChild(batch);
+        }
+        foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
+            GeneratedAssetLibrary.JaggedPermafrostIceSpire, iceSpireXforms, "SlopePermafrostSpiresBatched"))
+        {
+            cragsRoot.AddChild(batch);
         }
     }
 
