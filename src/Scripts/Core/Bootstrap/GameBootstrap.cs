@@ -500,6 +500,11 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				player.ClearMountLockoutForTest();
 				session.Heal(50f);
+				session.AddPotions(50);
+				if (session.ActiveCharacter?.PotionCount != GameSession.MaxHealthPotions || session.AddPotions(1) != 0)
+				{
+					throw new InvalidOperationException($"Health potion belt cap failed (expected {GameSession.MaxHealthPotions}, got {session.ActiveCharacter?.PotionCount}).");
+				}
 
 				// 17. Verify Map Fog-of-War Discovery
 				WorldMapService.SyncCharacterFog(sorcerer);

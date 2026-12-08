@@ -588,7 +588,7 @@ public partial class HudOverlay : Control
 
         _goldLabel.Text = $"{character.Gold:N0} Gold";
         string potionGlyph = InputDeviceManager.Instance?.GetPromptGlyph("use_potion") ?? "[R]";
-        _potionButton.Text = $"{potionGlyph} Potion x{character.PotionCount}";
+        _potionButton.Text = $"{potionGlyph} Potion {character.PotionCount}/{GameSession.MaxHealthPotions}";
         _potionButton.Disabled = character.PotionCount <= 0;
 
         float maxHp = Math.Max(1f, stats.MaxHealth);
@@ -1212,7 +1212,7 @@ public partial class HudOverlay : Control
 
         _potionButton = new Button
         {
-            Text = "[R] Potion x3",
+            Text = $"[R] Potion 3/{GameSession.MaxHealthPotions}",
             CustomMinimumSize = new Vector2(134f, 28f)
         };
         UiThemeHelper.ApplyButtonTheme(_potionButton, isPrimary: false, fontSize: 13);

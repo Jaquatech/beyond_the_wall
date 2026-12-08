@@ -16,6 +16,7 @@ public partial class GameSession : Node
 {
     private const int MaxCharacterLevel = 60;
     public const int MaxInventoryCapacity = 20;
+    public const int MaxHealthPotions = 10;
     public const float BaseCarryWeightKg = 60.0f;
     private const int MaxDamageLogEntries = 5;
     private const float WarriorStartingFury = 25f;
@@ -233,12 +234,14 @@ public partial class GameSession : Node
         ActiveClassStash.Normalize();
 
         bool repairedItems = LootGenerator.RepairZeroStatItems(character);
+        bool clampedPotions = character.PotionCount < 0 || character.PotionCount > MaxHealthPotions;
+        character.PotionCount = Math.Clamp(character.PotionCount, 0, MaxHealthPotions);
         CraftingService.EnsureStarterAndQuestDiagramsUnlocked(character);
         QuestService.EnsureInitialized(character);
         Stats = StatCalculator.Recalculate(character);
 
         int migratedOverflow = MigrateLegacyBagOverflowToStash(character, ActiveClassStash);
-        if (repairedItems || migratedOverflow > 0)
+        if (repairedItems || migratedOverflow > 0 || clampedPotions)
         {
             SaveActiveCharacter();
             SaveActiveClassStash();
@@ -359,17 +362,25 @@ public partial class GameSession : Node
     }
 
     /// <summary>
-    /// Adds healing potions to the active character's belt.
+    /// Adds healing potions up to <see cref="MaxHealthPotions"/> to the active character's belt,
+    /// returning the actual number of potions added.
     /// </summary>
-    public void AddPotions(int count)
+    public int AddPotions(int count)
     {
         if (ActiveCharacter is null || count <= 0)
         {
-            return;
+            return 0;
         }
 
-        ActiveCharacter.PotionCount += count;
-        StatsOrVitalsChanged?.Invoke();
+        int before = Math.Clamp(ActiveCharacter.PotionCount, 0, MaxHealthPotions);
+        int after = Math.Min(MaxHealthPotions, before + count);
+        int added = after - before;
+        ActiveCharacter.PotionCount = after;
+        if (added > 0)
+        {
+            StatsOrVitalsChanged?.Invoke();
+        }
+        return added;
     }
 
     /// <summary>

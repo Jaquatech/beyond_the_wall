@@ -332,14 +332,15 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     /// <summary>
     /// Promotes a Named Rare Overlord into a fortified Occupied Camp Boss with extra health bulk,
-    /// larger silhouette, and top-screen Boss Health Bar tracking when engaged.
+    /// stronger attacks, larger silhouette, and top-screen Boss Health Bar tracking when engaged.
     /// </summary>
-    public void PromoteToStrongholdBoss(float extraHealthMultiplier = 2.15f)
+    public void PromoteToStrongholdBoss(float extraHealthMultiplier = 2.15f, float extraDamageMultiplier = 1.65f)
     {
         _isStrongholdBoss = true;
         IsRareMonster = true;
         MaxHealth = MathF.Round(MaxHealth * MathF.Max(1.2f, extraHealthMultiplier));
         CurrentHealth = MaxHealth;
+        _attackDamage = MathF.Round(_attackDamage * MathF.Max(1.0f, extraDamageMultiplier));
         _leashRadius = MathF.Max(_leashRadius, 48.0f);
         _aggroRadius = MathF.Max(_aggroRadius, 21.0f);
         if (_visualRoot is not null)
@@ -1351,7 +1352,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 }
                 DropTier = EnemyDropTier.MiniBoss;
                 MaxHealth = MathF.Round(MaxHealth * 2.85f);
-                _attackDamage = MathF.Round(_attackDamage * 1.22f);
+                _attackDamage = MathF.Round(_attackDamage * 1.50f);
                 _physicalMitigation = MathF.Min(0.58f, _physicalMitigation + 0.10f);
                 _coldMitigation = MathF.Min(0.58f, _coldMitigation + 0.10f);
                 _aggroRadius = MathF.Max(_aggroRadius, 19.5f);

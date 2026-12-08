@@ -248,8 +248,9 @@ public partial class NpcDialoguePanel : Control
         vbox.AddThemeConstantOverride("separation", 8);
         panel.AddChild(vbox);
 
+        int room = Math.Max(0, GameSession.MaxHealthPotions - character.PotionCount);
         vbox.AddChild(UiThemeHelper.CreateStyledLabel(
-            $"+ ROVAKYLÄ HERBAL PROVISIONS  •  Gold: {character.Gold:N0}  •  Belt Potions: {character.PotionCount}",
+            $"+ ROVAKYLÄ HERBAL PROVISIONS  •  Gold: {character.Gold:N0}  •  Belt Potions: {character.PotionCount}/{GameSession.MaxHealthPotions}",
             UiThemeHelper.GoldAccent,
             14,
             wrap: true));
@@ -260,24 +261,31 @@ public partial class NpcDialoguePanel : Control
 
         var buyOneBtn = new Button
         {
-            Text = "Buy 1x Healing Potion (35 Gold)",
+            Text = room <= 0 ? $"Belt Full ({GameSession.MaxHealthPotions}/{GameSession.MaxHealthPotions})" : "Buy 1x Healing Potion (35 Gold)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f),
-            Disabled = character.Gold < 35
+            Disabled = character.Gold < 35 || room <= 0
         };
-        UiThemeHelper.ApplyButtonTheme(buyOneBtn, isPrimary: character.Gold >= 35, fontSize: 13);
+        UiThemeHelper.ApplyButtonTheme(buyOneBtn, isPrimary: character.Gold >= 35 && room > 0, fontSize: 13);
         buyOneBtn.Pressed += () => BuyPotions(1, 35);
         row.AddChild(buyOneBtn);
 
+        int packQty = Math.Min(5, room);
+        long packCost = packQty == 5 ? 160 : packQty * 35;
+        string packText = room <= 0
+            ? $"Belt Full ({GameSession.MaxHealthPotions}/{GameSession.MaxHealthPotions})"
+            : packQty == 5
+                ? "Buy 5x Healing Potions (160 Gold)"
+                : $"Fill Belt (+{packQty}x for {packCost} Gold)";
         var buyFiveBtn = new Button
         {
-            Text = "Buy 5x Healing Potions (160 Gold)",
+            Text = packText,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 36f),
-            Disabled = character.Gold < 160
+            Disabled = room <= 0 || character.Gold < packCost
         };
         UiThemeHelper.ApplyButtonTheme(buyFiveBtn, isPrimary: false, fontSize: 13);
-        buyFiveBtn.Pressed += () => BuyPotions(5, 160);
+        buyFiveBtn.Pressed += () => BuyPotions(packQty, packCost);
         row.AddChild(buyFiveBtn);
 
         return panel;
@@ -287,15 +295,29 @@ public partial class NpcDialoguePanel : Control
     {
         GameSession? session = GameSession.Instance;
         CharacterSaveData? character = session?.ActiveCharacter;
-        if (session is null || character is null || character.Gold < goldCost)
+        if (session is null || character is null)
         {
             return;
         }
 
-        character.Gold -= goldCost;
-        session.AddPotions(qty);
+        int room = Math.Max(0, GameSession.MaxHealthPotions - character.PotionCount);
+        if (room <= 0)
+        {
+            session.PostNotification($"Belt full ({GameSession.MaxHealthPotions}/{GameSession.MaxHealthPotions} potions)!");
+            return;
+        }
+
+        int actualQty = Math.Min(qty, room);
+        long actualCost = actualQty == 5 ? goldCost : actualQty * 35;
+        if (actualQty <= 0 || character.Gold < actualCost)
+        {
+            return;
+        }
+
+        character.Gold -= actualCost;
+        int added = session.AddPotions(actualQty);
         NordicAudioService.Play(NordicSfxKind.GoldCoinChime);
-        session.PostNotification($"+ Purchased +{qty} Healing Potion(s) for {goldCost} Gold.");
+        session.PostNotification($"+ Purchased +{added} Healing Potion(s) for {actualCost} Gold.");
         session.SaveActiveCharacter();
         Refresh();
     }

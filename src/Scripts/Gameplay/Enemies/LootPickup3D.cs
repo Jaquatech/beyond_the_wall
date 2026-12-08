@@ -214,11 +214,11 @@ public partial class LootPickup3D : Node3D
 
     private void CollectConsumableOrGold(GameSession session, Vector3 feedbackOrigin)
     {
-        _collected = true;
         Node popupHost = GetParent() ?? this;
 
         if (Kind == LootDropKind.Gold)
         {
+            _collected = true;
             NordicAudioService.Play(NordicSfxKind.GoldCoinChime, 0.75f);
             session.AddGold(GoldAmount);
             FloatingText3D.Spawn(
@@ -228,21 +228,44 @@ public partial class LootPickup3D : Node3D
                 new Color(1.0f, 0.84f, 0.22f),
                 1.05f,
                 1.0f);
-        }
-        else if (Kind == LootDropKind.HealthPotion)
-        {
-            NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.70f);
-            session.AddPotions(PotionCount);
-            FloatingText3D.Spawn(
-                popupHost,
-                feedbackOrigin + new Vector3(0f, 0.5f, 0f),
-                $"+{PotionCount} Potion",
-                new Color(0.98f, 0.34f, 0.42f),
-                1.05f,
-                1.0f);
+            QueueFree();
+            return;
         }
 
-        QueueFree();
+        if (Kind == LootDropKind.HealthPotion)
+        {
+            int added = session.AddPotions(PotionCount);
+            if (added > 0)
+            {
+                _collected = true;
+                NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.70f);
+                FloatingText3D.Spawn(
+                    popupHost,
+                    feedbackOrigin + new Vector3(0f, 0.5f, 0f),
+                    $"+{added} Potion",
+                    new Color(0.98f, 0.34f, 0.42f),
+                    1.05f,
+                    1.0f);
+                QueueFree();
+                return;
+            }
+
+            if (session.CurrentHealth < session.Stats.MaxHealth - 1f)
+            {
+                _collected = true;
+                float heal = session.Stats.MaxHealth * 0.25f;
+                session.Heal(heal);
+                NordicAudioService.Play(NordicSfxKind.PotionGulp, 0.75f);
+                FloatingText3D.Spawn(
+                    popupHost,
+                    feedbackOrigin + new Vector3(0f, 0.5f, 0f),
+                    $"+{Mathf.RoundToInt(heal)} HP (Belt Full)",
+                    new Color(0.42f, 0.96f, 0.54f),
+                    1.05f,
+                    1.0f);
+                QueueFree();
+            }
+        }
     }
 
     private void CollectEquipment(GameSession session, Vector3 feedbackOrigin)
