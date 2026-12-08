@@ -58,6 +58,7 @@ public partial class LaplandWorldBuilder : Node3D
     private static readonly Vector2 TornioCampCenter = new(-360f, -345f);
     private static readonly Vector2 PohjanmaaCampCenter = new(350f, -515f);
     private static readonly Vector2 GoldDigCenter = new(228f, -238f);
+    private static readonly Vector2 VainamoCampCenter = new(32f, -352f);
     private static readonly Vector2 CrucibleCenter = new(0f, CrucibleCenterZ);
 
     public const float RiverWaterY = 1.2f;
@@ -1218,6 +1219,14 @@ public partial class LaplandWorldBuilder : Node3D
         {
             float cabinPadBlend = 1.0f - SmoothStep(8.5f, 19.0f, tarnCabinDist);
             rawHeight = Mathf.Lerp(rawHeight, 2.4f, cabinPadBlend);
+        }
+
+        // Level ridge-shoulder terrace for Tietäjä Väinämö's Seita Sage Camp around (+32, -352).
+        float vainamoDist = pXZ.DistanceTo(VainamoCampCenter);
+        if (vainamoDist < 24f)
+        {
+            float vainamoBlend = 1.0f - SmoothStep(10.5f, 24.0f, vainamoDist);
+            rawHeight = Mathf.Lerp(rawHeight, 31.4f, vainamoBlend);
         }
 
         // POI 4a: Kainuu Fell Watchtower Ruin hilltop terrace around (+125, -285).
@@ -5565,7 +5574,7 @@ void fragment() {
         Node3D campRoot = new Node3D { Name = "VainamoSeitaSageCamp" };
         AddChild(campRoot);
 
-        float fireX = 19.4f;
+        float fireX = 29.4f;
         float fireZ = -350.0f;
         float fireY = SampleLaplandHeight(fireX, fireZ);
 
@@ -5590,20 +5599,18 @@ void fragment() {
 
         if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.RaiderWarTentCanvas, Vector3.One * 0.95f, "VainamoShelterGlb") is { } tentGlb)
         {
-            float tx = 26.2f;
+            float tx = 36.2f;
             float tz = -355.6f;
             float ty = SampleLaplandHeight(tx, tz);
             tentGlb.Position = new Vector3(tx, ty, tz);
             tentGlb.Rotation = new Vector3(0f, -0.68f, 0f);
             campRoot.AddChild(tentGlb);
-            var tentCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(tx, ty + 1.5f, tz) };
-            tentCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.6f, 3.0f, 3.6f) } });
-            campRoot.AddChild(tentCol);
+            AddStaticCollider(campRoot, new BoxShape3D { Size = new Vector3(3.6f, 3.0f, 3.6f) }, new Vector3(tx, ty + 1.5f, tz), new Vector3(0f, -0.68f, 0f));
         }
 
         if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.SeitaRunestone, Vector3.One * 1.15f, "VainamoSeitaStoneGlb") is { } stoneGlb)
         {
-            float sx = 17.2f;
+            float sx = 27.2f;
             float sz = -355.2f;
             float sy = SampleLaplandHeight(sx, sz);
             stoneGlb.Position = new Vector3(sx, sy, sz);
@@ -5621,7 +5628,7 @@ void fragment() {
 
         if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.NordicFeastTableBench, Vector3.One * 0.90f, "VainamoBenchGlb") is { } benchGlb)
         {
-            float bx = 25.2f;
+            float bx = 35.2f;
             float bz = -349.0f;
             float by = SampleLaplandHeight(bx, bz);
             benchGlb.Position = new Vector3(bx, by, bz);
@@ -5632,7 +5639,7 @@ void fragment() {
 
         if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.StackedFirewoodShelter, Vector3.One * 0.85f, "VainamoFirewoodGlb") is { } woodGlb)
         {
-            float wx = 16.5f;
+            float wx = 26.5f;
             float wz = -350.2f;
             float wy = SampleLaplandHeight(wx, wz);
             woodGlb.Position = new Vector3(wx, wy, wz);
@@ -5643,7 +5650,7 @@ void fragment() {
 
         if (hasGpu && GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.HangingIronLanternPost, Vector3.One * 1.0f, "VainamoLanternPostGlb") is { } lanternGlb)
         {
-            float lx = 20.8f;
+            float lx = 30.8f;
             float lz = -346.4f;
             float ly = SampleLaplandHeight(lx, lz);
             lanternGlb.Position = new Vector3(lx, ly, lz);

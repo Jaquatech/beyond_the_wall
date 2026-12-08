@@ -118,7 +118,7 @@ public static class QuestCatalog
             "Tietäjä Väinämö",
             "Keeper of the Old Runes",
             "Even with sightless eyes I see the blue rot creeping across Mustaneva. Louhi's zealots defile the seven Seita stones to weaken the Great Wall's wards!",
-            new Vector2(22f, -352f),
+            new Vector2(32f, -352f),
             NpcVisualStyle.RunicSeer),
         new(
             "npc_tapio",
