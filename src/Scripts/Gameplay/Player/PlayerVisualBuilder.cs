@@ -218,12 +218,12 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 if (_isMounted)
                 {
-                    _torsoPivot.Position = new Vector3(0f, 0.44f, 0.14f);
+                    _torsoPivot.Position = new Vector3(0f, 0.66f, 0.20f);
                     _torsoPivot.Scale = new Vector3(1.0f, 0.88f, 1.04f);
                     _torsoPivot.Rotation = new Vector3(-0.14f, 0f, 0f);
                     if (_auraShell != null)
                     {
-                        _auraShell.Position = new Vector3(0f, 1.52f, 0.10f);
+                        _auraShell.Position = new Vector3(0f, 1.74f, 0.16f);
                     }
                 }
                 else
@@ -247,14 +247,14 @@ namespace BeyondTheWall.Gameplay.Player
             bool isWarrior = _currentClass == CharacterClassType.Warrior;
             if (_isMounted)
             {
-                _torsoPivot.Position = new Vector3(0f, 1.32f, 0.06f);
-                _leftLegPivot.Position = new Vector3(-0.26f, 1.24f, 0.05f);
-                _rightLegPivot.Position = new Vector3(0.26f, 1.24f, 0.05f);
+                _torsoPivot.Position = new Vector3(0f, 1.44f, 0.08f);
+                _leftLegPivot.Position = new Vector3(-0.26f, 1.36f, 0.05f);
+                _rightLegPivot.Position = new Vector3(0.26f, 1.36f, 0.05f);
                 _leftLegPivot.Rotation = new Vector3(0.58f, 0.18f, -0.26f);
                 _rightLegPivot.Rotation = new Vector3(0.58f, -0.18f, 0.26f);
                 if (_auraShell != null)
                 {
-                    _auraShell.Position = new Vector3(0f, 1.48f, 0.04f);
+                    _auraShell.Position = new Vector3(0f, 1.60f, 0.06f);
                 }
             }
             else
