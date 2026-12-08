@@ -434,20 +434,26 @@ public partial class CharacterInventoryPanel : Control
         slotTag.Name = "SlotTag";
         col.AddChild(slotTag);
 
-        var centerIconWrap = new CenterContainer
+        var centerIconWrap = new MarginContainer
         {
             Name = "CenterWrap",
             MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
+        centerIconWrap.AddThemeConstantOverride("margin_left", 0);
+        centerIconWrap.AddThemeConstantOverride("margin_right", 0);
+        centerIconWrap.AddThemeConstantOverride("margin_top", 0);
+        centerIconWrap.AddThemeConstantOverride("margin_bottom", 0);
         col.AddChild(centerIconWrap);
 
         var showcase = new ItemArtworkShowcaseControl
         {
             Name = "MainHandArt",
-            CustomMinimumSize = new Vector2(116f, 116f),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-            Frameless = false,
+            CustomMinimumSize = new Vector2(128f, 128f),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Frameless = true,
             ShowArchetypeCaption = false
         };
         centerIconWrap.AddChild(showcase);
@@ -474,10 +480,10 @@ public partial class CharacterInventoryPanel : Control
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 7);
+        margin.AddThemeConstantOverride("margin_left", 4);
         margin.AddThemeConstantOverride("margin_right", 7);
-        margin.AddThemeConstantOverride("margin_top", 5);
-        margin.AddThemeConstantOverride("margin_bottom", 5);
+        margin.AddThemeConstantOverride("margin_top", 3);
+        margin.AddThemeConstantOverride("margin_bottom", 3);
         button.AddChild(margin);
 
         var row = new HBoxContainer { Name = "Row", MouseFilter = MouseFilterEnum.Ignore };
@@ -487,8 +493,8 @@ public partial class CharacterInventoryPanel : Control
         var icon = new ItemSlotIconControl
         {
             Name = "SlotIcon",
-            CustomMinimumSize = new Vector2(56f, 56f),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
+            CustomMinimumSize = new Vector2(60f, 60f),
+            SizeFlagsVertical = SizeFlags.ExpandFill
         };
         icon.Configure(slot, null);
         row.AddChild(icon);
@@ -881,7 +887,7 @@ public partial class CharacterInventoryPanel : Control
             {
                 mhTag.Text = tagText;
             }
-            if (mhCol.GetNodeOrNull<CenterContainer>("CenterWrap")?.GetNodeOrNull<ItemArtworkShowcaseControl>("MainHandArt") is { } mhArt)
+            if (mhCol.GetNodeOrNull<Control>("CenterWrap")?.GetNodeOrNull<ItemArtworkShowcaseControl>("MainHandArt") is { } mhArt)
             {
                 mhArt.SetItem(item, EquipmentSlot.MainHand);
             }
@@ -1116,10 +1122,10 @@ public partial class CharacterInventoryPanel : Control
 
             var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
             margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            margin.AddThemeConstantOverride("margin_left", 7);
+            margin.AddThemeConstantOverride("margin_left", 4);
             margin.AddThemeConstantOverride("margin_right", 7);
-            margin.AddThemeConstantOverride("margin_top", 5);
-            margin.AddThemeConstantOverride("margin_bottom", 5);
+            margin.AddThemeConstantOverride("margin_top", 3);
+            margin.AddThemeConstantOverride("margin_bottom", 3);
             btn.AddChild(margin);
 
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -1128,8 +1134,8 @@ public partial class CharacterInventoryPanel : Control
 
             var icon = new ItemSlotIconControl
             {
-                CustomMinimumSize = new Vector2(66f, 66f),
-                SizeFlagsVertical = SizeFlags.ShrinkCenter
+                CustomMinimumSize = new Vector2(68f, 68f),
+                SizeFlagsVertical = SizeFlags.ExpandFill
             };
             icon.Configure(item, item.Slot);
             row.AddChild(icon);

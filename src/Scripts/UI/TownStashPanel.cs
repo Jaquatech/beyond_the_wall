@@ -761,10 +761,10 @@ public partial class TownStashPanel : Control
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 6);
+        margin.AddThemeConstantOverride("margin_left", 4);
         margin.AddThemeConstantOverride("margin_right", 6);
-        margin.AddThemeConstantOverride("margin_top", 4);
-        margin.AddThemeConstantOverride("margin_bottom", 4);
+        margin.AddThemeConstantOverride("margin_top", 3);
+        margin.AddThemeConstantOverride("margin_bottom", 3);
         btn.AddChild(margin);
 
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -773,8 +773,8 @@ public partial class TownStashPanel : Control
 
         var icon = new ItemSlotIconControl
         {
-            CustomMinimumSize = new Vector2(54f, 54f),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
+            CustomMinimumSize = new Vector2(58f, 58f),
+            SizeFlagsVertical = SizeFlags.ExpandFill
         };
         icon.Configure(item, item.Slot);
         row.AddChild(icon);
@@ -894,10 +894,10 @@ public partial class TownStashPanel : Control
 
             var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
             margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            margin.AddThemeConstantOverride("margin_left", 6);
+            margin.AddThemeConstantOverride("margin_left", 4);
             margin.AddThemeConstantOverride("margin_right", 6);
-            margin.AddThemeConstantOverride("margin_top", 4);
-            margin.AddThemeConstantOverride("margin_bottom", 4);
+            margin.AddThemeConstantOverride("margin_top", 3);
+            margin.AddThemeConstantOverride("margin_bottom", 3);
             btn.AddChild(margin);
 
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -906,8 +906,8 @@ public partial class TownStashPanel : Control
 
             var icon = new ItemSlotIconControl
             {
-                CustomMinimumSize = new Vector2(54f, 54f),
-                SizeFlagsVertical = SizeFlags.ShrinkCenter
+                CustomMinimumSize = new Vector2(58f, 58f),
+                SizeFlagsVertical = SizeFlags.ExpandFill
             };
             icon.Configure(item, item.Slot);
             row.AddChild(icon);

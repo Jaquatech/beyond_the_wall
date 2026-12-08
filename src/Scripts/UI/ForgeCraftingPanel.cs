@@ -716,10 +716,10 @@ public partial class ForgeCraftingPanel : Control
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 8);
+        margin.AddThemeConstantOverride("margin_left", 4);
         margin.AddThemeConstantOverride("margin_right", 8);
-        margin.AddThemeConstantOverride("margin_top", 4);
-        margin.AddThemeConstantOverride("margin_bottom", 4);
+        margin.AddThemeConstantOverride("margin_top", 3);
+        margin.AddThemeConstantOverride("margin_bottom", 3);
         selectBtn.AddChild(margin);
 
         var rowContent = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -728,8 +728,8 @@ public partial class ForgeCraftingPanel : Control
 
         var icon = new ItemSlotIconControl
         {
-            CustomMinimumSize = new Vector2(44f, 44f),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
+            CustomMinimumSize = new Vector2(48f, 48f),
+            SizeFlagsVertical = SizeFlags.ExpandFill
         };
         icon.Configure(item, item.Slot);
         rowContent.AddChild(icon);
@@ -1144,10 +1144,10 @@ public partial class ForgeCraftingPanel : Control
 
             var m = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
             m.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            m.AddThemeConstantOverride("margin_left", 8);
+            m.AddThemeConstantOverride("margin_left", 4);
             m.AddThemeConstantOverride("margin_right", 8);
-            m.AddThemeConstantOverride("margin_top", 4);
-            m.AddThemeConstantOverride("margin_bottom", 4);
+            m.AddThemeConstantOverride("margin_top", 3);
+            m.AddThemeConstantOverride("margin_bottom", 3);
             btn.AddChild(m);
 
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -1156,8 +1156,8 @@ public partial class ForgeCraftingPanel : Control
 
             var icon = new ItemSlotIconControl
             {
-                CustomMinimumSize = new Vector2(44f, 44f),
-                SizeFlagsVertical = SizeFlags.ShrinkCenter
+                CustomMinimumSize = new Vector2(48f, 48f),
+                SizeFlagsVertical = SizeFlags.ExpandFill
             };
             var diagItemPreview = unlocked
                 ? new ItemData

@@ -198,7 +198,6 @@ public partial class ItemSlotIconControl : Control
     private EquipmentSlot _slot = EquipmentSlot.MainHand;
     private ItemData? _item;
     private Color _tintColor = UiThemeHelper.MutedText;
-    private Color _frameColor = UiThemeHelper.IronBorder;
     private bool _hasItem;
 
     public ItemSlotIconControl()
@@ -229,12 +228,10 @@ public partial class ItemSlotIconControl : Control
         if (rarity.HasValue)
         {
             _tintColor = UiThemeHelper.GetRarityColor(rarity.Value);
-            _frameColor = UiThemeHelper.GetRarityBorderColor(rarity.Value);
         }
         else
         {
             _tintColor = new Color(0.45f, 0.46f, 0.50f, 0.65f);
-            _frameColor = UiThemeHelper.IronBorder;
         }
 
         QueueRedraw();
@@ -243,44 +240,40 @@ public partial class ItemSlotIconControl : Control
     /// <inheritdoc />
     public override void _Draw()
     {
+        if (Size.X < 8f || Size.Y < 8f)
+        {
+            return;
+        }
+
         Rect2 rect = new(Vector2.Zero, Size);
-        Color bg = _hasItem
-            ? new Color(0.04f, 0.045f, 0.06f, 0.96f)
-            : new Color(0.05f, 0.055f, 0.07f, 0.85f);
 
-        DrawRect(rect, bg, filled: true);
-
-        // Render high-detail painted Norse item illustration whenever an item is present!
+        // Render high-detail painted Norse item illustration borderless with centered cover-crop.
         if (_hasItem)
         {
             ItemVisualCatalog.ResolveArtwork(_item, _slot, out string artPath, out _);
             if (ItemVisualCatalog.GetTexture(artPath) is { } tex)
             {
-                DrawTextureRect(tex, rect, tile: false);
-
-                // Clean subtle 1px rarity hairline without bulky inner double box or corner rivets
-                DrawRect(rect, new Color(_frameColor.R, _frameColor.G, _frameColor.B, 0.72f), filled: false, width: 1.2f);
+                Vector2 texSize = tex.GetSize();
+                float coverScale = MathF.Max(Size.X / MathF.Max(1f, texSize.X), Size.Y / MathF.Max(1f, texSize.Y));
+                float srcW = Size.X / coverScale;
+                float srcH = Size.Y / coverScale;
+                Rect2 srcRect = new((texSize.X - srcW) * 0.5f, (texSize.Y - srcH) * 0.5f, srcW, srcH);
+                DrawTextureRectRegion(tex, rect, srcRect);
                 return;
             }
-
-            DrawCircle(rect.Size * 0.5f, Mathf.Min(rect.Size.X, rect.Size.Y) * 0.42f, new Color(_tintColor.R, _tintColor.G, _tintColor.B, 0.16f));
         }
 
-        DrawRect(rect, _frameColor, filled: false, width: _hasItem ? 2.0f : 1.2f);
-        DrawRect(rect.Grow(-3f), new Color(_frameColor.R, _frameColor.G, _frameColor.B, 0.32f), filled: false, width: 1.0f);
-        DrawCornerRivets(rect, _hasItem ? UiThemeHelper.PaleGoldText : new Color(0.52f, 0.46f, 0.34f, 0.65f));
+        Color bg = new(0.04f, 0.045f, 0.06f, 0.40f);
+        DrawRect(rect, bg, filled: true);
+
+        if (_hasItem)
+        {
+            DrawCircle(rect.Size * 0.5f, Mathf.Min(rect.Size.X, rect.Size.Y) * 0.42f, new Color(_tintColor.R, _tintColor.G, _tintColor.B, 0.16f));
+        }
 
         Vector2 c = rect.Size * 0.5f;
         float s = Mathf.Min(rect.Size.X, rect.Size.Y) * 0.34f;
         DrawVectorFallbackGlyph(this, _slot, c, s, _tintColor, _hasItem ? UiThemeHelper.PaleGoldText : _tintColor, bg);
-    }
-
-    private void DrawCornerRivets(Rect2 rect, Color studCol)
-    {
-        DrawCircle(new Vector2(3.5f, 3.5f), 1.4f, studCol);
-        DrawCircle(new Vector2(rect.Size.X - 3.5f, 3.5f), 1.4f, studCol);
-        DrawCircle(new Vector2(3.5f, rect.Size.Y - 3.5f), 1.4f, studCol);
-        DrawCircle(new Vector2(rect.Size.X - 3.5f, rect.Size.Y - 3.5f), 1.4f, studCol);
     }
 
     internal static void DrawVectorFallbackGlyph(
@@ -590,9 +583,6 @@ public partial class ItemArtworkShowcaseControl : Control
             DrawCircle(c, side * 0.38f, new Color(rarityCol.R, rarityCol.G, rarityCol.B, 0.18f));
             ItemSlotIconControl.DrawVectorFallbackGlyph(this, _item.Slot, c, side * 0.30f, rarityCol, UiThemeHelper.PaleGoldText, bg);
         }
-
-        // Subtle right-edge gradient scrim so artwork blends naturally into adjacent item stat text
-        DrawRect(new Rect2(Size.X - 4f, 0f, 4f, Size.Y), new Color(0.04f, 0.045f, 0.06f, 0.55f), filled: true);
 
         // Clean top-right Upgrade Rank / Temper badge when forged
         Font? font = ThemeDB.FallbackFont;
