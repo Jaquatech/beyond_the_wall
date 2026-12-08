@@ -1775,13 +1775,16 @@ namespace BeyondTheWall.Gameplay.Player
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                AlbedoColor = new Color(0.88f, 0.94f, 1.0f, 0.78f),
-                AlbedoTexture = GetOrCreateSnowflakeTexture()
+                AlbedoColor = new Color(0.86f, 0.92f, 0.98f, 0.62f),
+                AlbedoTexture = GetOrCreateSnowflakeTexture(),
+                DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha,
+                DistanceFadeMinDistance = 1.8f,
+                DistanceFadeMaxDistance = 4.2f
             };
 
             var quad = new QuadMesh
             {
-                Size = new Vector2(0.065f, 0.065f),
+                Size = new Vector2(0.048f, 0.048f),
                 Material = flakeMat
             };
 

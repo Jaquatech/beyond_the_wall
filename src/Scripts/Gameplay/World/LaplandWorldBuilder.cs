@@ -5624,10 +5624,10 @@ void sky() {
             vec2 fineFrac = fract(starUvFine) - 0.5;
             float rndFine = hash21(fineCell + vec2(17.3, 9.1));
             if (rndFine > 0.962) {
-                float twinkleF = 0.65 + 0.35 * sin(TIME * 2.9 + rndFine * 71.3);
-                float sparkF = (1.0 - smoothstep(0.02, 0.20, length(fineFrac))) * twinkleF;
+                float twinkleF = 0.85 + 0.15 * sin(TIME * 1.1 + rndFine * 71.3);
+                float sparkF = (1.0 - smoothstep(0.04, 0.24, length(fineFrac))) * twinkleF;
                 vec3 fineTint = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.90, 0.86), fract(rndFine * 41.9));
-                col += fineTint * sparkF * starFade * 0.65;
+                col += fineTint * sparkF * starFade * 0.38;
             }
 
             vec2 starUv = dir.xz / (up + 0.38) * 145.0;
@@ -5636,10 +5636,10 @@ void sky() {
             float rnd = hash21(starCell);
             if (rnd > 0.970) {
                 float dist = length(starFrac);
-                float twinkle = 0.70 + 0.30 * sin(TIME * 2.4 + rnd * 62.8);
-                float spark = (1.0 - smoothstep(0.015, 0.24, dist)) * twinkle;
+                float twinkle = 0.86 + 0.14 * sin(TIME * 0.9 + rnd * 62.8);
+                float spark = (1.0 - smoothstep(0.04, 0.26, dist)) * twinkle;
                 vec3 starTint = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.94, 0.84), fract(rnd * 31.7));
-                col += starTint * spark * starFade * 1.25;
+                col += starTint * spark * starFade * 0.68;
             }
         }
 
@@ -5656,32 +5656,32 @@ void sky() {
 
         // Low-angle Nordic Sun disc & soft corona
         if (sun_visibility > 0.01) {
-            float sunDot = max(0.0, dot(dir, normalize(sun_dir)));
-            float sunDisc = smoothstep(0.9990, 0.99945, sunDot);
-            col += sun_color * sunDisc * 2.2 * sun_visibility;
-            col += sun_color * pow(max(sunDot, 0.0001), 140.0) * 0.85 * sun_visibility;
-            col += sun_color * pow(max(sunDot, 0.0001), 12.0) * 0.14 * sun_visibility;
+            float sunDot = clamp(dot(dir, normalize(sun_dir)), 0.0, 1.0);
+            float sunDisc = smoothstep(0.9982, 0.9994, sunDot);
+            col = mix(col, sun_color * 1.18, sunDisc * sun_visibility);
+            col += sun_color * pow(max(sunDot, 0.0001), 90.0) * 0.36 * sun_visibility;
+            col += sun_color * pow(max(sunDot, 0.0001), 10.0) * 0.12 * sun_visibility;
         }
 
         // Full Silver Polar Moon disc with subtle lunar maria shading & frosty halo
         if (moon_visibility > 0.01) {
             vec3 mDir = normalize(moon_dir);
-            float moonDot = max(0.0, dot(dir, mDir));
-            float moonDisc = smoothstep(0.9988, 0.99925, moonDot);
+            float moonDot = clamp(dot(dir, mDir), 0.0, 1.0);
+            float moonDisc = smoothstep(0.9984, 0.99925, moonDot);
             if (moonDisc > 0.001) {
                 vec3 rightAxis = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
                 vec3 upAxis = cross(mDir, rightAxis);
                 vec2 moonLocal = vec2(dot(dir, rightAxis), dot(dir, upAxis)) * 34.0;
                 float maria = value_noise(moonLocal * 2.4 + vec2(3.7, 8.1)) * 0.34;
                 vec3 moonSurface = mix(vec3(0.90, 0.95, 1.0), vec3(0.62, 0.70, 0.82), maria);
-                col = mix(col, moonSurface * 1.45, moonDisc * moon_visibility);
+                col = mix(col, moonSurface * 1.10, moonDisc * moon_visibility);
             }
-            col += vec3(0.56, 0.72, 0.96) * pow(max(moonDot, 0.0001), 90.0) * 0.52 * moon_visibility;
-            col += vec3(0.36, 0.52, 0.82) * pow(max(moonDot, 0.0001), 16.0) * 0.14 * moon_visibility;
+            col += vec3(0.56, 0.72, 0.96) * pow(max(moonDot, 0.0001), 72.0) * 0.28 * moon_visibility;
+            col += vec3(0.36, 0.52, 0.82) * pow(max(moonDot, 0.0001), 14.0) * 0.09 * moon_visibility;
         }
     }
 
-    COLOR = col;
+    COLOR = clamp(col, vec3(0.0), vec3(1.35));
 }
 "
         };
@@ -5816,6 +5816,10 @@ void sky() {
         if (_worldEnvironment is { } env)
         {
             env.TonemapExposure = (0.88f * dayWeight) + (0.94f * duskDawnWeight) + (0.86f * nightWeight);
+            env.TonemapWhite = 6.0f;
+            env.GlowIntensity = 0.42f;
+            env.GlowBloom = 0.06f;
+            env.GlowHdrThreshold = 1.25f;
             env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
             env.AmbientLightColor = new Color(0.46f, 0.52f, 0.64f) * dayWeight
                                   + new Color(0.42f, 0.38f, 0.52f) * duskDawnWeight
