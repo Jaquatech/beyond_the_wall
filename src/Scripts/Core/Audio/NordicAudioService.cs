@@ -29,6 +29,22 @@ public enum NordicSfxKind
 }
 
 /// <summary>
+/// Contextual music tracks seamlessly crossfaded by region, Challenge Rift, and boss encounters.
+/// </summary>
+public enum NordicBgmTrack
+{
+    None = 0,
+    Town = 1,
+    Wilds = 2,
+    FrozenTarn = 3,
+    KainuuFells = 4,
+    MustanevaMire = 5,
+    RoutamuuriTundra = 6,
+    ChallengeRift = 7,
+    Boss = 8
+}
+
+/// <summary>
 /// 44.1 kHz stereo physical-modeling audio engine with dedicated Godot <see cref="AudioServer"/> acoustic warmth &amp; reverb bus,
 /// providing rich SoundBlaster-era-beating modern foley for combat, Blacksmith Forge, Reindeer sleigh-bells, loot, horns, and ambient soundscapes.
 /// </summary>
@@ -40,27 +56,43 @@ public partial class NordicAudioService : Node
     public const string PrologueThemePath = "res://Assets/Audio/Music/music_prologue_theme.mp3";
     public const string TownBgmPath = "res://Assets/Audio/Music/music_rovakyla_town.mp3";
     public const string WildsBgmPath = "res://Assets/Audio/Music/music_lapland_wilds.mp3";
+    public const string FrozenTarnBgmPath = "res://Assets/Audio/Music/music_frozen_tarn.mp3";
+    public const string KainuuFellsBgmPath = "res://Assets/Audio/Music/music_kainuu_fells.mp3";
+    public const string MustanevaMireBgmPath = "res://Assets/Audio/Music/music_mustaneva_mire.mp3";
+    public const string RoutamuuriTundraBgmPath = "res://Assets/Audio/Music/music_routamuuri_tundra.mp3";
+    public const string ChallengeRiftBgmPath = "res://Assets/Audio/Music/music_challenge_rift.mp3";
     public const string BossBgmPath = "res://Assets/Audio/Music/music_boss_crucible.mp3";
+
+    private static readonly (NordicBgmTrack Track, string NodeName, string ResPath, float MaxGain)[] BgmTrackSpecs =
+    {
+        (NordicBgmTrack.Town, "BgmTownPlayer", TownBgmPath, 0.26f),
+        (NordicBgmTrack.Wilds, "BgmWildsPlayer", WildsBgmPath, 0.26f),
+        (NordicBgmTrack.FrozenTarn, "BgmFrozenTarnPlayer", FrozenTarnBgmPath, 0.26f),
+        (NordicBgmTrack.KainuuFells, "BgmKainuuFellsPlayer", KainuuFellsBgmPath, 0.27f),
+        (NordicBgmTrack.MustanevaMire, "BgmMustanevaMirePlayer", MustanevaMireBgmPath, 0.26f),
+        (NordicBgmTrack.RoutamuuriTundra, "BgmRoutamuuriTundraPlayer", RoutamuuriTundraBgmPath, 0.27f),
+        (NordicBgmTrack.ChallengeRift, "BgmChallengeRiftPlayer", ChallengeRiftBgmPath, 0.28f),
+        (NordicBgmTrack.Boss, "BgmBossPlayer", BossBgmPath, 0.34f)
+    };
 
     private readonly Dictionary<NordicSfxKind, AudioStream> _clips = new();
     private readonly Dictionary<NordicSfxKind, ulong> _lastPlayMsec = new();
     private readonly List<AudioStreamPlayer> _players = new(ChannelPoolSize);
+    private readonly Dictionary<NordicBgmTrack, AudioStreamPlayer?> _bgmPlayers = new();
+    private readonly Dictionary<NordicBgmTrack, float> _bgmBlends = new();
     private AudioStreamPlayer? _townHearthPlayer;
     private AudioStreamPlayer? _arcticWindPlayer;
-    private AudioStreamPlayer? _bgmTownPlayer;
-    private AudioStreamPlayer? _bgmWildsPlayer;
-    private AudioStreamPlayer? _bgmBossPlayer;
     private float _townAmbienceBlend;
     private float _windAmbienceBlend;
-    private float _bgmTownBlend;
-    private float _bgmWildsBlend;
-    private float _bgmBossBlend;
     private int _nextPlayerIdx;
     private bool _audioAvailable;
     private float _masterVolume = 0.76f;
 
     /// <summary>True while a fullscreen story/cinematic overlay is playing its own theme score.</summary>
     public bool IsStoryMusicActive { get; set; }
+
+    /// <summary>The background music track currently fading in or active.</summary>
+    public NordicBgmTrack ActiveBgmTrack { get; private set; } = NordicBgmTrack.None;
 
     /// <summary>Active singleton instance attached to the root scene.</summary>
     public static NordicAudioService? Instance { get; private set; }
@@ -119,17 +151,30 @@ public partial class NordicAudioService : Node
 
         SynthesizeAllClips();
         SynthesizeAmbientSoundscapes();
-        _bgmTownPlayer = CreateLoopingMusicPlayer("BgmTownPlayer", TownBgmPath);
-        _bgmWildsPlayer = CreateLoopingMusicPlayer("BgmWildsPlayer", WildsBgmPath);
-        _bgmBossPlayer = CreateLoopingMusicPlayer("BgmBossPlayer", BossBgmPath);
+        foreach ((NordicBgmTrack track, string nodeName, string resPath, _) in BgmTrackSpecs)
+        {
+            _bgmPlayers[track] = CreateLoopingMusicPlayer(nodeName, resPath);
+            _bgmBlends[track] = 0f;
+        }
     }
 
     /// <summary>
-    /// Verifies that all 4 Nordic music tracks exist under <c>res://Assets/Audio/Music/</c> with valid byte sizes.
+    /// Verifies that all 9 Nordic music tracks exist under <c>res://Assets/Audio/Music/</c> with valid byte sizes.
     /// </summary>
     public static bool VerifyMusicAssetsPresent(out string diagnosticSummary)
     {
-        string[] paths = { PrologueThemePath, TownBgmPath, WildsBgmPath, BossBgmPath };
+        string[] paths =
+        {
+            PrologueThemePath,
+            TownBgmPath,
+            WildsBgmPath,
+            FrozenTarnBgmPath,
+            KainuuFellsBgmPath,
+            MustanevaMireBgmPath,
+            RoutamuuriTundraBgmPath,
+            ChallengeRiftBgmPath,
+            BossBgmPath
+        };
         long totalBytes = 0;
         foreach (string path in paths)
         {
@@ -162,7 +207,7 @@ public partial class NordicAudioService : Node
             }
         }
 
-        diagnosticSummary = $"{paths.Length}/4 Nordic MP3 tracks verified ({totalBytes / (1024.0 * 1024.0):F2} MB total)";
+        diagnosticSummary = $"{paths.Length}/{paths.Length} Nordic MP3 tracks verified ({totalBytes / (1024.0 * 1024.0):F2} MB total)";
         return true;
     }
 
@@ -252,6 +297,51 @@ public partial class NordicAudioService : Node
         return StudioSfxBusName;
     }
 
+    /// <summary>
+    /// Maps player world position, town radius, Challenge Rift state, and active boss encounter to the regional BGM track.
+    /// </summary>
+    public static NordicBgmTrack ResolveWorldBgmTrack(Vector3 worldPos, bool inTown, bool inBoss, bool inRift, string subZoneName)
+    {
+        if (inBoss)
+        {
+            return NordicBgmTrack.Boss;
+        }
+        if (inRift)
+        {
+            return NordicBgmTrack.ChallengeRift;
+        }
+        if (inTown)
+        {
+            return NordicBgmTrack.Town;
+        }
+        if (subZoneName.Contains("Routamuuri", StringComparison.OrdinalIgnoreCase)
+            || subZoneName.Contains("Northern Snow Tundra", StringComparison.OrdinalIgnoreCase)
+            || worldPos.Z <= -545f)
+        {
+            return NordicBgmTrack.RoutamuuriTundra;
+        }
+        if (subZoneName.Contains("Mustaneva", StringComparison.OrdinalIgnoreCase)
+            || subZoneName.Contains("Seita", StringComparison.OrdinalIgnoreCase)
+            || worldPos.Z <= -355f)
+        {
+            return NordicBgmTrack.MustanevaMire;
+        }
+        if (subZoneName.Contains("Frozen Tarn", StringComparison.OrdinalIgnoreCase)
+            || subZoneName.Contains("Bear Woods", StringComparison.OrdinalIgnoreCase))
+        {
+            return NordicBgmTrack.FrozenTarn;
+        }
+        if (subZoneName.Contains("Kainuu", StringComparison.OrdinalIgnoreCase)
+            || subZoneName.Contains("Stronghold", StringComparison.OrdinalIgnoreCase)
+            || subZoneName.Contains("Camp", StringComparison.OrdinalIgnoreCase)
+            || worldPos.Z <= -175f)
+        {
+            return NordicBgmTrack.KainuuFells;
+        }
+
+        return NordicBgmTrack.Wilds;
+    }
+
     /// <inheritdoc />
     public override void _Process(double delta)
     {
@@ -266,9 +356,13 @@ public partial class NordicAudioService : Node
             && IsInstanceValid(player)
             && _masterVolume > 0.01f;
 
+        LaplandWorldBuilder? world = LaplandWorldBuilder.Instance;
+        bool inRift = ChallengeDungeonService.IsPlayerInsideDungeon;
+        Vector3 playerPos = inActiveWorld ? PlayerController3D.Instance!.GlobalPosition : Vector3.Zero;
         bool inTown = inActiveWorld
-            && LaplandWorldBuilder.Instance is { } world
-            && world.IsPlayerInRovakylaTown(PlayerController3D.Instance!.GlobalPosition, 30f);
+            && !inRift
+            && world is not null
+            && world.IsPlayerInRovakylaTown(playerPos, 30f);
 
         float targetTown = (inActiveWorld && inTown) ? 1.0f : 0.0f;
         float targetWind = (inActiveWorld && !inTown) ? 1.0f : 0.0f;
@@ -282,17 +376,23 @@ public partial class NordicAudioService : Node
         bool inBoss = !IsStoryMusicActive
             && inActiveWorld
             && !string.IsNullOrEmpty(GameSession.Instance?.CurrentBossName);
-        float targetBgmTown = (!IsStoryMusicActive && inActiveWorld && inTown && !inBoss) ? 1.0f : 0.0f;
-        float targetBgmWilds = (!IsStoryMusicActive && inActiveWorld && !inTown && !inBoss) ? 1.0f : 0.0f;
-        float targetBgmBoss = inBoss ? 1.0f : 0.0f;
+        string subZone = (inActiveWorld && world is not null) ? world.GetSubZoneLabelAt(playerPos) : string.Empty;
+        NordicBgmTrack targetTrack = (!IsStoryMusicActive && inActiveWorld)
+            ? ResolveWorldBgmTrack(playerPos, inTown, inBoss, inRift, subZone)
+            : NordicBgmTrack.None;
+        ActiveBgmTrack = targetTrack;
 
-        _bgmTownBlend = Mathf.MoveToward(_bgmTownBlend, targetBgmTown, dt * 0.55f);
-        _bgmWildsBlend = Mathf.MoveToward(_bgmWildsBlend, targetBgmWilds, dt * 0.55f);
-        _bgmBossBlend = Mathf.MoveToward(_bgmBossBlend, targetBgmBoss, dt * 0.55f);
-
-        ApplyLoopVolume(_bgmTownPlayer, _bgmTownBlend * _masterVolume * 0.26f);
-        ApplyLoopVolume(_bgmWildsPlayer, _bgmWildsBlend * _masterVolume * 0.26f);
-        ApplyLoopVolume(_bgmBossPlayer, _bgmBossBlend * _masterVolume * 0.34f);
+        foreach ((NordicBgmTrack track, _, _, float maxGain) in BgmTrackSpecs)
+        {
+            float current = _bgmBlends.GetValueOrDefault(track, 0f);
+            float target = track == targetTrack ? 1.0f : 0.0f;
+            float next = Mathf.MoveToward(current, target, dt * 0.45f);
+            _bgmBlends[track] = next;
+            if (_bgmPlayers.TryGetValue(track, out AudioStreamPlayer? trackPlayer))
+            {
+                ApplyLoopVolume(trackPlayer, next * _masterVolume * maxGain);
+            }
+        }
     }
 
     private static void ApplyLoopVolume(AudioStreamPlayer? loopPlayer, float linearGain)
