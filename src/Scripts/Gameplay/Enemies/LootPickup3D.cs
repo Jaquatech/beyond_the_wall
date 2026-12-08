@@ -34,6 +34,8 @@ public partial class LootPickup3D : Node3D
     private float _bobTime;
     private float _pickupBlockCooldown;
     private bool _collected;
+    private bool _hiddenByFilter;
+    private bool _filterSubscribed;
 
     /// <summary>Type of loot carried by this world pickup.</summary>
     public LootDropKind Kind { get; private set; } = LootDropKind.Gold;
@@ -52,6 +54,31 @@ public partial class LootPickup3D : Node3D
     {
         AddToGroup("world_loot_drops");
         _bobTime = Random.Shared.NextSingle() * Mathf.Tau;
+        if (!_filterSubscribed)
+        {
+            LootFilterService.FilterChanged += OnLootFilterChanged;
+            _filterSubscribed = true;
+        }
+        RebuildVisuals();
+    }
+
+    /// <inheritdoc />
+    public override void _ExitTree()
+    {
+        if (_filterSubscribed)
+        {
+            LootFilterService.FilterChanged -= OnLootFilterChanged;
+            _filterSubscribed = false;
+        }
+    }
+
+    private void OnLootFilterChanged()
+    {
+        if (_collected || !IsInstanceValid(this) || Kind != LootDropKind.Equipment)
+        {
+            return;
+        }
+
         RebuildVisuals();
     }
 
@@ -103,6 +130,10 @@ public partial class LootPickup3D : Node3D
 
         if (Kind == LootDropKind.Equipment && Item is not null)
         {
+            if (_hiddenByFilter)
+            {
+                return;
+            }
             bool interactPressed = !session.IsUiModalOpen && Input.IsActionJustPressed("jump_interact");
             if ((_pickupBlockCooldown <= 0f && horizontalDist <= EquipmentCollectRadius) ||
                 (interactPressed && horizontalDist <= InteractPickupRadius))
@@ -282,7 +313,7 @@ public partial class LootPickup3D : Node3D
         {
             _collected = true;
             Node popupHost = GetParent() ?? this;
-            Color color = GetRarityColor(Item.Rarity);
+            Color color = LootFilterService.Evaluate(Item).RecolorOverride ?? GetRarityColor(Item.Rarity);
             FloatingText3D.Spawn(
                 popupHost,
                 feedbackOrigin + new Vector3(0f, 0.7f, 0f),
@@ -310,14 +341,25 @@ public partial class LootPickup3D : Node3D
         _visualRoot = new Node3D { Name = "LootVisuals" };
         AddChild(_visualRoot);
 
+        _hiddenByFilter = false;
         Color accentColor;
         string labelText;
         float beamHeight;
         float beamRadius;
+        bool emphasizeLabel = false;
 
         if (Kind == LootDropKind.Equipment && Item is not null)
         {
-            accentColor = GetRarityColor(Item.Rarity);
+            LootFilterDecision decision = LootFilterService.Evaluate(Item);
+            if (!decision.IsVisible)
+            {
+                _hiddenByFilter = true;
+                Visible = false;
+                return;
+            }
+
+            Visible = true;
+            accentColor = decision.RecolorOverride ?? GetRarityColor(Item.Rarity);
             labelText = Item.Rarity >= ItemRarity.Legendary
                 ? $"★ [{Item.Rarity}] {Item.DisplayName}"
                 : Item.DisplayName;
@@ -329,9 +371,21 @@ public partial class LootPickup3D : Node3D
                 ItemRarity.Magic => (2.6f, 0.11f),
                 _ => (1.6f, 0.08f)
             };
+
+            if (decision.RecolorOverride.HasValue)
+            {
+                beamHeight = MathF.Max(beamHeight, 5.8f);
+                beamRadius = MathF.Max(beamRadius, 0.16f);
+                if (!labelText.StartsWith("★ ", StringComparison.Ordinal))
+                {
+                    labelText = $"★ {labelText}";
+                }
+                emphasizeLabel = true;
+            }
         }
         else if (Kind == LootDropKind.HealthPotion)
         {
+            Visible = true;
             accentColor = new Color(0.95f, 0.18f, 0.28f);
             labelText = PotionCount > 1 ? $"Health Potion x{PotionCount}" : "Health Potion";
             beamHeight = 1.4f;
@@ -339,6 +393,7 @@ public partial class LootPickup3D : Node3D
         }
         else
         {
+            Visible = true;
             accentColor = new Color(1.0f, 0.82f, 0.18f);
             labelText = $"{GoldAmount} Gold";
             beamHeight = 1.25f;
@@ -527,7 +582,7 @@ public partial class LootPickup3D : Node3D
             NoDepthTest = true,
             RenderPriority = 8,
             OutlineRenderPriority = 7,
-            FontSize = Kind == LootDropKind.Equipment && Item?.Rarity >= ItemRarity.Unique ? 30 : 24,
+            FontSize = Kind == LootDropKind.Equipment && Item?.Rarity >= ItemRarity.Unique ? 30 : emphasizeLabel ? 28 : 24,
             OutlineSize = 6,
             PixelSize = 0.007f,
             Modulate = accentColor,

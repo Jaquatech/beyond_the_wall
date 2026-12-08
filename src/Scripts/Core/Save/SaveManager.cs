@@ -17,6 +17,7 @@ public partial class SaveManager : Node
 {
     private const string SaveFilePrefix = "character_";
     private const string StashFilePrefix = "stash_";
+    private const string LootFilterFileName = "loot_filter";
     private const string PrimaryExtension = ".json";
     private const string BackupExtension = ".bak";
     private const string TempExtension = ".tmp";
@@ -295,28 +296,86 @@ public partial class SaveManager : Node
             string backupPath = BuildStashFilePath(directory, stash.ClassType, BackupExtension);
             string tempPath = BuildStashFilePath(directory, stash.ClassType, TempExtension);
 
-            try
-            {
-                using (var stream = new FileStream(tempPath, FileMode.Create, System.IO.FileAccess.Write, FileShare.None))
-                using (var writer = new StreamWriter(stream))
-                {
-                    writer.Write(json);
-                    writer.Flush();
-                    stream.Flush(flushToDisk: true);
-                }
+            WriteAtomicJsonFile(jsonPath, backupPath, tempPath, json);
+        }
+    }
 
-                if (File.Exists(jsonPath))
-                {
-                    File.Move(jsonPath, backupPath, overwrite: true);
-                }
+    /// <summary>
+    /// Loads the global player-configured Loot Filter rules (falling back to backup or an empty disabled config).
+    /// </summary>
+    public LootFilterConfig LoadLootFilter()
+    {
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            string jsonPath = BuildLootFilterFilePath(directory, PrimaryExtension);
+            string backupPath = BuildLootFilterFilePath(directory, BackupExtension);
 
-                File.Move(tempPath, jsonPath, overwrite: true);
-            }
-            catch
+            if (TryReadJsonFile(jsonPath, out LootFilterConfig? primary) && primary is not null)
             {
-                TryDeleteFile(tempPath);
-                throw;
+                primary.Normalize();
+                return primary;
             }
+
+            if (TryReadJsonFile(backupPath, out LootFilterConfig? backup) && backup is not null)
+            {
+                backup.Normalize();
+                return backup;
+            }
+
+            var fresh = new LootFilterConfig();
+            fresh.Normalize();
+            return fresh;
+        }
+    }
+
+    /// <summary>
+    /// Atomically persists the global player-configured Loot Filter rules.
+    /// </summary>
+    public void SaveLootFilter(LootFilterConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        config.Normalize();
+        config.LastSavedUtc = DateTime.UtcNow;
+
+        string json = JsonSerializer.Serialize(config, SerializerOptions);
+
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            Directory.CreateDirectory(directory);
+
+            string jsonPath = BuildLootFilterFilePath(directory, PrimaryExtension);
+            string backupPath = BuildLootFilterFilePath(directory, BackupExtension);
+            string tempPath = BuildLootFilterFilePath(directory, TempExtension);
+
+            WriteAtomicJsonFile(jsonPath, backupPath, tempPath, json);
+        }
+    }
+
+    private static void WriteAtomicJsonFile(string jsonPath, string backupPath, string tempPath, string json)
+    {
+        try
+        {
+            using (var stream = new FileStream(tempPath, FileMode.Create, System.IO.FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(json);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (File.Exists(jsonPath))
+            {
+                File.Move(jsonPath, backupPath, overwrite: true);
+            }
+
+            File.Move(tempPath, jsonPath, overwrite: true);
+        }
+        catch
+        {
+            TryDeleteFile(tempPath);
+            throw;
         }
     }
 
@@ -454,6 +513,37 @@ public partial class SaveManager : Node
     {
         string key = classType == CharacterClassType.Warrior ? "warrior" : "sorcerer";
         return Path.Combine(directory, $"{StashFilePrefix}{key}{extension}");
+    }
+
+    private static string BuildLootFilterFilePath(string directory, string extension)
+    {
+        return Path.Combine(directory, $"{LootFilterFileName}{extension}");
+    }
+
+    private static bool TryReadJsonFile<T>(string path, out T? parsedOut) where T : class
+    {
+        parsedOut = null;
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return false;
+            }
+
+            parsedOut = JsonSerializer.Deserialize<T>(json, SerializerOptions);
+            return parsedOut is not null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning($"[SaveManager] Failed to read JSON file '{path}': {ex.Message}");
+            return false;
+        }
     }
 
     private static bool TryReadStashFile(string path, out TownStashSaveData? stash)

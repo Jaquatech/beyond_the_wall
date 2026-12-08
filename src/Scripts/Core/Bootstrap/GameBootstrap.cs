@@ -57,7 +57,11 @@ namespace BeyondTheWall.Core.Bootstrap
 			if (HasCommandLineFlag(SmokeGpuFlag))
 			{
 				StartGpuSmokeRun();
+				LootFilterService.InitializeFromSave();
+				return;
 			}
+
+			LootFilterService.InitializeFromSave();
 		}
 
 		/// <inheritdoc />
@@ -191,6 +195,7 @@ namespace BeyondTheWall.Core.Bootstrap
 					?? throw new InvalidOperationException("GameUiRoot.Instance is null.");
 
 				saveManager.SetCustomSaveDirectoryForTesting(tempSaveDir);
+				LootFilterService.InitializeFromSave();
 
 				// 1. Save Round-Trip & Input Glyph check
 				CharacterSaveData warrior = VerifyCharacterRoundTrip(saveManager, "VäinöTest", CharacterClassType.Warrior);
@@ -505,6 +510,63 @@ namespace BeyondTheWall.Core.Bootstrap
 				{
 					throw new InvalidOperationException($"Health potion belt cap failed (expected {GameSession.MaxHealthPotions}, got {session.ActiveCharacter?.PotionCount}).");
 				}
+
+				// 16b. Verify Rule-Based Loot Filter (Hide All + Show Power/Type + Recolor Stat + Persistence)
+				LootFilterService.ClearAllRules();
+				LootFilterService.AddHideAllRule();
+				LootFilterService.AddRule(new LootFilterRule
+				{
+					Enabled = true,
+					Action = LootFilterAction.Show,
+					MinItemPower = 140,
+					ItemTypeFilter = "Ring"
+				});
+				LootFilterService.AddRule(new LootFilterRule
+				{
+					Enabled = true,
+					Action = LootFilterAction.Recolor,
+					RequiredStatId = "crit_chance",
+					RecolorPreset = LootFilterColorPreset.Cyan
+				});
+
+				var lowHelm = new ItemData
+				{
+					DisplayName = "Worn Helm",
+					Slot = EquipmentSlot.Helm,
+					Rarity = ItemRarity.Common,
+					ItemPower = 80
+				};
+				var highRing = new ItemData
+				{
+					DisplayName = "Silver Ring",
+					Slot = EquipmentSlot.Ring1,
+					Rarity = ItemRarity.Magic,
+					ItemPower = 155
+				};
+				var critGloves = new ItemData
+				{
+					DisplayName = "Fell Gloves",
+					Slot = EquipmentSlot.Gloves,
+					Rarity = ItemRarity.Magic,
+					ItemPower = 90,
+					Affixes = new List<ItemAffix> { new() { StatId = "crit_chance", Value = 0.05f, Tier = 2 } }
+				};
+
+				LootFilterDecision d1 = LootFilterService.Evaluate(lowHelm);
+				LootFilterDecision d2 = LootFilterService.Evaluate(highRing);
+				LootFilterDecision d3 = LootFilterService.Evaluate(critGloves);
+				if (d1.IsVisible || !d2.IsVisible || d2.RecolorOverride is not null || !d3.IsVisible || d3.RecolorOverride is null)
+				{
+					throw new InvalidOperationException($"Loot filter rule evaluation failed: d1={d1}, d2={d2}, d3={d3}");
+				}
+
+				LootFilterService.InitializeFromSave();
+				if (!LootFilterService.Config.Enabled || LootFilterService.Config.Rules.Count != 3)
+				{
+					throw new InvalidOperationException("Loot filter persistence round-trip failed.");
+				}
+				LootFilterService.ClearAllRules();
+				LootFilterService.SetEnabled(false);
 
 				// 17. Verify Map Fog-of-War Discovery
 				WorldMapService.SyncCharacterFog(sorcerer);

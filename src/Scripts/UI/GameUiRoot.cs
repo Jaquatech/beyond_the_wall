@@ -32,6 +32,7 @@ public partial class GameUiRoot : CanvasLayer
     private NpcDialoguePanel _npcDialoguePanel = null!;
     private ElderDungeonPanel _elderDungeonPanel = null!;
     private SystemPausePanel _systemPausePanel = null!;
+    private LootFilterPanel _lootFilterPanel = null!;
     private StoryScreenOverlay _storyOverlay = null!;
     private ActOneVictoryOverlay _victoryOverlay = null!;
     private DeathRecapOverlay _deathRecapOverlay = null!;
@@ -109,6 +110,7 @@ public partial class GameUiRoot : CanvasLayer
         _npcDialoguePanel.Visible = false;
         _elderDungeonPanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _lootFilterPanel.Visible = false;
         _storyOverlay.Visible = false;
         _victoryOverlay.Visible = false;
         _deathRecapOverlay.Visible = false;
@@ -184,7 +186,11 @@ public partial class GameUiRoot : CanvasLayer
                 return;
             }
 
-            if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _townStashPanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _elderDungeonPanel.Visible || _victoryOverlay.Visible)
+            if (_lootFilterPanel.Visible)
+            {
+                ReturnFromLootFilterToSettings();
+            }
+            else if (_characterPanel.Visible || _skillTreePanel.Visible || _forgePanel.Visible || _townStashPanel.Visible || _worldMapPanel.Visible || _questJournalPanel.Visible || _npcDialoguePanel.Visible || _elderDungeonPanel.Visible || _victoryOverlay.Visible)
             {
                 CloseAllModals();
             }
@@ -651,6 +657,22 @@ public partial class GameUiRoot : CanvasLayer
         }
     }
 
+    private void OpenLootFilterPanel()
+    {
+        CloseAllModalsInternal();
+        _lootFilterPanel.Refresh();
+        _lootFilterPanel.Visible = true;
+        SyncModalAndMouseState();
+    }
+
+    private void ReturnFromLootFilterToSettings()
+    {
+        _lootFilterPanel.Visible = false;
+        _systemPausePanel.Refresh();
+        _systemPausePanel.Visible = true;
+        SyncModalAndMouseState();
+    }
+
     /// <summary>
     /// Toggles manual world pause (<c>[P]</c>) during active gameplay.
     /// </summary>
@@ -765,6 +787,9 @@ public partial class GameUiRoot : CanvasLayer
         _systemPausePanel = new SystemPausePanel { Name = "SystemPausePanel" };
         AddChild(_systemPausePanel);
 
+        _lootFilterPanel = new LootFilterPanel { Name = "LootFilterPanel" };
+        AddChild(_lootFilterPanel);
+
         _victoryOverlay = new ActOneVictoryOverlay { Name = "ActOneVictoryOverlay" };
         AddChild(_victoryOverlay);
 
@@ -829,6 +854,8 @@ public partial class GameUiRoot : CanvasLayer
         _systemPausePanel.OpenForgeRequested += ToggleForgePanel;
         _systemPausePanel.OpenQuestsRequested += ToggleQuestJournalPanel;
         _systemPausePanel.OpenMapRequested += ToggleWorldMapPanel;
+        _systemPausePanel.OpenLootFilterRequested += OpenLootFilterPanel;
+        _lootFilterPanel.BackRequested += ReturnFromLootFilterToSettings;
 
         _deathRecapOverlay.RespawnInTownRequested += () => GameSession.Instance?.RespawnPlayerInTown();
         _deathRecapOverlay.ReturnToTitleRequested += OnReturnToCharacterSelect;
@@ -903,6 +930,7 @@ public partial class GameUiRoot : CanvasLayer
         _npcDialoguePanel.Visible = false;
         _elderDungeonPanel.Visible = false;
         _systemPausePanel.Visible = false;
+        _lootFilterPanel.Visible = false;
         _storyOverlay.Visible = false;
         _victoryOverlay.Visible = false;
         _deathRecapOverlay.Visible = false;
@@ -919,6 +947,7 @@ public partial class GameUiRoot : CanvasLayer
             || _npcDialoguePanel.Visible
             || _elderDungeonPanel.Visible
             || _systemPausePanel.Visible
+            || _lootFilterPanel.Visible
             || _storyOverlay.Visible
             || _victoryOverlay.Visible;
     }

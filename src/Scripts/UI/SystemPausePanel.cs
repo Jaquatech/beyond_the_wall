@@ -1,5 +1,6 @@
 using System;
 using BeyondTheWall.Core.Audio;
+using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Player;
 using BeyondTheWall.Gameplay.World;
@@ -29,9 +30,11 @@ public partial class SystemPausePanel : Control
     public event Action? OpenForgeRequested;
     public event Action? OpenQuestsRequested;
     public event Action? OpenMapRequested;
+    public event Action? OpenLootFilterRequested;
 
     private Button _skillsMenuButton = null!;
     private Button _forgeMenuButton = null!;
+    private Button _lootFilterButton = null!;
     private Button? _abandonRiftButton;
     private Button _lightAutoButton = null!;
     private Button _lightDayButton = null!;
@@ -110,6 +113,15 @@ public partial class SystemPausePanel : Control
             _abandonRiftButton.Text = ChallengeDungeonService.IsVictoryReturnReady
                 ? "❖ Return from Challenge Rift → Rovakylä"
                 : "⚑ Abandon Challenge Rift → Return to Rovakylä";
+        }
+
+        if (_lootFilterButton is not null)
+        {
+            LootFilterConfig filterCfg = LootFilterService.Config;
+            _lootFilterButton.Text = filterCfg.Enabled
+                ? $"✦ Loot Filter Settings (ON • {filterCfg.Rules.Count} Rule{(filterCfg.Rules.Count == 1 ? "" : "s")})"
+                : "✦ Loot Filter Settings (OFF)";
+            UiThemeHelper.ApplyButtonTheme(_lootFilterButton, isPrimary: filterCfg.Enabled, fontSize: 13);
         }
 
         RefreshLightingButtons();
@@ -375,6 +387,15 @@ public partial class SystemPausePanel : Control
             _sfxVolumeValueLabel.Text = $"{Mathf.RoundToInt(v * 100f)}%";
         };
         camVBox.AddChild(_sfxVolumeSlider);
+
+        _lootFilterButton = new Button
+        {
+            Text = "✦ Loot Filter Settings (OFF)",
+            CustomMinimumSize = new Vector2(0f, 36f)
+        };
+        UiThemeHelper.ApplyButtonTheme(_lootFilterButton, fontSize: 13);
+        _lootFilterButton.Pressed += () => OpenLootFilterRequested?.Invoke();
+        camVBox.AddChild(_lootFilterButton);
 
         // 3. Controls & Frontier Travel Quick Reference
         var keysCard = new PanelContainer();
