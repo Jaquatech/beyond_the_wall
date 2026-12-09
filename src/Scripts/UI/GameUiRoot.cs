@@ -15,6 +15,8 @@ namespace BeyondTheWall.UI;
 public partial class GameUiRoot : CanvasLayer
 {
     private const string SelfTestFlag = "--self-test";
+    private const string SmokeGpuFlag = "--smoke-gpu";
+    private const string BenchGpuFlag = "--bench-gpu";
 
     /// <summary>
     /// Active singleton instance of <see cref="GameUiRoot"/>.
@@ -36,9 +38,11 @@ public partial class GameUiRoot : CanvasLayer
     private StoryScreenOverlay _storyOverlay = null!;
     private ActOneVictoryOverlay _victoryOverlay = null!;
     private DeathRecapOverlay _deathRecapOverlay = null!;
+    private BootSplashController _bootSplash = null!;
 
     private bool _isHeadless;
     private bool _isSelfTest;
+    private bool _isSmokeGpu;
     private bool _titleHiddenForStory;
     private bool _manualPauseActive;
     private bool _focusLostPaused;
@@ -88,6 +92,7 @@ public partial class GameUiRoot : CanvasLayer
         WireSignals();
 
         _isSelfTest = HasCommandLineFlag(SelfTestFlag);
+        _isSmokeGpu = HasCommandLineFlag(SmokeGpuFlag) || HasCommandLineFlag(BenchGpuFlag);
         bool hasActiveCharacter = GameSession.Instance?.ActiveCharacter is not null;
 
         if (_isSelfTest)
@@ -99,6 +104,10 @@ public partial class GameUiRoot : CanvasLayer
         {
             _titleOverlay.Visible = !hasActiveCharacter;
             _hudOverlay.Visible = hasActiveCharacter;
+            if (!_isSmokeGpu && !_isHeadless && !hasActiveCharacter)
+            {
+                _bootSplash.StartIntro();
+            }
         }
 
         _characterPanel.Visible = false;
@@ -141,7 +150,12 @@ public partial class GameUiRoot : CanvasLayer
     /// <inheritdoc />
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (_titleOverlay.Visible || _deathRecapOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
+        if (_bootSplash.Visible || _titleOverlay.Visible || _deathRecapOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
+        {
+            return;
+        }
+
+        if (_systemPausePanel.IsCapturingKeybind || _skillTreePanel.IsCapturingKeybind)
         {
             return;
         }
@@ -320,6 +334,13 @@ public partial class GameUiRoot : CanvasLayer
                     if (world.FindNearestTeleportSignpost(player.GlobalPosition) is { } signpost)
                     {
                         OpenWaystonePortalMap(signpost);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
+                    if (player.IsSeatedOnThrone || world.IsPlayerNearVornaThrone(player.GlobalPosition))
+                    {
+                        player.ToggleSitOnVornaThrone(world.VornaThroneSeatWorldPosition, world.VornaThroneStandWorldPosition);
                         GetViewport().SetInputAsHandled();
                         return;
                     }
@@ -648,6 +669,7 @@ public partial class GameUiRoot : CanvasLayer
         _systemPausePanel.Visible = nextState;
         if (nextState)
         {
+            _systemPausePanel.ResetToMainTab();
             _systemPausePanel.Refresh();
         }
         SyncModalAndMouseState();
@@ -801,10 +823,14 @@ public partial class GameUiRoot : CanvasLayer
 
         _titleOverlay = new TitleAndIntroOverlay { Name = "TitleAndIntroOverlay" };
         AddChild(_titleOverlay);
+
+        _bootSplash = new BootSplashController { Name = "BootSplashOverlay" };
+        AddChild(_bootSplash);
     }
 
     private void WireSignals()
     {
+        _bootSplash.Finished += SyncModalAndMouseState;
         _hudOverlay.SkillsButtonPressed += ToggleSkillTreePanel;
         _hudOverlay.ForgeButtonPressed += ToggleForgePanel;
         _hudOverlay.StashButtonPressed += ToggleTownStashPanel;
@@ -921,6 +947,8 @@ public partial class GameUiRoot : CanvasLayer
 
     private void CloseAllModalsInternal()
     {
+        _systemPausePanel.CancelKeybindCapture();
+        _skillTreePanel.CancelKeybindCapture();
         _characterPanel.Visible = false;
         _skillTreePanel.Visible = false;
         _forgePanel.Visible = false;
@@ -956,8 +984,9 @@ public partial class GameUiRoot : CanvasLayer
     {
         bool hasSession = GameSession.Instance?.ActiveCharacter is not null;
         bool deathOpen = _deathRecapOverlay.Visible;
-        bool modalOpen = _titleOverlay.Visible || deathOpen || HasAnyModalPanelOpen();
+        bool modalOpen = _bootSplash.Visible || _titleOverlay.Visible || deathOpen || HasAnyModalPanelOpen();
         bool shouldPauseWorld = !_isSelfTest
+            && !_bootSplash.Visible
             && !_titleOverlay.Visible
             && !deathOpen
             && hasSession

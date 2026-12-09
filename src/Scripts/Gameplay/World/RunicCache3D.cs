@@ -205,13 +205,13 @@ public partial class RunicCache3D : Node3D
             else if (IsMasteryChest)
             {
                 _label3D.NoDepthTest = true;
-                _label3D.Text = $"★ {DisplayTitle.ToUpperInvariant()}\n<UNSEALED! Press [E] to Open Chest>";
+                _label3D.Text = $"★ {DisplayTitle.ToUpperInvariant()}";
                 _label3D.Modulate = new Color(1.0f, 0.88f, 0.28f);
             }
             else
             {
                 _label3D.NoDepthTest = false;
-                _label3D.Text = $"◆ {DisplayTitle} (Lv {AreaLevel})\n<Press [E] to Open>";
+                _label3D.Text = $"◆ {DisplayTitle} (Lv {AreaLevel})";
                 _label3D.Modulate = new Color(0.48f, 0.94f, 1.0f);
             }
         }

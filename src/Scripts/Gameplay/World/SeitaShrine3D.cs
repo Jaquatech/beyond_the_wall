@@ -155,7 +155,7 @@ public partial class SeitaShrine3D : Node3D
         if (_label3D is not null)
         {
             _label3D.Text = ready
-                ? $"⛩ {DisplayTitle}\n<Press [E] for 90s Blessing>"
+                ? $"⛩ {DisplayTitle}"
                 : $"⛩ {DisplayTitle}\n<Recharging {Mathf.CeilToInt(_rechargeRemaining)}s>";
             _label3D.Modulate = ready ? accent : new Color(0.55f, 0.56f, 0.60f, 0.78f);
         }

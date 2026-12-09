@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using BeyondTheWall.Core.Audio;
+using BeyondTheWall.Core.Input;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Player;
@@ -9,12 +11,33 @@ using Godot;
 namespace BeyondTheWall.UI;
 
 /// <summary>
-/// Escape-triggered Nordic system pause menu offering camera angle presets,
-/// mouse sensitivity adjustment, Rovakylä Camp recall, character select return,
-/// and save-and-exit to desktop.
+/// Escape-triggered Nordic system pause &amp; settings menu organized into 4 tabs:
+/// Menu (Front Page with Navigation + Loot Filter + Save/Exit), Camera &amp; World, Sound, and Controls.
 /// </summary>
 public partial class SystemPausePanel : Control
 {
+    private enum SettingsTab
+    {
+        Main = 0,
+        Camera = 1,
+        Sound = 2,
+        Controls = 3
+    }
+
+    private sealed class KeybindRowWidgets
+    {
+        public KeybindRowWidgets(string actionName, Label nameLabel, Button bindButton)
+        {
+            ActionName = actionName;
+            NameLabel = nameLabel;
+            BindButton = bindButton;
+        }
+
+        public string ActionName { get; }
+        public Label NameLabel { get; }
+        public Button BindButton { get; }
+    }
+
     /// <summary>
     /// Raised when the player chooses to resume gameplay or closes the menu.
     /// </summary>
@@ -32,10 +55,26 @@ public partial class SystemPausePanel : Control
     public event Action? OpenMapRequested;
     public event Action? OpenLootFilterRequested;
 
+    private SettingsTab _activeTab = SettingsTab.Main;
+
+    private Button _tabMainButton = null!;
+    private Button _tabCameraButton = null!;
+    private Button _tabSoundButton = null!;
+    private Button _tabControlsButton = null!;
+
+    private Control _tabMainPage = null!;
+    private Control _tabCameraPage = null!;
+    private Control _tabSoundPage = null!;
+    private Control _tabControlsPage = null!;
+
+    private Button _charMenuButton = null!;
     private Button _skillsMenuButton = null!;
+    private Button _mapMenuButton = null!;
     private Button _forgeMenuButton = null!;
     private Button _lootFilterButton = null!;
     private Button? _abandonRiftButton;
+
+    private Button _combatCamAssistButton = null!;
     private Button _lightAutoButton = null!;
     private Button _lightDayButton = null!;
     private Button _lightDuskButton = null!;
@@ -47,8 +86,23 @@ public partial class SystemPausePanel : Control
     private Label _usvaMistValueLabel = null!;
     private HSlider _sensitivitySlider = null!;
     private Label _sensitivityValueLabel = null!;
+
+    private HSlider _masterVolumeSlider = null!;
+    private Label _masterVolumeValueLabel = null!;
+    private HSlider _musicVolumeSlider = null!;
+    private Label _musicVolumeValueLabel = null!;
     private HSlider _sfxVolumeSlider = null!;
     private Label _sfxVolumeValueLabel = null!;
+
+    private Label _controlsStatusLabel = null!;
+    private readonly List<KeybindRowWidgets> _keybindRows = new();
+    private string? _capturingActionName;
+    private ulong _captureStartFrame;
+
+    /// <summary>
+    /// True while the Controls tab is waiting for the user to press a key or mouse button.
+    /// </summary>
+    public bool IsCapturingKeybind => !string.IsNullOrWhiteSpace(_capturingActionName);
 
     /// <inheritdoc />
     public override void _Ready()
@@ -57,11 +111,90 @@ public partial class SystemPausePanel : Control
         MouseFilter = MouseFilterEnum.Stop;
 
         BuildLayout();
+        if (InputDeviceManager.Instance is { } input)
+        {
+            input.BindingsChanged += OnBindingsChanged;
+        }
         Refresh();
     }
 
+    /// <inheritdoc />
+    public override void _ExitTree()
+    {
+        if (InputDeviceManager.Instance is { } input)
+        {
+            input.BindingsChanged -= OnBindingsChanged;
+        }
+    }
+
+    /// <inheritdoc />
+    public override void _Input(InputEvent @event)
+    {
+        if (!Visible || !IsCapturingKeybind)
+        {
+            return;
+        }
+
+        if (Engine.GetProcessFrames() == _captureStartFrame)
+        {
+            return;
+        }
+
+        if (@event is InputEventKey keyEv)
+        {
+            if (!keyEv.Pressed || keyEv.Echo)
+            {
+                return;
+            }
+
+            if (keyEv.Keycode == Key.Escape)
+            {
+                _capturingActionName = null;
+                SetControlsStatus("Rebinding cancelled.", UiThemeHelper.MutedText);
+                RefreshControlsRows();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            HandleCapturedBindingEvent(keyEv);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event is InputEventMouseButton mbEv && mbEv.Pressed)
+        {
+            HandleCapturedBindingEvent(mbEv);
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
     /// <summary>
-    /// Synchronizes UI controls such as camera mouse sensitivity from the active camera rig.
+    /// Cancels any active keybinding capture prompt.
+    /// </summary>
+    public void CancelKeybindCapture()
+    {
+        if (!IsCapturingKeybind)
+        {
+            return;
+        }
+
+        _capturingActionName = null;
+        SetControlsStatus("Click any binding to reassign. Duplicate keys are rejected.", UiThemeHelper.MutedText);
+        RefreshControlsRows();
+    }
+
+    /// <summary>
+    /// Resets the selected tab back to the front Menu tab (called when opening <c>[Esc]</c>).
+    /// </summary>
+    public void ResetToMainTab()
+    {
+        _capturingActionName = null;
+        SelectTab(SettingsTab.Main);
+        SetControlsStatus("Click any binding to reassign. Duplicate keys are rejected.", UiThemeHelper.MutedText);
+    }
+
+    /// <summary>
+    /// Synchronizes UI controls across all tabs from active camera, world, audio, loot filter, and input state.
     /// </summary>
     public void Refresh()
     {
@@ -81,19 +214,48 @@ public partial class SystemPausePanel : Control
             _usvaMistValueLabel.Text = $"{Mathf.RoundToInt(mist * 100f)}%";
         }
 
-        float sfxVol = Mathf.Clamp(NordicAudioService.Instance?.MasterVolume ?? 0.72f, 0f, 1f);
+        float masterVol = Mathf.Clamp(NordicAudioService.Instance?.MasterVolume ?? 0.76f, 0f, 1f);
+        _masterVolumeSlider?.SetValueNoSignal(masterVol);
+        if (_masterVolumeValueLabel is not null)
+        {
+            _masterVolumeValueLabel.Text = $"{Mathf.RoundToInt(masterVol * 100f)}%";
+        }
+
+        float musicVol = Mathf.Clamp(NordicAudioService.Instance?.MusicVolume ?? 1.0f, 0f, 1f);
+        _musicVolumeSlider?.SetValueNoSignal(musicVol);
+        if (_musicVolumeValueLabel is not null)
+        {
+            _musicVolumeValueLabel.Text = $"{Mathf.RoundToInt(musicVol * 100f)}%";
+        }
+
+        float sfxVol = Mathf.Clamp(NordicAudioService.Instance?.SfxVolume ?? 1.0f, 0f, 1f);
         _sfxVolumeSlider?.SetValueNoSignal(sfxVol);
         if (_sfxVolumeValueLabel is not null)
         {
             _sfxVolumeValueLabel.Text = $"{Mathf.RoundToInt(sfxVol * 100f)}%";
         }
 
+        InputDeviceManager? inputMgr = InputDeviceManager.Instance;
+        string charGlyph = inputMgr?.GetPromptGlyph("toggle_character") ?? "[C]";
+        string skillGlyph = inputMgr?.GetPromptGlyph("toggle_skills") ?? "[K]";
+        string mapGlyph = inputMgr?.GetPromptGlyph("toggle_map") ?? "[M]";
+
+        if (_charMenuButton is not null)
+        {
+            _charMenuButton.Text = $"Character & Gear {charGlyph}";
+        }
+
+        if (_mapMenuButton is not null)
+        {
+            _mapMenuButton.Text = $"World Map {mapGlyph}";
+        }
+
         int unspent = GameSession.Instance?.ActiveCharacter?.UnspentSkillPoints ?? 0;
         if (_skillsMenuButton is not null)
         {
             _skillsMenuButton.Text = unspent > 0
-                ? $"Skill Tree [K] (+{unspent} Pt!)"
-                : "Skill Tree [K]";
+                ? $"Skill Tree {skillGlyph} (+{unspent} Pt!)"
+                : $"Skill Tree {skillGlyph}";
             UiThemeHelper.ApplyButtonTheme(_skillsMenuButton, isPrimary: unspent > 0, fontSize: 14);
         }
 
@@ -121,10 +283,131 @@ public partial class SystemPausePanel : Control
             _lootFilterButton.Text = filterCfg.Enabled
                 ? $"✦ Loot Filter Settings (ON • {filterCfg.Rules.Count} Rule{(filterCfg.Rules.Count == 1 ? "" : "s")})"
                 : "✦ Loot Filter Settings (OFF)";
-            UiThemeHelper.ApplyButtonTheme(_lootFilterButton, isPrimary: filterCfg.Enabled, fontSize: 13);
+            UiThemeHelper.ApplyButtonTheme(_lootFilterButton, isPrimary: filterCfg.Enabled, fontSize: 14);
         }
 
         RefreshLightingButtons();
+        RefreshCombatAssistButton();
+        RefreshControlsRows();
+        UpdateTabButtonHighlights();
+    }
+
+    private void OnBindingsChanged()
+    {
+        if (!IsCapturingKeybind)
+        {
+            RefreshControlsRows();
+        }
+
+        if (Visible)
+        {
+            InputDeviceManager? inputMgr = InputDeviceManager.Instance;
+            if (_charMenuButton is not null)
+            {
+                _charMenuButton.Text = $"Character & Gear {inputMgr?.GetPromptGlyph("toggle_character") ?? "[C]"}";
+            }
+            if (_mapMenuButton is not null)
+            {
+                _mapMenuButton.Text = $"World Map {inputMgr?.GetPromptGlyph("toggle_map") ?? "[M]"}";
+            }
+            if (_skillsMenuButton is not null)
+            {
+                int unspent = GameSession.Instance?.ActiveCharacter?.UnspentSkillPoints ?? 0;
+                string skillGlyph = inputMgr?.GetPromptGlyph("toggle_skills") ?? "[K]";
+                _skillsMenuButton.Text = unspent > 0
+                    ? $"Skill Tree {skillGlyph} (+{unspent} Pt!)"
+                    : $"Skill Tree {skillGlyph}";
+            }
+        }
+    }
+
+    private void HandleCapturedBindingEvent(InputEvent captured)
+    {
+        if (string.IsNullOrWhiteSpace(_capturingActionName))
+        {
+            return;
+        }
+
+        string targetAction = _capturingActionName;
+        _capturingActionName = null;
+
+        InputDeviceManager? inputMgr = InputDeviceManager.Instance;
+        if (inputMgr is null)
+        {
+            SetControlsStatus("Input manager unavailable.", UiThemeHelper.DangerRed);
+            RefreshControlsRows();
+            return;
+        }
+
+        if (inputMgr.TryRebindAction(targetAction, captured, out string errorMsg))
+        {
+            string displayName = inputMgr.GetActionDisplayName(targetAction);
+            string newGlyph = inputMgr.GetPromptGlyph(targetAction, InputDeviceType.KeyboardMouse);
+            SetControlsStatus($"✓ Bound {displayName} to {newGlyph}.", UiThemeHelper.SuccessGreen);
+        }
+        else
+        {
+            SetControlsStatus($"⚠ {errorMsg}", UiThemeHelper.DangerRed);
+        }
+
+        RefreshControlsRows();
+    }
+
+    private void SelectTab(SettingsTab tab)
+    {
+        _activeTab = tab;
+        CancelKeybindCapture();
+
+        if (_tabMainPage is not null)
+        {
+            _tabMainPage.Visible = tab == SettingsTab.Main;
+        }
+        if (_tabCameraPage is not null)
+        {
+            _tabCameraPage.Visible = tab == SettingsTab.Camera;
+        }
+        if (_tabSoundPage is not null)
+        {
+            _tabSoundPage.Visible = tab == SettingsTab.Sound;
+        }
+        if (_tabControlsPage is not null)
+        {
+            _tabControlsPage.Visible = tab == SettingsTab.Controls;
+        }
+
+        UpdateTabButtonHighlights();
+    }
+
+    private void UpdateTabButtonHighlights()
+    {
+        if (_tabMainButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_tabMainButton, isPrimary: _activeTab == SettingsTab.Main, fontSize: 13);
+        }
+        if (_tabCameraButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_tabCameraButton, isPrimary: _activeTab == SettingsTab.Camera, fontSize: 13);
+        }
+        if (_tabSoundButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_tabSoundButton, isPrimary: _activeTab == SettingsTab.Sound, fontSize: 13);
+        }
+        if (_tabControlsButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_tabControlsButton, isPrimary: _activeTab == SettingsTab.Controls, fontSize: 13);
+        }
+    }
+
+    private void RefreshCombatAssistButton()
+    {
+        if (_combatCamAssistButton is null)
+        {
+            return;
+        }
+
+        bool enabled = ThirdPersonCameraRig.Instance?.CombatCameraAssistEnabled ?? true;
+        _combatCamAssistButton.Text = enabled ? "✦ Combat Auto-Camera: ON" : "Combat Auto-Camera: OFF";
+        UiThemeHelper.ApplyButtonTheme(_combatCamAssistButton, isPrimary: enabled, fontSize: 12);
     }
 
     private void RefreshLightingButtons()
@@ -162,6 +445,38 @@ public partial class SystemPausePanel : Control
         }
     }
 
+    private void RefreshControlsRows()
+    {
+        InputDeviceManager? inputMgr = InputDeviceManager.Instance;
+        foreach (KeybindRowWidgets row in _keybindRows)
+        {
+            row.NameLabel.Text = inputMgr?.GetActionDisplayName(row.ActionName) ?? row.ActionName;
+            bool isCapturing = string.Equals(_capturingActionName, row.ActionName, StringComparison.Ordinal);
+            if (isCapturing)
+            {
+                row.BindButton.Text = "Press Key / Mouse...";
+                UiThemeHelper.ApplyButtonTheme(row.BindButton, isPrimary: true, fontSize: 12);
+            }
+            else
+            {
+                string glyph = inputMgr?.GetPromptGlyph(row.ActionName, InputDeviceType.KeyboardMouse) ?? "[?]";
+                row.BindButton.Text = glyph;
+                UiThemeHelper.ApplyButtonTheme(row.BindButton, isPrimary: false, fontSize: 13);
+            }
+        }
+    }
+
+    private void SetControlsStatus(string message, Color color)
+    {
+        if (_controlsStatusLabel is null)
+        {
+            return;
+        }
+
+        _controlsStatusLabel.Text = message;
+        _controlsStatusLabel.AddThemeColorOverride("font_color", color);
+    }
+
     private void BuildLayout()
     {
         var scrim = new ColorRect
@@ -181,18 +496,18 @@ public partial class SystemPausePanel : Control
 
         var panel = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(640f, 0f)
+            CustomMinimumSize = new Vector2(680f, 0f)
         };
         panel.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 26, 20));
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.BronzeBorder, 2, 6, 24, 18));
         center.AddChild(panel);
 
         var rootVBox = new VBoxContainer();
-        rootVBox.AddThemeConstantOverride("separation", 12);
+        rootVBox.AddThemeConstantOverride("separation", 10);
         panel.AddChild(rootVBox);
 
-        Label titleLabel = UiThemeHelper.CreateSectionHeader("BEYOND THE WALL — SYSTEM & HERO MENU", 20);
+        Label titleLabel = UiThemeHelper.CreateSectionHeader("BEYOND THE WALL — SYSTEM & SETTINGS", 20);
         titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
         rootVBox.AddChild(titleLabel);
 
@@ -201,36 +516,65 @@ public partial class SystemPausePanel : Control
             ArtResPath = UiThemeHelper.TitleKeyArtPath,
             FrameColor = UiThemeHelper.GoldAccent,
             BottomScrimFraction = 0.25f,
-            CustomMinimumSize = new Vector2(0f, 86f),
+            CustomMinimumSize = new Vector2(0f, 68f),
             MouseFilter = MouseFilterEnum.Ignore
         };
         rootVBox.AddChild(pauseArtBanner);
 
+        // Horizontal Settings Tab Bar
+        var tabBar = new HBoxContainer();
+        tabBar.AddThemeConstantOverride("separation", 8);
+        rootVBox.AddChild(tabBar);
+
+        _tabMainButton = CreateTabButton("❖ Menu", SettingsTab.Main);
+        _tabCameraButton = CreateTabButton("◎ Camera & World", SettingsTab.Camera);
+        _tabSoundButton = CreateTabButton("♪ Sound", SettingsTab.Sound);
+        _tabControlsButton = CreateTabButton("⌨ Controls", SettingsTab.Controls);
+        tabBar.AddChild(_tabMainButton);
+        tabBar.AddChild(_tabCameraButton);
+        tabBar.AddChild(_tabSoundButton);
+        tabBar.AddChild(_tabControlsButton);
+
         rootVBox.AddChild(UiThemeHelper.CreateDivider(UiThemeHelper.GoldAccent, 2f));
+
+        BuildMainTab(rootVBox);
+        BuildCameraTab(rootVBox);
+        BuildSoundTab(rootVBox);
+        BuildControlsTab(rootVBox);
+
+        SelectTab(SettingsTab.Main);
+    }
+
+    private void BuildMainTab(VBoxContainer parent)
+    {
+        var page = new VBoxContainer();
+        page.AddThemeConstantOverride("separation", 10);
+        parent.AddChild(page);
+        _tabMainPage = page;
 
         // 1. Resume Adventure ([Esc])
         var resumeButton = new Button
         {
             Text = "Resume Adventure ([Esc])",
-            CustomMinimumSize = new Vector2(0f, 42f)
+            CustomMinimumSize = new Vector2(0f, 44f)
         };
         UiThemeHelper.ApplyButtonTheme(resumeButton, isPrimary: true, fontSize: 16);
         resumeButton.Pressed += () => ResumeRequested?.Invoke();
-        rootVBox.AddChild(resumeButton);
+        page.AddChild(resumeButton);
 
-        // 2. Full Hero & Frontier Navigation Menu (replaces cluttered HUD top-right buttons)
+        // 2. Hero & Frontier Navigation Panels
         var navCard = new PanelContainer();
         navCard.AddThemeStyleboxOverride(
             "panel",
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.BronzeBorder, 1, 4, 14, 12));
-        rootVBox.AddChild(navCard);
+        page.AddChild(navCard);
 
         var navVBox = new VBoxContainer();
         navVBox.AddThemeConstantOverride("separation", 8);
         navCard.AddChild(navVBox);
 
         navVBox.AddChild(UiThemeHelper.CreateStyledLabel(
-            "HERO & FRONTIER PANELS  (Also accessible anytime via Keyboard Hotkeys)",
+            "HERO & FRONTIER PANELS  (Also accessible anytime via Hotkeys)",
             UiThemeHelper.GoldAccent,
             12));
 
@@ -238,8 +582,8 @@ public partial class SystemPausePanel : Control
         navRow1.AddThemeConstantOverride("separation", 8);
         navVBox.AddChild(navRow1);
 
-        var charBtn = CreateNavButton("Character & Gear [C]", () => OpenCharacterRequested?.Invoke());
-        navRow1.AddChild(charBtn);
+        _charMenuButton = CreateNavButton("Character & Gear [C]", () => OpenCharacterRequested?.Invoke());
+        navRow1.AddChild(_charMenuButton);
 
         _skillsMenuButton = CreateNavButton("Skill Tree [K]", () => OpenSkillsRequested?.Invoke());
         navRow1.AddChild(_skillsMenuButton);
@@ -251,18 +595,84 @@ public partial class SystemPausePanel : Control
         navRow2.AddThemeConstantOverride("separation", 8);
         navVBox.AddChild(navRow2);
 
-        var mapBtn = CreateNavButton("World Map [M]", () => OpenMapRequested?.Invoke());
-        navRow2.AddChild(mapBtn);
+        _mapMenuButton = CreateNavButton("World Map [M]", () => OpenMapRequested?.Invoke());
+        navRow2.AddChild(_mapMenuButton);
 
         _forgeMenuButton = CreateNavButton("Blacksmith Forge [F]", () => OpenForgeRequested?.Invoke());
         navRow2.AddChild(_forgeMenuButton);
 
-        // 2. Camera Angle Presets & Sensitivity
+        // 3. Loot Filter right on the Front Page for instant access
+        var filterCard = new PanelContainer();
+        filterCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 10));
+        page.AddChild(filterCard);
+
+        var filterVBox = new VBoxContainer();
+        filterVBox.AddThemeConstantOverride("separation", 6);
+        filterCard.AddChild(filterVBox);
+
+        filterVBox.AddChild(UiThemeHelper.CreateStyledLabel(
+            "LOOT FILTER & GROUND DROPS",
+            UiThemeHelper.PaleGoldText,
+            12));
+
+        _lootFilterButton = new Button
+        {
+            Text = "✦ Loot Filter Settings (OFF)",
+            CustomMinimumSize = new Vector2(0f, 40f)
+        };
+        UiThemeHelper.ApplyButtonTheme(_lootFilterButton, fontSize: 14);
+        _lootFilterButton.Pressed += () => OpenLootFilterRequested?.Invoke();
+        filterVBox.AddChild(_lootFilterButton);
+
+        // 4. Rift Abandon + Character Select + Save & Exit
+        _abandonRiftButton = new Button
+        {
+            Text = "⚑ Abandon Challenge Rift → Return to Rovakylä",
+            CustomMinimumSize = new Vector2(0f, 40f),
+            Visible = ChallengeDungeonService.IsPlayerInsideDungeon
+        };
+        UiThemeHelper.ApplyButtonTheme(_abandonRiftButton, isDanger: true, fontSize: 14);
+        _abandonRiftButton.Pressed += OnAbandonRiftPressed;
+        page.AddChild(_abandonRiftButton);
+
+        var charSelectButton = new Button
+        {
+            Text = "Save & Return to Character Select",
+            CustomMinimumSize = new Vector2(0f, 40f)
+        };
+        UiThemeHelper.ApplyButtonTheme(charSelectButton, fontSize: 15);
+        charSelectButton.Pressed += OnReturnToCharacterSelectPressed;
+        page.AddChild(charSelectButton);
+
+        page.AddChild(UiThemeHelper.CreateDivider());
+
+        var exitButton = new Button
+        {
+            Text = "Save & Exit to Desktop",
+            CustomMinimumSize = new Vector2(0f, 44f)
+        };
+        UiThemeHelper.ApplyButtonTheme(exitButton, isDanger: true, fontSize: 15);
+        exitButton.AddThemeStyleboxOverride(
+            "normal",
+            UiThemeHelper.CreateButtonStyle(new Color(0.26f, 0.07f, 0.08f, 0.98f), UiThemeHelper.GoldAccent, 2));
+        exitButton.Pressed += OnSaveAndExitPressed;
+        page.AddChild(exitButton);
+    }
+
+    private void BuildCameraTab(VBoxContainer parent)
+    {
+        var page = new VBoxContainer { Visible = false };
+        page.AddThemeConstantOverride("separation", 10);
+        parent.AddChild(page);
+        _tabCameraPage = page;
+
         var cameraCard = new PanelContainer();
         cameraCard.AddThemeStyleboxOverride(
             "panel",
             UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 14, 12));
-        rootVBox.AddChild(cameraCard);
+        page.AddChild(cameraCard);
 
         var camVBox = new VBoxContainer();
         camVBox.AddThemeConstantOverride("separation", 10);
@@ -278,6 +688,57 @@ public partial class SystemPausePanel : Control
         presetsRow.AddChild(CreatePresetButton("Balanced Third-Person", -35f, 11.0f));
         presetsRow.AddChild(CreatePresetButton("Close Action View", -20f, 6.8f));
 
+        var assistRow = new HBoxContainer();
+        assistRow.AddThemeConstantOverride("separation", 10);
+        camVBox.AddChild(assistRow);
+
+        _combatCamAssistButton = new Button
+        {
+            CustomMinimumSize = new Vector2(215f, 34f)
+        };
+        _combatCamAssistButton.Pressed += () =>
+        {
+            if (ThirdPersonCameraRig.Instance is { } rig)
+            {
+                rig.CombatCameraAssistEnabled = !rig.CombatCameraAssistEnabled;
+            }
+            RefreshCombatAssistButton();
+        };
+        assistRow.AddChild(_combatCamAssistButton);
+
+        Label assistHint = UiThemeHelper.CreateStyledLabel(
+            "Turns gently toward attackers • [Tab] / Middle-Click to Lock",
+            UiThemeHelper.MutedText,
+            12,
+            wrap: true);
+        assistHint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        assistHint.VerticalAlignment = VerticalAlignment.Center;
+        assistRow.AddChild(assistHint);
+
+        var sensHeaderRow = new HBoxContainer();
+        sensHeaderRow.AddThemeConstantOverride("separation", 10);
+        camVBox.AddChild(sensHeaderRow);
+
+        Label sensLabel = UiThemeHelper.CreateStyledLabel("Camera Mouse Sensitivity", UiThemeHelper.ParchmentText, 13);
+        sensLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        sensHeaderRow.AddChild(sensLabel);
+
+        _sensitivityValueLabel = UiThemeHelper.CreateStyledLabel("0.70x", UiThemeHelper.GoldAccent, 13);
+        sensHeaderRow.AddChild(_sensitivityValueLabel);
+
+        _sensitivitySlider = new HSlider
+        {
+            MinValue = 0.4,
+            MaxValue = 2.2,
+            Step = 0.05,
+            Value = 0.70,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 22f)
+        };
+        _sensitivitySlider.ValueChanged += OnSensitivityChanged;
+        camVBox.AddChild(_sensitivitySlider);
+
+        camVBox.AddChild(UiThemeHelper.CreateDivider());
         camVBox.AddChild(UiThemeHelper.CreateStyledLabel("Lapland Sky & Sun / Moon Lighting", UiThemeHelper.PaleGoldText, 14));
 
         var lightRow = new HBoxContainer();
@@ -333,121 +794,253 @@ public partial class SystemPausePanel : Control
             _usvaMistValueLabel.Text = $"{Mathf.RoundToInt(m * 100f)}%";
         };
         camVBox.AddChild(_usvaMistSlider);
+    }
 
-        var sensHeaderRow = new HBoxContainer();
-        sensHeaderRow.AddThemeConstantOverride("separation", 10);
-        camVBox.AddChild(sensHeaderRow);
+    private void BuildSoundTab(VBoxContainer parent)
+    {
+        var page = new VBoxContainer { Visible = false };
+        page.AddThemeConstantOverride("separation", 10);
+        parent.AddChild(page);
+        _tabSoundPage = page;
 
-        Label sensLabel = UiThemeHelper.CreateStyledLabel("Camera Mouse Sensitivity", UiThemeHelper.ParchmentText, 13);
-        sensLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        sensHeaderRow.AddChild(sensLabel);
-
-        _sensitivityValueLabel = UiThemeHelper.CreateStyledLabel("0.70x", UiThemeHelper.GoldAccent, 13);
-        sensHeaderRow.AddChild(_sensitivityValueLabel);
-
-        _sensitivitySlider = new HSlider
-        {
-            MinValue = 0.4,
-            MaxValue = 2.2,
-            Step = 0.05,
-            Value = 0.70,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 22f)
-        };
-        _sensitivitySlider.ValueChanged += OnSensitivityChanged;
-        camVBox.AddChild(_sensitivitySlider);
-
-        var volHeaderRow = new HBoxContainer();
-        volHeaderRow.AddThemeConstantOverride("separation", 10);
-        camVBox.AddChild(volHeaderRow);
-
-        Label volLabel = UiThemeHelper.CreateStyledLabel("Sound Effects Volume (SFX)", UiThemeHelper.ParchmentText, 13);
-        volLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        volHeaderRow.AddChild(volLabel);
-
-        _sfxVolumeValueLabel = UiThemeHelper.CreateStyledLabel("72%", UiThemeHelper.GoldAccent, 13);
-        volHeaderRow.AddChild(_sfxVolumeValueLabel);
-
-        _sfxVolumeSlider = new HSlider
-        {
-            MinValue = 0.0,
-            MaxValue = 1.0,
-            Step = 0.05,
-            Value = 0.72,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0f, 22f)
-        };
-        _sfxVolumeSlider.ValueChanged += val =>
-        {
-            float v = (float)val;
-            if (NordicAudioService.Instance is { } audio)
-            {
-                audio.MasterVolume = v;
-            }
-            _sfxVolumeValueLabel.Text = $"{Mathf.RoundToInt(v * 100f)}%";
-        };
-        camVBox.AddChild(_sfxVolumeSlider);
-
-        _lootFilterButton = new Button
-        {
-            Text = "✦ Loot Filter Settings (OFF)",
-            CustomMinimumSize = new Vector2(0f, 36f)
-        };
-        UiThemeHelper.ApplyButtonTheme(_lootFilterButton, fontSize: 13);
-        _lootFilterButton.Pressed += () => OpenLootFilterRequested?.Invoke();
-        camVBox.AddChild(_lootFilterButton);
-
-        // 3. Controls & Frontier Travel Quick Reference
-        var keysCard = new PanelContainer();
-        keysCard.AddThemeStyleboxOverride(
+        var soundCard = new PanelContainer();
+        soundCard.AddThemeStyleboxOverride(
             "panel",
-            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.IronBorder, 1, 4, 12, 9));
-        rootVBox.AddChild(keysCard);
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 16, 14));
+        page.AddChild(soundCard);
 
-        Label keysLabel = UiThemeHelper.CreateStyledLabel(
-            "CONTROLS:  [WASD] Move  •  [Shift] Dodge / Reindeer Gallop  •  [Space] Jump  •  [R] Potion  •  [Z] Reindeer Mount\n" +
-            "[E] Talk / Open Cache / Signpost / Portal  •  [B] Town Strongbox  •  [V] Town Portal  •  [F] Town Forge  •  [G] FPS Graph",
+        var soundVBox = new VBoxContainer();
+        soundVBox.AddThemeConstantOverride("separation", 12);
+        soundCard.AddChild(soundVBox);
+
+        soundVBox.AddChild(UiThemeHelper.CreateStyledLabel("NORDIC AUDIO MIXER", UiThemeHelper.PaleGoldText, 15));
+
+        (_masterVolumeSlider, _masterVolumeValueLabel) = CreateVolumeSliderRow(
+            soundVBox,
+            "Master Volume",
+            0.76f,
+            val =>
+            {
+                if (NordicAudioService.Instance is { } audio)
+                {
+                    audio.MasterVolume = val;
+                }
+            });
+
+        (_musicVolumeSlider, _musicVolumeValueLabel) = CreateVolumeSliderRow(
+            soundVBox,
+            "Nordic Score & Zone Music",
+            1.0f,
+            val =>
+            {
+                if (NordicAudioService.Instance is { } audio)
+                {
+                    audio.MusicVolume = val;
+                }
+            });
+
+        (_sfxVolumeSlider, _sfxVolumeValueLabel) = CreateVolumeSliderRow(
+            soundVBox,
+            "Combat SFX, Ambient Wind & Hearth",
+            1.0f,
+            val =>
+            {
+                if (NordicAudioService.Instance is { } audio)
+                {
+                    audio.SfxVolume = val;
+                }
+            });
+
+        soundVBox.AddChild(UiThemeHelper.CreateDivider());
+
+        var testBtn = new Button
+        {
+            Text = "♪ Test Sound Effect",
+            CustomMinimumSize = new Vector2(0f, 38f)
+        };
+        UiThemeHelper.ApplyButtonTheme(testBtn, fontSize: 13);
+        testBtn.Pressed += () => NordicAudioService.Play(NordicSfxKind.LootDropPing, 0.9f, 0.02f);
+        soundVBox.AddChild(testBtn);
+    }
+
+    private void BuildControlsTab(VBoxContainer parent)
+    {
+        var page = new VBoxContainer { Visible = false };
+        page.AddThemeConstantOverride("separation", 8);
+        parent.AddChild(page);
+        _tabControlsPage = page;
+
+        var statusPanel = new PanelContainer();
+        statusPanel.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, UiThemeHelper.BronzeBorder, 1, 4, 10, 8));
+        page.AddChild(statusPanel);
+
+        _controlsStatusLabel = UiThemeHelper.CreateStyledLabel(
+            "Click any binding to reassign. Duplicate keys are rejected.",
+            UiThemeHelper.MutedText,
+            13,
+            wrap: true);
+        _controlsStatusLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        statusPanel.AddChild(_controlsStatusLabel);
+
+        var listCard = new PanelContainer();
+        listCard.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.PanelDarkBg, UiThemeHelper.IronBorder, 1, 4, 12, 10));
+        page.AddChild(listCard);
+
+        var scroll = new ScrollContainer
+        {
+            CustomMinimumSize = new Vector2(0f, 300f),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        listCard.AddChild(scroll);
+
+        var rowsVBox = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        rowsVBox.AddThemeConstantOverride("separation", 6);
+        scroll.AddChild(rowsVBox);
+
+        string currentCat = string.Empty;
+        foreach (RebindableActionInfo info in InputDeviceManager.RebindableActions)
+        {
+            if (!string.Equals(currentCat, info.Category, StringComparison.Ordinal))
+            {
+                currentCat = info.Category;
+                string catHeader = currentCat switch
+                {
+                    "Skills" => "ACTIVE SKILLS & ABILITIES",
+                    "Combat" => "COMBAT & MOVEMENT",
+                    "Panels" => "UI PANELS",
+                    _ => currentCat.ToUpperInvariant()
+                };
+                if (_keybindRows.Count > 0)
+                {
+                    rowsVBox.AddChild(UiThemeHelper.CreateDivider());
+                }
+                rowsVBox.AddChild(UiThemeHelper.CreateStyledLabel(catHeader, UiThemeHelper.GoldAccent, 12));
+            }
+
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 10);
+            rowsVBox.AddChild(row);
+
+            Label actionLabel = UiThemeHelper.CreateStyledLabel(info.DefaultDisplayName, UiThemeHelper.ParchmentText, 13);
+            actionLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            actionLabel.VerticalAlignment = VerticalAlignment.Center;
+            row.AddChild(actionLabel);
+
+            string capturedAction = info.ActionName;
+            var bindBtn = new Button
+            {
+                Text = "[?]",
+                CustomMinimumSize = new Vector2(180f, 32f)
+            };
+            UiThemeHelper.ApplyButtonTheme(bindBtn, fontSize: 13);
+            bindBtn.Pressed += () => BeginRebindCapture(capturedAction);
+            row.AddChild(bindBtn);
+
+            _keybindRows.Add(new KeybindRowWidgets(capturedAction, actionLabel, bindBtn));
+        }
+
+        Label fixedHint = UiThemeHelper.CreateStyledLabel(
+            "Fixed Keys: [WASD] Move • [E] Interact • [Tab]/[MMB] Lock Target • [F] Forge • [B] Stash • [V] Portal • [J] Quests • [Esc] Menu",
             UiThemeHelper.MutedText,
             11,
             wrap: true);
-        keysLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        keysCard.AddChild(keysLabel);
+        fixedHint.HorizontalAlignment = HorizontalAlignment.Center;
+        page.AddChild(fixedHint);
 
-        // 4a. Emergency Rift Retreat when inside an active Challenge Rift
-        _abandonRiftButton = new Button
+        var footerRow = new HBoxContainer();
+        footerRow.AddThemeConstantOverride("separation", 10);
+        page.AddChild(footerRow);
+
+        var resetBtn = new Button
         {
-            Text = "⚑ Abandon Challenge Rift → Return to Rovakylä",
-            CustomMinimumSize = new Vector2(0f, 40f),
-            Visible = ChallengeDungeonService.IsPlayerInsideDungeon
+            Text = "Reset Controls to Defaults",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f)
         };
-        UiThemeHelper.ApplyButtonTheme(_abandonRiftButton, isDanger: true, fontSize: 14);
-        _abandonRiftButton.Pressed += OnAbandonRiftPressed;
-        rootVBox.AddChild(_abandonRiftButton);
-
-        // 4b. Save & Return to Character Select
-        var charSelectButton = new Button
+        UiThemeHelper.ApplyButtonTheme(resetBtn, fontSize: 13);
+        resetBtn.Pressed += () =>
         {
-            Text = "Save & Return to Character Select",
-            CustomMinimumSize = new Vector2(0f, 40f)
+            _capturingActionName = null;
+            InputDeviceManager.Instance?.ResetAllBindingsToDefaults();
+            SetControlsStatus("✓ Controls restored to defaults.", UiThemeHelper.SuccessGreen);
+            RefreshControlsRows();
         };
-        UiThemeHelper.ApplyButtonTheme(charSelectButton, fontSize: 15);
-        charSelectButton.Pressed += OnReturnToCharacterSelectPressed;
-        rootVBox.AddChild(charSelectButton);
+        footerRow.AddChild(resetBtn);
 
-        rootVBox.AddChild(UiThemeHelper.CreateDivider());
-
-        // 5. Save & Exit to Desktop (crimson/gold)
-        var exitButton = new Button
+        var backMenuBtn = new Button
         {
-            Text = "Save & Exit to Desktop",
-            CustomMinimumSize = new Vector2(0f, 44f)
+            Text = "← Back to Menu",
+            CustomMinimumSize = new Vector2(160f, 36f)
         };
-        UiThemeHelper.ApplyButtonTheme(exitButton, isDanger: true, fontSize: 15);
-        exitButton.AddThemeStyleboxOverride(
-            "normal",
-            UiThemeHelper.CreateButtonStyle(new Color(0.26f, 0.07f, 0.08f, 0.98f), UiThemeHelper.GoldAccent, 2));
-        exitButton.Pressed += OnSaveAndExitPressed;
-        rootVBox.AddChild(exitButton);
+        UiThemeHelper.ApplyButtonTheme(backMenuBtn, fontSize: 13);
+        backMenuBtn.Pressed += () => SelectTab(SettingsTab.Main);
+        footerRow.AddChild(backMenuBtn);
+    }
+
+    private void BeginRebindCapture(string actionName)
+    {
+        _capturingActionName = actionName;
+        _captureStartFrame = Engine.GetProcessFrames();
+        string displayName = InputDeviceManager.Instance?.GetActionDisplayName(actionName) ?? actionName;
+        SetControlsStatus($"Listening for {displayName}: press any key or mouse button... ([Esc] to cancel)", UiThemeHelper.GoldAccent);
+        RefreshControlsRows();
+    }
+
+    private Button CreateTabButton(string label, SettingsTab targetTab)
+    {
+        var button = new Button
+        {
+            Text = label,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 36f)
+        };
+        UiThemeHelper.ApplyButtonTheme(button, isPrimary: _activeTab == targetTab, fontSize: 13);
+        button.Pressed += () => SelectTab(targetTab);
+        return button;
+    }
+
+    private static (HSlider Slider, Label ValueLabel) CreateVolumeSliderRow(
+        VBoxContainer container,
+        string labelText,
+        float initialValue,
+        Action<float> onChanged)
+    {
+        var headerRow = new HBoxContainer();
+        headerRow.AddThemeConstantOverride("separation", 10);
+        container.AddChild(headerRow);
+
+        Label title = UiThemeHelper.CreateStyledLabel(labelText, UiThemeHelper.ParchmentText, 13);
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        headerRow.AddChild(title);
+
+        Label valueLabel = UiThemeHelper.CreateStyledLabel($"{Mathf.RoundToInt(initialValue * 100f)}%", UiThemeHelper.GoldAccent, 13);
+        headerRow.AddChild(valueLabel);
+
+        var slider = new HSlider
+        {
+            MinValue = 0.0,
+            MaxValue = 1.0,
+            Step = 0.02,
+            Value = initialValue,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 22f)
+        };
+        slider.ValueChanged += val =>
+        {
+            float f = (float)val;
+            onChanged(f);
+            valueLabel.Text = $"{Mathf.RoundToInt(f * 100f)}%";
+        };
+        container.AddChild(slider);
+
+        return (slider, valueLabel);
     }
 
     private static Button CreateNavButton(string label, Action onClick)

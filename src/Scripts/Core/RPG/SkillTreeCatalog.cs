@@ -424,7 +424,7 @@ public static class SkillTreeCatalog
             },
             "war_hammer_ancients" => new[]
             {
-                $"Shockwave Damage: {MathF.Round((1.85f + extra * 0.30f) * 100f):0}% Physical Damage",
+                $"Shockwave Damage: {MathF.Round((1.55f + extra * 0.22f) * 100f):0}% Physical Damage",
                 $"Slam Radius: {4.5f + extra * 0.4f:0.0}m  •  Cost: 30 Fury",
                 $"Passive Stat: +{r * 5}% Core Skill Damage"
             },

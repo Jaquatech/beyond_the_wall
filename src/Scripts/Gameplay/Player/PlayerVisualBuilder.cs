@@ -1,10 +1,21 @@
 using System;
+using System.Collections.Generic;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.Gameplay.Player
 {
+    /// <summary>
+    /// Direction of the hero's evasive dodge roll animation.
+    /// </summary>
+    public enum DodgeRollDirection
+    {
+        Forward = 0,
+        Left = 1,
+        Right = 2
+    }
+
     /// <summary>
     /// Builds and procedurally animates the articulated 3D character rig for either the
     /// armored <b>Warrior (Soturi)</b> wielding a rune-etched 2H Bog-Iron Maul or the
@@ -30,6 +41,7 @@ namespace BeyondTheWall.Gameplay.Player
         private Node3D? _leftLegPivot;
         private Node3D? _rightLegPivot;
         private Node3D? _weaponPivot;
+        private Node3D? _offHandPivot;
         private Node3D? _weaponTipMarker;
         private StandardMaterial3D? _weaponRuneMaterial;
         private MeshInstance3D? _weaponEnchantHalo;
@@ -40,6 +52,28 @@ namespace BeyondTheWall.Gameplay.Player
         private ItemRarity _cachedWeaponRarity = ItemRarity.Common;
         private int _cachedWeaponUpgradeRank;
         private bool _cachedWeaponTempered;
+        private string? _cachedMainHandName;
+        private string _cachedMainHandAssetId = string.Empty;
+        private bool _cachedHasOffHand;
+        private ItemRarity _cachedOffHandRarity = ItemRarity.Common;
+        private string? _cachedOffHandName;
+        private string _cachedOffHandAssetId = string.Empty;
+        private ItemRarity _cachedHelmRarity = ItemRarity.Common;
+        private ItemRarity _cachedChestRarity = ItemRarity.Common;
+
+        private readonly record struct WeaponVisualSpec(
+            string AssetId,
+            float Scale,
+            float PosY,
+            Vector3 TipPos,
+            float YawDeg = 0f,
+            bool FlipUpsideDown = false);
+
+        private readonly record struct OffHandVisualSpec(
+            string AssetId,
+            float Scale,
+            Vector3 LocalPos,
+            Vector3 LocalRotDeg);
         private MeshInstance3D? _auraShell;
         private StandardMaterial3D? _auraMaterial;
 
@@ -51,14 +85,21 @@ namespace BeyondTheWall.Gameplay.Player
         private Node3D? _reindeerBLPivot;
         private Node3D? _reindeerBRPivot;
         private bool _isMounted;
+        private bool _isFallen;
+        private bool _isSeatedOnThrone;
         private bool _isSculptedHero;
         private bool _isSculptedReindeer;
+        private QuaterniusHeroAnimator? _heroAnimator;
+        private readonly List<MeshInstance3D> _heroAnimMeshes = new();
+        private readonly List<MeshInstance3D> _reindeerAnimMeshes = new();
         private int _lastMountStepHalfCycle;
         private int _lastFootstepHalfCycle;
         private float _smoothMoveBlend;
 
         private CharacterClassType _currentClass = CharacterClassType.Warrior;
         private AnimAction _activeAnim = AnimAction.None;
+        private DodgeRollDirection _dodgeRollDir = DodgeRollDirection.Forward;
+        private int _animTriggerSerial;
         private float _animElapsed;
         private float _animDuration = 0.35f;
         private float _walkPhase;
@@ -79,6 +120,9 @@ namespace BeyondTheWall.Gameplay.Player
         public void Rebuild(CharacterClassType classType)
         {
             _currentClass = classType;
+            _offHandPivot = null;
+            _cachedMainHandAssetId = string.Empty;
+            _cachedOffHandAssetId = string.Empty;
 
             if (_rigRoot != null && IsInstanceValid(_rigRoot))
             {
@@ -105,29 +149,37 @@ namespace BeyondTheWall.Gameplay.Player
             BuildReindeerMount(_rigRoot);
             _activeAnim = AnimAction.None;
             _animElapsed = 0f;
+            _isFallen = false;
+            _isSeatedOnThrone = false;
             _rigRoot.Position = Vector3.Zero;
             _rigRoot.Rotation = Vector3.Zero;
             ApplyRiderMountOffsets();
-            SyncEquippedWeaponVisuals(_cachedWeaponRarity, _cachedWeaponUpgradeRank, _cachedWeaponTempered);
+            SyncEquippedWeaponVisuals(_cachedWeaponRarity, _cachedWeaponUpgradeRank, _cachedWeaponTempered, _cachedMainHandName);
+            SyncEquippedOffHandVisuals(_cachedHasOffHand, _cachedOffHandRarity, _cachedOffHandName);
+            SyncEquippedArmorVisuals(_cachedHelmRarity, _cachedChestRarity);
         }
 
         /// <summary>
-        /// Updates the 3D hero's weapon rune glow, masterwork halo, and orbiting sparks based on equipped MainHand rarity &amp; Forge upgrade rank.
+        /// Updates the 3D hero's weapon mesh, rune glow, and orbiting sparks based on equipped MainHand item, rarity &amp; Forge upgrade rank.
         /// </summary>
-        public void SyncEquippedWeaponVisuals(ItemRarity rarity, int upgradeRank, bool hasTemper)
+        public void SyncEquippedWeaponVisuals(ItemRarity rarity, int upgradeRank, bool hasTemper, string? mainHandName = null)
         {
             _cachedWeaponRarity = rarity;
             _cachedWeaponUpgradeRank = Math.Clamp(upgradeRank, 0, 20);
             _cachedWeaponTempered = hasTemper;
+            _cachedMainHandName = mainHandName;
 
-            Color glowCol = rarity switch
+            if (_isSculptedHero && _weaponPivot != null && IsInstanceValid(_weaponPivot))
             {
-                ItemRarity.Mythic => new Color(1.0f, 0.28f, 0.34f),
-                ItemRarity.Unique => new Color(1.0f, 0.56f, 0.24f),
-                ItemRarity.Legendary => new Color(1.0f, 0.78f, 0.22f),
-                ItemRarity.Magic => new Color(0.36f, 0.82f, 1.0f),
-                _ => hasTemper ? new Color(0.38f, 0.94f, 0.96f) : new Color(0.30f, 0.72f, 0.90f)
-            };
+                bool isWarrior = _currentClass == CharacterClassType.Warrior;
+                WeaponVisualSpec desired = ResolveWeaponVisualSpec(isWarrior, mainHandName, rarity);
+                if (!string.Equals(desired.AssetId, _cachedMainHandAssetId, StringComparison.Ordinal))
+                {
+                    AttachHeroWeaponVisuals(isWarrior, mainHandName, rarity);
+                }
+            }
+
+            Color glowCol = GetRarityGlowColor(rarity, hasTemper);
 
             float energy = rarity switch
             {
@@ -148,13 +200,7 @@ namespace BeyondTheWall.Gameplay.Player
             bool showHalo = rarity >= ItemRarity.Legendary || hasTemper || _cachedWeaponUpgradeRank >= 5;
             if (_weaponEnchantHalo != null)
             {
-                _weaponEnchantHalo.Visible = showHalo;
-                if (_weaponEnchantHalo.MaterialOverride is StandardMaterial3D haloMat)
-                {
-                    haloMat.AlbedoColor = new Color(glowCol.R, glowCol.G, glowCol.B, 0.34f);
-                    haloMat.Emission = glowCol;
-                    haloMat.EmissionEnergyMultiplier = energy * 0.85f;
-                }
+                _weaponEnchantHalo.Visible = false;
             }
 
             bool showMote1 = rarity >= ItemRarity.Unique || _cachedWeaponUpgradeRank >= 10;
@@ -189,6 +235,109 @@ namespace BeyondTheWall.Gameplay.Player
         }
 
         /// <summary>
+        /// Swaps the hero's left-arm/left-hand 3D shield or arcane focus to match the equipped OffHand item.
+        /// </summary>
+        public void SyncEquippedOffHandVisuals(bool hasOffHand, ItemRarity rarity, string? offHandName)
+        {
+            _cachedHasOffHand = hasOffHand;
+            _cachedOffHandRarity = rarity;
+            _cachedOffHandName = offHandName;
+
+            if (!_isSculptedHero || _offHandPivot == null || !IsInstanceValid(_offHandPivot))
+            {
+                return;
+            }
+
+            if (!hasOffHand)
+            {
+                ClearPivotChildren(_offHandPivot);
+                _cachedOffHandAssetId = string.Empty;
+                _offHandPivot.Visible = false;
+                return;
+            }
+
+            bool isWarrior = _currentClass == CharacterClassType.Warrior;
+            OffHandVisualSpec spec = ResolveOffHandVisualSpec(isWarrior, offHandName, rarity);
+            _offHandPivot.Visible = true;
+
+            if (!string.Equals(spec.AssetId, _cachedOffHandAssetId, StringComparison.Ordinal))
+            {
+                ClearPivotChildren(_offHandPivot);
+                _cachedOffHandAssetId = spec.AssetId;
+
+                Node3D? offHandGlb = spec.AssetId.StartsWith("res://", StringComparison.Ordinal)
+                    ? (ResourceLoader.Exists(spec.AssetId) ? ResourceLoader.Load<PackedScene>(spec.AssetId)?.Instantiate() as Node3D : null)
+                    : GeneratedAssetLibrary.InstantiateAsset(spec.AssetId, Vector3.One * spec.Scale, "SculptedHeroOffHandGlb");
+
+                if (offHandGlb != null)
+                {
+                    offHandGlb.Name = "SculptedHeroOffHandGlb";
+                    if (spec.AssetId.StartsWith("res://", StringComparison.Ordinal))
+                    {
+                        offHandGlb.Scale = Vector3.One * spec.Scale;
+                    }
+                    offHandGlb.Position = spec.LocalPos;
+                    offHandGlb.Rotation = new Vector3(
+                        Mathf.DegToRad(spec.LocalRotDeg.X),
+                        Mathf.DegToRad(spec.LocalRotDeg.Y),
+                        Mathf.DegToRad(spec.LocalRotDeg.Z));
+                    _offHandPivot.AddChild(offHandGlb);
+                }
+
+                if (RenderingServer.GetRenderingDevice() != null && (!isWarrior || rarity >= ItemRarity.Unique))
+                {
+                    Color lightCol = !isWarrior && rarity <= ItemRarity.Magic
+                        ? new Color(0.38f, 0.88f, 1.0f)
+                        : GetRarityGlowColor(rarity, hasTemper: false);
+                    _offHandPivot.AddChild(new OmniLight3D
+                    {
+                        Name = "OffHandGlowLight",
+                        Position = Vector3.Zero,
+                        LightColor = lightCol,
+                        LightEnergy = isWarrior ? 0.55f : 0.85f,
+                        OmniRange = 1.4f,
+                        OmniAttenuation = 1.6f,
+                        ShadowEnabled = false
+                    });
+                }
+            }
+        }
+
+        private static Color GetRarityGlowColor(ItemRarity rarity, bool hasTemper) => rarity switch
+        {
+            ItemRarity.Mythic => new Color(1.0f, 0.28f, 0.34f),
+            ItemRarity.Unique => new Color(1.0f, 0.56f, 0.24f),
+            ItemRarity.Legendary => new Color(1.0f, 0.78f, 0.22f),
+            ItemRarity.Magic => new Color(0.36f, 0.82f, 1.0f),
+            _ => hasTemper ? new Color(0.38f, 0.94f, 0.96f) : new Color(0.30f, 0.72f, 0.90f)
+        };
+
+        /// <summary>
+        /// Swaps the hero's modular 3D Helmet and Chestplate/Pauldron attachments to reflect equipped item rarity tiers.
+        /// </summary>
+        public void SyncEquippedArmorVisuals(ItemRarity helmRarity, ItemRarity chestRarity)
+        {
+            _cachedHelmRarity = helmRarity;
+            _cachedChestRarity = chestRarity;
+            _heroAnimator?.EquipArmorTiers(
+                QuaterniusHeroAnimator.RarityToVisualTier(helmRarity),
+                QuaterniusHeroAnimator.RarityToVisualTier(chestRarity));
+        }
+
+        /// <summary>
+        /// Toggles the hero's seated posture when sitting atop Vorna's Trophy Antler Throne.
+        /// </summary>
+        public void SetSeatedOnThrone(bool seated)
+        {
+            _isSeatedOnThrone = seated;
+            if (seated)
+            {
+                _activeAnim = AnimAction.None;
+                _animElapsed = 0f;
+            }
+        }
+
+        /// <summary>
         /// Shows or hides the 3D Lapland Reindeer mount and transitions the hero into a seated astride riding posture.
         /// </summary>
         public void SetMounted(bool mounted)
@@ -218,12 +367,18 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 if (_isMounted)
                 {
-                    _torsoPivot.Position = new Vector3(0f, 0.66f, 0.20f);
-                    _torsoPivot.Scale = new Vector3(1.0f, 0.88f, 1.04f);
-                    _torsoPivot.Rotation = new Vector3(-0.14f, 0f, 0f);
+                    _torsoPivot.Position = _heroAnimator != null
+                        ? new Vector3(0f, 0.65f, -0.14f)
+                        : new Vector3(0f, 0.66f, 0.20f);
+                    _torsoPivot.Scale = _heroAnimator != null
+                        ? Vector3.One
+                        : new Vector3(1.0f, 0.88f, 1.04f);
+                    _torsoPivot.Rotation = _heroAnimator != null
+                        ? Vector3.Zero
+                        : new Vector3(-0.14f, 0f, 0f);
                     if (_auraShell != null)
                     {
-                        _auraShell.Position = new Vector3(0f, 1.74f, 0.16f);
+                        _auraShell.Position = new Vector3(0f, 1.70f, -0.04f);
                     }
                 }
                 else
@@ -276,8 +431,24 @@ namespace BeyondTheWall.Gameplay.Player
         /// </summary>
         public void SetFallenPose(bool fallen)
         {
+            _isFallen = fallen;
+            if (fallen)
+            {
+                _isSeatedOnThrone = false;
+            }
             if (_rigRoot == null)
             {
+                return;
+            }
+
+            if (_heroAnimator != null)
+            {
+                if (fallen)
+                {
+                    _activeAnim = AnimAction.None;
+                }
+                _rigRoot.Position = Vector3.Zero;
+                _rigRoot.Rotation = Vector3.Zero;
                 return;
             }
 
@@ -300,8 +471,11 @@ namespace BeyondTheWall.Gameplay.Player
         public void PlayAttackSwing()
         {
             _activeAnim = AnimAction.Swing;
+            _animTriggerSerial++;
             _animElapsed = 0f;
-            _animDuration = _currentClass == CharacterClassType.Warrior ? 0.36f : 0.28f;
+            _animDuration = _heroAnimator != null
+                ? (_currentClass == CharacterClassType.Warrior ? 0.70f : 0.48f)
+                : (_currentClass == CharacterClassType.Warrior ? 0.36f : 0.28f);
         }
 
         /// <summary>
@@ -310,8 +484,9 @@ namespace BeyondTheWall.Gameplay.Player
         public void PlayOverheadSlam()
         {
             _activeAnim = AnimAction.Slam;
+            _animTriggerSerial++;
             _animElapsed = 0f;
-            _animDuration = 0.52f;
+            _animDuration = _heroAnimator != null ? 0.92f : 0.52f;
         }
 
         /// <summary>
@@ -320,18 +495,25 @@ namespace BeyondTheWall.Gameplay.Player
         public void PlaySpellCast(bool isUltimate = false)
         {
             _activeAnim = AnimAction.Cast;
+            _animTriggerSerial++;
             _animElapsed = 0f;
-            _animDuration = isUltimate ? 0.65f : 0.42f;
+            _animDuration = _heroAnimator != null
+                ? (isUltimate ? 0.72f : 0.52f)
+                : (isUltimate ? 0.65f : 0.42f);
         }
 
         /// <summary>
-        /// Triggers a forward-leaning evasive dodge-roll animation.
+        /// Triggers a forward somersault or sideways shoulder/barrel evasive dodge-roll animation.
         /// </summary>
-        public void PlayDodgeRoll()
+        public void PlayDodgeRoll(DodgeRollDirection direction = DodgeRollDirection.Forward)
         {
+            _dodgeRollDir = direction;
             _activeAnim = AnimAction.Dodge;
+            _animTriggerSerial++;
             _animElapsed = 0f;
-            _animDuration = 0.45f;
+            _animDuration = _heroAnimator != null
+                ? (direction == DodgeRollDirection.Forward ? 0.54f : 0.48f)
+                : 0.45f;
         }
 
         /// <summary>
@@ -380,6 +562,8 @@ namespace BeyondTheWall.Gameplay.Player
                 _walkPhase = Mathf.Lerp(_walkPhase, 0f, Mathf.Min(1f, delta * 6f));
             }
 
+            float gallopPitch = 0f;
+            float gallopRoll = 0f;
             float legSwing = isGrounded ? Mathf.Sin(_walkPhase) * 0.55f * Mathf.Min(1f, moveBlend) : 0.35f;
             if (_isMounted)
             {
@@ -387,8 +571,8 @@ namespace BeyondTheWall.Gameplay.Player
                 {
                     float gallopStride = 0.5f - 0.5f * Mathf.Cos(_walkPhase * 2.0f);
                     float gallopHop = isGrounded ? gallopStride * 0.10f * Mathf.Min(1.25f, _smoothMoveBlend) : 0.04f;
-                    float gallopPitch = isGrounded ? Mathf.Cos(_walkPhase) * 0.08f * Mathf.Min(1.25f, _smoothMoveBlend) : -0.08f;
-                    float gallopRoll = isGrounded ? Mathf.Sin(_walkPhase) * 0.03f * Mathf.Min(1.25f, _smoothMoveBlend) : 0f;
+                    gallopPitch = isGrounded ? Mathf.Cos(_walkPhase) * 0.08f * Mathf.Min(1.25f, _smoothMoveBlend) : -0.08f;
+                    gallopRoll = isGrounded ? Mathf.Sin(_walkPhase) * 0.03f * Mathf.Min(1.25f, _smoothMoveBlend) : 0f;
                     _reindeerRoot.Position = new Vector3(0f, gallopHop, 0f);
                     _reindeerRoot.Rotation = new Vector3(gallopPitch, 0f, gallopRoll);
 
@@ -437,14 +621,16 @@ namespace BeyondTheWall.Gameplay.Player
             }
             else
             {
+                float sitLegRot = _isSeatedOnThrone ? 1.35f : legSwing;
+                float sitLegRotR = _isSeatedOnThrone ? 1.35f : -legSwing;
                 if (_leftLegPivot != null)
                 {
-                    _leftLegPivot.Rotation = new Vector3(legSwing, 0f, 0f);
+                    _leftLegPivot.Rotation = new Vector3(sitLegRot, 0f, 0f);
                 }
 
                 if (_rightLegPivot != null)
                 {
-                    _rightLegPivot.Rotation = new Vector3(-legSwing, 0f, 0f);
+                    _rightLegPivot.Rotation = new Vector3(sitLegRotR, 0f, 0f);
                 }
             }
 
@@ -456,7 +642,83 @@ namespace BeyondTheWall.Gameplay.Player
 
             if (isDodging && _activeAnim != AnimAction.Dodge)
             {
-                PlayDodgeRoll();
+                PlayDodgeRoll(_dodgeRollDir);
+            }
+
+            if (_heroAnimator != null)
+            {
+                if (isGrounded && !_isMounted && speed > 2.2f)
+                {
+                    int footHalfCycle = (int)MathF.Floor(_walkPhase / MathF.PI);
+                    if (footHalfCycle != _lastFootstepHalfCycle)
+                    {
+                        _lastFootstepHalfCycle = footHalfCycle;
+                        if (BeyondTheWall.Gameplay.Combat.CombatVfxFactory.HasGpu && GetParent() is Node3D worldOwner)
+                        {
+                            BeyondTheWall.Gameplay.Combat.CombatVfxFactory.SpawnStepPuff(
+                                worldOwner.GetParent() ?? worldOwner,
+                                GlobalPosition + new Vector3(0f, 0.05f, 0f),
+                                0.55f);
+                        }
+                    }
+                }
+
+                if (_activeAnim != AnimAction.None)
+                {
+                    _animElapsed += delta;
+                    if (_animElapsed >= _animDuration)
+                    {
+                        _activeAnim = AnimAction.None;
+                    }
+                }
+
+                if (!_isFallen)
+                {
+                    if (!_isSeatedOnThrone && _activeAnim == AnimAction.Dodge && _dodgeRollDir != DodgeRollDirection.Forward)
+                    {
+                        float rollT = Mathf.Clamp(_animElapsed / MathF.Max(0.01f, _animDuration), 0f, 1f);
+                        ComputeLateralBarrelRollTransform(rollT, _dodgeRollDir, out Vector3 rollPos, out Vector3 rollRot);
+                        _rigRoot.Position = rollPos;
+                        _rigRoot.Rotation = rollRot;
+                    }
+                    else
+                    {
+                        float rideHop = _isMounted
+                            ? (isGrounded ? (0.5f - 0.5f * Mathf.Cos(_walkPhase * 2.0f)) * 0.08f * Mathf.Min(1.25f, _smoothMoveBlend) : 0.03f)
+                            : 0f;
+                        _rigRoot.Position = new Vector3(0f, rideHop, 0f);
+                        _rigRoot.Rotation = Vector3.Zero;
+                    }
+                }
+
+                HeroMocapAction mocapAction = _isSeatedOnThrone
+                    ? HeroMocapAction.SitOnThrone
+                    : _activeAnim switch
+                    {
+                        AnimAction.Dodge => _dodgeRollDir == DodgeRollDirection.Forward
+                            ? HeroMocapAction.DodgeRoll
+                            : HeroMocapAction.DodgeRollSide,
+                        AnimAction.Swing => HeroMocapAction.BasicSwing,
+                        AnimAction.Slam => HeroMocapAction.HeavySlam,
+                        AnimAction.Cast => _currentClass == CharacterClassType.Warrior
+                            ? HeroMocapAction.Warcry
+                            : HeroMocapAction.SpellCast,
+                        _ => isDodging
+                            ? (_dodgeRollDir == DodgeRollDirection.Forward ? HeroMocapAction.DodgeRoll : HeroMocapAction.DodgeRollSide)
+                            : HeroMocapAction.None
+                    };
+
+                _heroAnimator.UpdateAnimation(
+                    delta,
+                    speed,
+                    isGrounded,
+                    _isMounted,
+                    _isFallen,
+                    mocapAction,
+                    _animTriggerSerial);
+
+                UpdateSculptedLimbShaders(_smoothMoveBlend, isGrounded, attackSwing: 0f, castLift: 0f);
+                return;
             }
 
             if (_activeAnim == AnimAction.None)
@@ -535,12 +797,41 @@ namespace BeyondTheWall.Gameplay.Player
                     _headPivot.Rotation = new Vector3(Mathf.Sin(_idleBreathPhase) * 0.012f, 0f, 0f);
                 }
 
+                UpdateSculptedLimbShaders(_smoothMoveBlend, isGrounded, attackSwing: 0f, castLift: 0f);
                 return;
             }
 
             _animElapsed += delta;
             float t = Mathf.Clamp(_animElapsed / _animDuration, 0f, 1f);
             ApplyActionPose(t);
+
+            float attackSwing = 0f;
+            float castLift = 0f;
+            switch (_activeAnim)
+            {
+                case AnimAction.Swing:
+                    attackSwing = t < 0.25f
+                        ? Mathf.Lerp(0f, -0.75f, t / 0.25f)
+                        : t < 0.85f
+                            ? Mathf.Lerp(-0.75f, 1.0f, (t - 0.25f) / 0.60f)
+                            : Mathf.Lerp(1.0f, 0f, (t - 0.85f) / 0.15f);
+                    castLift = Mathf.Sin(t * Mathf.Pi) * 0.25f;
+                    break;
+                case AnimAction.Slam:
+                    castLift = t < 0.35f ? (t / 0.35f) : MathF.Max(0f, 1f - ((t - 0.35f) / 0.65f));
+                    attackSwing = t >= 0.35f
+                        ? Mathf.Sin(((t - 0.35f) / 0.65f) * Mathf.Pi)
+                        : -0.35f * (t / 0.35f);
+                    break;
+                case AnimAction.Cast:
+                    castLift = Mathf.Sin(t * Mathf.Pi);
+                    attackSwing = castLift * 0.45f;
+                    break;
+                case AnimAction.Dodge:
+                    castLift = 0.3f * Mathf.Sin(t * Mathf.Pi);
+                    break;
+            }
+            UpdateSculptedLimbShaders(_smoothMoveBlend, isGrounded, attackSwing, castLift);
 
             if (t >= 1f)
             {
@@ -654,19 +945,28 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case AnimAction.Dodge:
                 {
-                    // Orbit 360 degrees forward (-Z) around waist center-of-mass (pivotY = 0.90m) so the hero never clips underground.
-                    const float pivotY = 0.90f;
-                    float rollAngle = -t * Mathf.Tau;
                     float tuck = Mathf.Sin(t * Mathf.Pi);
-                    float hop = tuck * 0.14f;
+                    if (_dodgeRollDir != DodgeRollDirection.Forward)
+                    {
+                        ComputeLateralBarrelRollTransform(t, _dodgeRollDir, out Vector3 rollPos, out Vector3 rollRot);
+                        _rigRoot.Position = rollPos;
+                        _rigRoot.Rotation = rollRot;
+                    }
+                    else
+                    {
+                        // Orbit 360 degrees forward (-Z) around waist center-of-mass (pivotY = 0.90m) so the hero never clips underground.
+                        const float pivotY = 0.90f;
+                        float rollAngle = -t * Mathf.Tau;
+                        float hop = tuck * 0.14f;
 
-                    _rigRoot.Position = new Vector3(
-                        0f,
-                        (pivotY + hop) - (pivotY * Mathf.Cos(rollAngle)),
-                        -pivotY * Mathf.Sin(rollAngle));
-                    _rigRoot.Rotation = new Vector3(rollAngle, 0f, 0f);
+                        _rigRoot.Position = new Vector3(
+                            0f,
+                            (pivotY + hop) - (pivotY * Mathf.Cos(rollAngle)),
+                            -pivotY * Mathf.Sin(rollAngle));
+                        _rigRoot.Rotation = new Vector3(rollAngle, 0f, 0f);
+                    }
 
-                    // Tuck torso, head, arms, and knees into a tight combat somersault.
+                    // Tuck torso, head, arms, and knees into a tight combat somersault or barrel roll.
                     _torsoPivot.Rotation = new Vector3(-0.45f * tuck, 0f, 0f);
                     if (_headPivot != null)
                     {
@@ -687,8 +987,60 @@ namespace BeyondTheWall.Gameplay.Player
             }
         }
 
+        private static void ComputeLateralBarrelRollTransform(
+            float t,
+            DodgeRollDirection dir,
+            out Vector3 rigPos,
+            out Vector3 rigRot)
+        {
+            float clamped = Mathf.Clamp(t, 0f, 1f);
+            float smooth = clamped < 0.5f
+                ? 2f * clamped * clamped
+                : 1f - MathF.Pow(-2f * clamped + 2f, 2f) * 0.5f;
+            float progress = Mathf.Lerp(clamped, smooth, 0.45f);
+            float dirSign = dir == DodgeRollDirection.Right ? -1f : 1f;
+            float rollZ = dirSign * progress * Mathf.Tau;
+            const float pivotY = 0.88f;
+            float hop = Mathf.Sin(clamped * Mathf.Pi) * 0.16f;
+
+            rigPos = new Vector3(
+                pivotY * Mathf.Sin(rollZ),
+                (pivotY + hop) - (pivotY * Mathf.Cos(rollZ)),
+                0f);
+            rigRot = new Vector3(0f, 0f, rollZ);
+        }
+
+        private void UpdateSculptedLimbShaders(float moveBlend, bool isGrounded, float attackSwing, float castLift)
+        {
+            if (_isSculptedHero && _heroAnimMeshes.Count > 0)
+            {
+                float heroMove = isGrounded ? MathF.Min(1.25f, moveBlend) : 0.30f;
+                CharacterLimbAnimShader.UpdateMeshes(
+                    _heroAnimMeshes,
+                    _walkPhase,
+                    heroMove,
+                    _idleBreathPhase,
+                    hitFlash: 0f,
+                    attackSwing: attackSwing,
+                    castLift: castLift,
+                    isMounted: _isMounted);
+            }
+
+            if (_isMounted && _isSculptedReindeer && _reindeerAnimMeshes.Count > 0)
+            {
+                float mountMove = isGrounded ? MathF.Min(1.28f, moveBlend) : 0.35f;
+                CharacterLimbAnimShader.UpdateMeshes(
+                    _reindeerAnimMeshes,
+                    _walkPhase,
+                    mountMove,
+                    _idleBreathPhase);
+            }
+        }
+
         private bool TryBuildSculptedHeroRig(Node3D root, CharacterClassType classType)
         {
+            _heroAnimMeshes.Clear();
+            _heroAnimator = null;
             _leftLegPivot = null;
             _rightLegPivot = null;
             _headPivot = null;
@@ -701,6 +1053,70 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             bool isWarrior = classType == CharacterClassType.Warrior;
+
+            // Phase B: CC0 Quaternius Universal Animation Library (46 real keyframed animations) + Nordic BoneAttachment dressing.
+            if (ResourceLoader.Exists(QuaterniusHeroAnimator.UalSceneResPath) &&
+                ResourceLoader.Load<PackedScene>(QuaterniusHeroAnimator.UalSceneResPath)?.Instantiate() is Node3D ualScene &&
+                QuaterniusHeroAnimator.FindFirstNodeOfType<Skeleton3D>(ualScene) is { } skeleton &&
+                QuaterniusHeroAnimator.FindFirstNodeOfType<AnimationPlayer>(ualScene) is { } animPlayer)
+            {
+                _isSculptedHero = true;
+                _torsoPivot = new Node3D { Name = "TorsoPivot", Position = Vector3.Zero };
+                root.AddChild(_torsoPivot);
+
+                // UAL Mannequin faces +Z; wrap in a 180° Y pivot so hero faces -Z away from camera.
+                var facingPivot = new Node3D
+                {
+                    Name = "QuaterniusHeroFacingPivot",
+                    Rotation = new Vector3(0f, Mathf.Pi, 0f)
+                };
+                _torsoPivot.AddChild(facingPivot);
+                facingPivot.AddChild(ualScene);
+
+                var animator = new QuaterniusHeroAnimator(ualScene, skeleton, animPlayer, isWarrior);
+                animator.DressForClass(enableGpuDecorations: true);
+                _heroAnimator = animator;
+
+                _torsoPivot.AddChild(new OmniLight3D
+                {
+                    Name = "HeroReadabilityFillLight",
+                    Position = new Vector3(0.35f, 2.05f, 1.35f),
+                    LightColor = new Color(0.88f, 0.91f, 0.98f),
+                    LightEnergy = 0.58f,
+                    OmniRange = 4.2f,
+                    OmniAttenuation = 1.6f,
+                    ShadowEnabled = false
+                });
+
+                Node3D? handMount = animator.CreateRightHandWeaponMount(isWarrior);
+                _weaponPivot = new Node3D { Name = "WeaponPivot" };
+                if (handMount != null)
+                {
+                    handMount.AddChild(_weaponPivot);
+                }
+                else
+                {
+                    _rightArmPivot = new Node3D { Name = "RightArmPivot", Position = new Vector3(0.46f, 1.28f, -0.06f) };
+                    _torsoPivot.AddChild(_rightArmPivot);
+                    _weaponPivot.Position = new Vector3(0.06f, -0.34f, -0.18f);
+                    _rightArmPivot.AddChild(_weaponPivot);
+                }
+
+                _offHandPivot = new Node3D { Name = "OffHandPivot" };
+                Node3D? offHandMount = animator.CreateLeftHandOffHandMount(isWarrior);
+                if (offHandMount != null)
+                {
+                    offHandMount.AddChild(_offHandPivot);
+                }
+                else
+                {
+                    _offHandPivot.Position = new Vector3(-0.42f, 1.05f, -0.06f);
+                    _torsoPivot.AddChild(_offHandPivot);
+                }
+
+                AttachHeroWeaponVisuals(isWarrior, _cachedMainHandName, _cachedWeaponRarity);
+                return true;
+            }
             string heroAssetId = isWarrior
                 ? GeneratedAssetLibrary.SoturiWarriorApose
                 : GeneratedAssetLibrary.TietajaSorcererHero;
@@ -717,6 +1133,13 @@ namespace BeyondTheWall.Gameplay.Player
             // Hero GLB faces +Z in local space; rotate 180° around Y so it faces -Z forward away from camera.
             heroGlb.Rotation = new Vector3(0f, Mathf.Pi, 0f);
             _torsoPivot.AddChild(heroGlb);
+            _heroAnimMeshes.AddRange(CharacterLimbAnimShader.ApplyToCharacterNode(
+                heroGlb,
+                CharacterLimbAnimMode.Biped,
+                parentForward: Vector3.Forward,
+                parentRight: Vector3.Right,
+                legAmp: isWarrior ? 1.05f : 0.72f,
+                armAmp: 1.0f));
 
             _torsoPivot.AddChild(new OmniLight3D
             {
@@ -731,6 +1154,13 @@ namespace BeyondTheWall.Gameplay.Player
 
             _leftArmPivot = new Node3D { Name = "LeftArmPivot", Position = new Vector3(-0.36f, 1.30f, -0.05f) };
             _torsoPivot.AddChild(_leftArmPivot);
+
+            _offHandPivot = new Node3D
+            {
+                Name = "OffHandPivot",
+                Position = new Vector3(-0.08f, -0.34f, -0.06f)
+            };
+            _leftArmPivot.AddChild(_offHandPivot);
 
             _rightArmPivot = new Node3D
             {
@@ -747,15 +1177,134 @@ namespace BeyondTheWall.Gameplay.Player
             };
             _rightArmPivot.AddChild(_weaponPivot);
 
-            string weaponAssetId = isWarrior
-                ? GeneratedAssetLibrary.BogIronWarhammer
-                : GeneratedAssetLibrary.FrostCrystalScepter;
-            float weaponScale = isWarrior ? 0.86f : 0.92f;
-            Vector3 tipPos = isWarrior ? new Vector3(0f, 1.05f, 0f) : new Vector3(0f, 1.28f, 0f);
+            AttachHeroWeaponVisuals(isWarrior, _cachedMainHandName, _cachedWeaponRarity);
+            return true;
+        }
 
-            if (GeneratedAssetLibrary.InstantiateAsset(weaponAssetId, Vector3.One * weaponScale, "SculptedHeroWeaponGlb") is { } weaponGlb)
+        private static void ClearPivotChildren(Node3D pivot)
+        {
+            foreach (Node child in pivot.GetChildren())
             {
-                weaponGlb.Position = new Vector3(0f, isWarrior ? -0.32f : -0.45f, 0f);
+                pivot.RemoveChild(child);
+                child.QueueFree();
+            }
+        }
+
+        private static WeaponVisualSpec ResolveWeaponVisualSpec(bool isWarrior, string? itemName, ItemRarity rarity)
+        {
+            string lower = (itemName ?? string.Empty).ToLowerInvariant();
+            if (isWarrior)
+            {
+                if (lower.Contains("cleaver") || lower.Contains("jotunn"))
+                {
+                    return new WeaponVisualSpec(GeneratedAssetLibrary.JotunnFrostCleaver, 0.72f, -0.36f, new Vector3(0f, 1.12f, 0f), YawDeg: 90f);
+                }
+
+                if (lower.Contains("axe") || lower.Contains("broadaxe") || lower.Contains("dane"))
+                {
+                    return new WeaponVisualSpec(GeneratedAssetLibrary.DaneGreataxe, 0.90f, -0.36f, new Vector3(0f, 1.06f, 0f), YawDeg: 90f);
+                }
+
+                if (lower.Contains("spear") || lower.Contains("gungnir") || lower.Contains("halberd"))
+                {
+                    return new WeaponVisualSpec(GeneratedAssetLibrary.IronWingedSpear, 0.84f, -0.62f, new Vector3(0f, 1.08f, 0f));
+                }
+
+                if (lower.Contains("dáinsleif") || lower.Contains("dainsleif") || lower.Contains("greatsword") ||
+                    (lower.Contains("runeblade") && rarity >= ItemRarity.Unique))
+                {
+                    return new WeaponVisualSpec(GeneratedAssetLibrary.FrostRuneGreatsword, 0.88f, 1.30f, new Vector3(0f, 1.24f, 0f), YawDeg: 90f, FlipUpsideDown: true);
+                }
+
+                if (lower.Contains("runeblade") || lower.Contains("sword") || lower.Contains("blade") || lower.Contains("ulfberht"))
+                {
+                    return new WeaponVisualSpec(GeneratedAssetLibrary.UlfberhtLongsword, 1.08f, 1.08f, new Vector3(0f, 1.06f, 0f), YawDeg: 90f, FlipUpsideDown: true);
+                }
+
+                if (lower.Contains("morningstar") || lower.Contains("mace") || lower.Contains("flail"))
+                {
+                    return new WeaponVisualSpec(GeneratedAssetLibrary.SpikedMorningstar, 0.92f, -0.26f, new Vector3(0f, 0.95f, 0f));
+                }
+
+                if (lower.Contains("sampo") || lower.Contains("ukon") || lower.Contains("vasara") ||
+                    (lower.Contains("maul") && rarity >= ItemRarity.Legendary))
+                {
+                    return new WeaponVisualSpec(GeneratedAssetLibrary.SampoForgedMaul, 0.86f, -0.34f, new Vector3(0f, 1.06f, 0f), YawDeg: 90f);
+                }
+
+                return new WeaponVisualSpec(GeneratedAssetLibrary.BogIronWarhammer, 0.86f, -0.34f, new Vector3(0f, 1.03f, 0f), YawDeg: 90f);
+            }
+
+            if (lower.Contains("wand"))
+            {
+                return new WeaponVisualSpec(GeneratedAssetLibrary.RuneEtchedWand, 1.18f, -0.12f, new Vector3(0f, 0.52f, 0f));
+            }
+
+            if (lower.Contains("thunder") || lower.Contains("storm") || lower.Contains("amber") ||
+                lower.Contains("lævateinn") || lower.Contains("laevateinn") || lower.Contains("ukko"))
+            {
+                return new WeaponVisualSpec(GeneratedAssetLibrary.ThunderAmberStaff, 0.92f, -0.58f, new Vector3(0f, 1.15f, 0f));
+            }
+
+            if (lower.Contains("birch") || lower.Contains("ash") || lower.Contains("shaman") || lower.Contains("runestaff"))
+            {
+                return new WeaponVisualSpec(GeneratedAssetLibrary.BirchShamanStaff, 0.92f, -0.56f, new Vector3(0f, 1.12f, 0f));
+            }
+
+            return new WeaponVisualSpec(GeneratedAssetLibrary.FrostCrystalScepter, 0.92f, -0.58f, new Vector3(0f, 1.15f, 0f));
+        }
+
+        private static OffHandVisualSpec ResolveOffHandVisualSpec(bool isWarrior, string? itemName, ItemRarity rarity)
+        {
+            string lower = (itemName ?? string.Empty).ToLowerInvariant();
+            if (isWarrior)
+            {
+                if (lower.Contains("kite") || lower.Contains("tower") || lower.Contains("war-shield") ||
+                    lower.Contains("sampo") || lower.Contains("aegis") || lower.Contains("bulwark"))
+                {
+                    return new OffHandVisualSpec(GeneratedAssetLibrary.FrostKiteTowerShield, 0.72f, new Vector3(0f, -0.45f, 0.045f), Vector3.Zero);
+                }
+
+                return new OffHandVisualSpec(GeneratedAssetLibrary.IronRimmedRoundShield, 0.78f, new Vector3(0f, -0.35f, 0.045f), Vector3.Zero);
+            }
+
+            if (lower.Contains("orb") || lower.Contains("sampo") || lower.Contains("eye") ||
+                lower.Contains("astrolabe") || lower.Contains("sphere") || lower.Contains("star"))
+            {
+                return new OffHandVisualSpec(QuaterniusHeroAnimator.SorcererAuroraOrbResPath, 0.96f, new Vector3(0f, -0.05f, 0f), Vector3.Zero);
+            }
+
+            if (lower.Contains("antler") || lower.Contains("totem") || lower.Contains("skull"))
+            {
+                return new OffHandVisualSpec(GeneratedAssetLibrary.AntlerTotemFocus, 0.46f, new Vector3(0f, -0.10f, 0f), Vector3.Zero);
+            }
+
+            return new OffHandVisualSpec(QuaterniusHeroAnimator.SorcererGrimoireResPath, 0.88f, new Vector3(0f, -0.09f, 0.03f), new Vector3(0f, 22f, 0f));
+        }
+
+        private void AttachHeroWeaponVisuals(bool isWarrior, string? mainHandName = null, ItemRarity rarity = ItemRarity.Common)
+        {
+            if (_weaponPivot == null)
+            {
+                return;
+            }
+
+            ClearPivotChildren(_weaponPivot);
+            _weaponRuneMaterial = null;
+            _weaponTipMarker = null;
+            _weaponEnchantHalo = null;
+            _weaponOrbitPivot = null;
+            _weaponMotePrimary = null;
+            _weaponMoteSecondary = null;
+            _weaponGlowLight = null;
+
+            WeaponVisualSpec spec = ResolveWeaponVisualSpec(isWarrior, mainHandName, rarity);
+            _cachedMainHandAssetId = spec.AssetId;
+
+            if (GeneratedAssetLibrary.InstantiateAsset(spec.AssetId, Vector3.One * spec.Scale, "SculptedHeroWeaponGlb") is { } weaponGlb)
+            {
+                weaponGlb.Position = new Vector3(0f, spec.PosY, 0f);
+                weaponGlb.Rotation = new Vector3(0f, Mathf.DegToRad(spec.YawDeg), spec.FlipUpsideDown ? Mathf.Pi : 0f);
                 _weaponPivot.AddChild(weaponGlb);
             }
             else
@@ -767,20 +1316,22 @@ namespace BeyondTheWall.Gameplay.Player
             _weaponRuneMaterial = CreateEmissiveMaterial(
                 isWarrior ? new Color(0.95f, 0.65f, 0.22f) : new Color(0.34f, 0.92f, 1.0f),
                 2.2f);
-            _weaponPivot.AddChild(new MeshInstance3D
+            if (!isWarrior)
             {
-                Name = "WeaponRuneGlow",
-                Mesh = new SphereMesh { Radius = 0.065f, Height = 0.13f, RadialSegments = 10, Rings = 6 },
-                Position = tipPos,
-                MaterialOverride = _weaponRuneMaterial,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            });
+                _weaponPivot.AddChild(new MeshInstance3D
+                {
+                    Name = "WeaponRuneGlow",
+                    Mesh = new SphereMesh { Radius = 0.028f, Height = 0.056f, RadialSegments = 10, Rings = 6 },
+                    Position = spec.TipPos,
+                    MaterialOverride = _weaponRuneMaterial,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                });
+            }
 
-            _weaponTipMarker = new Node3D { Name = "WeaponTipMarker", Position = tipPos };
+            _weaponTipMarker = new Node3D { Name = "WeaponTipMarker", Position = spec.TipPos };
             _weaponPivot.AddChild(_weaponTipMarker);
 
-            BuildWeaponEnchantmentNodes(_weaponPivot, tipPos);
-            return true;
+            BuildWeaponEnchantmentNodes(_weaponPivot, spec.TipPos);
         }
 
         private void BuildWarriorRig(Node3D root)
@@ -983,8 +1534,8 @@ namespace BeyondTheWall.Gameplay.Player
             _weaponMotePrimary = new MeshInstance3D
             {
                 Name = "WeaponMotePrimary",
-                Mesh = new SphereMesh { Radius = 0.045f, Height = 0.09f, RadialSegments = 8, Rings = 4 },
-                Position = new Vector3(0.32f, 0.04f, 0f),
+                Mesh = new SphereMesh { Radius = 0.016f, Height = 0.032f, RadialSegments = 8, Rings = 4 },
+                Position = new Vector3(0.24f, 0.03f, 0f),
                 MaterialOverride = CreateEmissiveMaterial(new Color(1.0f, 0.80f, 0.28f), 3.6f),
                 Visible = false
             };
@@ -993,8 +1544,8 @@ namespace BeyondTheWall.Gameplay.Player
             _weaponMoteSecondary = new MeshInstance3D
             {
                 Name = "WeaponMoteSecondary",
-                Mesh = new SphereMesh { Radius = 0.040f, Height = 0.08f, RadialSegments = 8, Rings = 4 },
-                Position = new Vector3(-0.32f, -0.04f, 0f),
+                Mesh = new SphereMesh { Radius = 0.014f, Height = 0.028f, RadialSegments = 8, Rings = 4 },
+                Position = new Vector3(-0.24f, -0.03f, 0f),
                 MaterialOverride = CreateEmissiveMaterial(new Color(1.0f, 0.92f, 0.65f), 4.0f),
                 Visible = false
             };
@@ -1043,6 +1594,7 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void BuildReindeerMount(Node3D root)
         {
+            _reindeerAnimMeshes.Clear();
             _isSculptedReindeer = false;
             _reindeerNeckPivot = null;
             _reindeerFLPivot = null;
@@ -1064,6 +1616,13 @@ namespace BeyondTheWall.Gameplay.Player
                 // Valkko GLB faces -X in model space; -90 deg Y aims antlers toward -Z forward.
                 valkkoGlb.Rotation = new Vector3(0f, -Mathf.Pi * 0.5f, 0f);
                 _reindeerRoot.AddChild(valkkoGlb);
+                _reindeerAnimMeshes.AddRange(CharacterLimbAnimShader.ApplyToCharacterNode(
+                    valkkoGlb,
+                    CharacterLimbAnimMode.Quadruped,
+                    parentForward: Vector3.Forward,
+                    parentRight: Vector3.Right,
+                    legAmp: 1.12f,
+                    armAmp: 1.0f));
                 return;
             }
 

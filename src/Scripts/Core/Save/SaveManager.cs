@@ -18,6 +18,7 @@ public partial class SaveManager : Node
     private const string SaveFilePrefix = "character_";
     private const string StashFilePrefix = "stash_";
     private const string LootFilterFileName = "loot_filter";
+    private const string KeybindingsFileName = "keybindings";
     private const string PrimaryExtension = ".json";
     private const string BackupExtension = ".bak";
     private const string TempExtension = ".tmp";
@@ -353,6 +354,59 @@ public partial class SaveManager : Node
         }
     }
 
+    /// <summary>
+    /// Loads global player keyboard/mouse keybindings (or returns an empty default config if none exist yet).
+    /// </summary>
+    public KeybindingConfig LoadKeybindings()
+    {
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            string jsonPath = BuildKeybindingsFilePath(directory, PrimaryExtension);
+            string backupPath = BuildKeybindingsFilePath(directory, BackupExtension);
+
+            if (TryReadJsonFile(jsonPath, out KeybindingConfig? primary) && primary is not null)
+            {
+                primary.Normalize();
+                return primary;
+            }
+
+            if (TryReadJsonFile(backupPath, out KeybindingConfig? backup) && backup is not null)
+            {
+                backup.Normalize();
+                return backup;
+            }
+
+            var fresh = new KeybindingConfig();
+            fresh.Normalize();
+            return fresh;
+        }
+    }
+
+    /// <summary>
+    /// Atomically persists global player keyboard/mouse keybindings.
+    /// </summary>
+    public void SaveKeybindings(KeybindingConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        config.Normalize();
+        config.LastSavedUtc = DateTime.UtcNow;
+
+        string json = JsonSerializer.Serialize(config, SerializerOptions);
+
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            Directory.CreateDirectory(directory);
+
+            string jsonPath = BuildKeybindingsFilePath(directory, PrimaryExtension);
+            string backupPath = BuildKeybindingsFilePath(directory, BackupExtension);
+            string tempPath = BuildKeybindingsFilePath(directory, TempExtension);
+
+            WriteAtomicJsonFile(jsonPath, backupPath, tempPath, json);
+        }
+    }
+
     private static void WriteAtomicJsonFile(string jsonPath, string backupPath, string tempPath, string json)
     {
         try
@@ -518,6 +572,11 @@ public partial class SaveManager : Node
     private static string BuildLootFilterFilePath(string directory, string extension)
     {
         return Path.Combine(directory, $"{LootFilterFileName}{extension}");
+    }
+
+    private static string BuildKeybindingsFilePath(string directory, string extension)
+    {
+        return Path.Combine(directory, $"{KeybindingsFileName}{extension}");
     }
 
     private static bool TryReadJsonFile<T>(string path, out T? parsedOut) where T : class

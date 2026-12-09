@@ -38,6 +38,7 @@ Only run installer builds when `installer/`, export settings, or `.pck` asset pa
 - **Upload scripts via `scp`** rather than piping `base64 -d | bash` (commands like `brew` consume stdin and truncate remaining lines).
 - **PowerShell -> SSH quoting:** Put remote `PATH=/opt/homebrew/bin:$PATH` inside **single quotes** (`ssh beyond-macmini 'export PATH=/opt/homebrew/bin:$PATH; ...'`) so PowerShell 5.1 does not expand `$PATH` or `$PY` locally.
 - **Commercial License & Quality:** Use **ACE-Step 1.5** (Apache 2.0) for music and physical-modeling DSP (`scipy` + `ffmpeg`) for SFX — avoid non-commercial MusicGen/TangoFlux checkpoints. Listen to every generated clip via `read_file` before committing.
+- **Local Windows Elemental SFX:** For broadband combat/elemental WAVs without SSHing to `kyoko`, run local Python 3.14 + `numpy` (`scripts/generate_elemental_sfx.py`) using zero-phase FFT spectral noise shaping (zero tonal buzzers), run Godot `--headless --import`, register multi-variant clips in `NordicAudioService._clipVariations`, and verify every WAV via `read_file`.
 
 ## 3. Colab 3D Generation Notebooks (`research/colab_h100_asset_tests/weekly_colab_runs/`)
 - Never hardcode HuggingFace tokens (`hf_...`); read `userdata.get("HF_TOKEN")` cleanly.

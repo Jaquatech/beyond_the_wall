@@ -24,7 +24,7 @@ public static class SquadTacticsService
 {
     public const int BaseMaxConcurrentMeleeAttackers = 2;
     public const int ExpandedMaxConcurrentMeleeAttackers = 3;
-    public const int MaxConcurrentRangedCasters = 2;
+    public const int MaxConcurrentRangedCasters = 3;
     private const double TokenLeaseTimeoutSeconds = 2.8;
     private const double SquadRallyCooldownSeconds = 11.5;
 

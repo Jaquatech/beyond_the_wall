@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Contracts;
+using BeyondTheWall.Core.Input;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Combat;
@@ -23,8 +24,9 @@ namespace BeyondTheWall.Gameplay.Player
         private const float SprintMultiplier = 1.24f;
         private const float ReindeerMountMultiplier = 1.72f;
         private const float ReindeerGallopMultiplier = 1.28f;
-        private const float JumpVelocity = 8.8f;
-        private const float DodgeDuration = 0.45f;
+        private const float JumpVelocity = 9.8f;
+        private const float MaxStepHeight = 0.72f;
+        private const float DodgeDuration = 0.48f;
         private const float DodgeSpeed = 15.5f;
         private const float DodgeCooldown = 1.05f;
         private static readonly Vector3 CampRespawnFallback = new(0f, 3f, 2f);
@@ -55,6 +57,7 @@ namespace BeyondTheWall.Gameplay.Player
         private float _lockedSkillWarnCooldown;
         private float _mountLockoutTimer;
         private float _mountLockoutWarnCooldown;
+        private Node3D? _lastAttacker;
         private static ImageTexture? _snowCrystalTex;
 
         // Active buff & sustained skill timers
@@ -67,6 +70,8 @@ namespace BeyondTheWall.Gameplay.Player
         private bool _isFellLeaping;
         private float _fellLeapAirTime;
         private bool _isRespawning;
+        private Vector3 _throneSeatPos;
+        private Vector3 _throneStandPos;
 
         /// <summary>
         /// Gets the active singleton player controller in the scene tree.
@@ -98,6 +103,11 @@ namespace BeyondTheWall.Gameplay.Player
         /// True while the hero is riding Valkko the Lapland Reindeer (<c>[Z]</c>).
         /// </summary>
         public bool IsMounted { get; private set; }
+
+        /// <summary>
+        /// True while the hero is seated atop Vorna's Trophy Antler Throne (<c>[E]</c>).
+        /// </summary>
+        public bool IsSeatedOnThrone { get; private set; }
 
         /// <summary>
         /// Remaining cooldown in seconds before the hero can remount after being knocked off by a hit.
@@ -152,8 +162,8 @@ namespace BeyondTheWall.Gameplay.Player
         {
             CollisionLayer = 2u;
             CollisionMask = 1u;
-            FloorSnapLength = 0.35f;
-            FloorMaxAngle = Mathf.DegToRad(50f);
+            FloorSnapLength = 0.48f;
+            FloorMaxAngle = Mathf.DegToRad(52f);
 
             EnsureCollisionShape();
             EnsureVisualBuilder();
@@ -199,12 +209,35 @@ namespace BeyondTheWall.Gameplay.Player
                 mainHand is not null)
             {
                 bool hasTemper = mainHand.Affixes.Exists(a => a.IsCrafted);
-                _visualBuilder.SyncEquippedWeaponVisuals(mainHand.Rarity, mainHand.UpgradeRank, hasTemper);
+                _visualBuilder.SyncEquippedWeaponVisuals(mainHand.Rarity, mainHand.UpgradeRank, hasTemper, mainHand.DisplayName);
             }
             else
             {
-                _visualBuilder.SyncEquippedWeaponVisuals(ItemRarity.Common, 0, false);
+                _visualBuilder.SyncEquippedWeaponVisuals(ItemRarity.Common, 0, false, null);
             }
+
+            if (character?.EquippedItems != null &&
+                character.EquippedItems.TryGetValue(EquipmentSlot.OffHand, out ItemData? offHand) &&
+                offHand is not null)
+            {
+                _visualBuilder.SyncEquippedOffHandVisuals(true, offHand.Rarity, offHand.DisplayName);
+            }
+            else
+            {
+                _visualBuilder.SyncEquippedOffHandVisuals(false, ItemRarity.Common, null);
+            }
+
+            ItemRarity helmRarity = (character?.EquippedItems != null &&
+                character.EquippedItems.TryGetValue(EquipmentSlot.Helm, out ItemData? helmItem) &&
+                helmItem is not null)
+                ? helmItem.Rarity
+                : ItemRarity.Common;
+            ItemRarity chestRarity = (character?.EquippedItems != null &&
+                character.EquippedItems.TryGetValue(EquipmentSlot.Chest, out ItemData? chestItem) &&
+                chestItem is not null)
+                ? chestItem.Rarity
+                : ItemRarity.Common;
+            _visualBuilder.SyncEquippedArmorVisuals(helmRarity, chestRarity);
         }
 
         /// <summary>
@@ -287,6 +320,53 @@ namespace BeyondTheWall.Gameplay.Player
         }
 
         /// <summary>
+        /// Seats or stands the hero upon Vorna's Trophy Antler Throne at the Routamuuri Crucible.
+        /// </summary>
+        public void ToggleSitOnVornaThrone(Vector3 seatPos, Vector3 standPos)
+        {
+            if (IsSeatedOnThrone)
+            {
+                StandUpFromThrone();
+                return;
+            }
+
+            if (!IsAlive || _isFellLeaping || _dodgeTimer > 0f)
+            {
+                return;
+            }
+
+            DismountImmediate(playVfx: false);
+            IsSeatedOnThrone = true;
+            _throneSeatPos = seatPos;
+            _throneStandPos = standPos;
+            GlobalPosition = seatPos;
+            Velocity = Vector3.Zero;
+            _facingYaw = Mathf.Pi;
+            _visualBuilder.SetSeatedOnThrone(true);
+            GameSession.Instance?.PostNotification(
+                "♛ Seated upon Vorna's Antler Throne — Press [E] or move [WASD] to rise.");
+        }
+
+        /// <summary>
+        /// Immediately stands the hero back onto the front dais of Vorna's Trophy Antler Throne.
+        /// </summary>
+        public void StandUpFromThrone()
+        {
+            if (!IsSeatedOnThrone)
+            {
+                return;
+            }
+
+            IsSeatedOnThrone = false;
+            GlobalPosition = _throneStandPos;
+            Velocity = Vector3.Zero;
+            if (IsInstanceValid(_visualBuilder))
+            {
+                _visualBuilder.SetSeatedOnThrone(false);
+            }
+        }
+
+        /// <summary>
         /// Returns the remaining cooldown in seconds for the given skill or dodge action.
         /// </summary>
         public float GetCooldownRemaining(string actionName)
@@ -359,6 +439,11 @@ namespace BeyondTheWall.Gameplay.Player
                 return 0f;
             }
 
+            if (ThirdPersonCameraRig.Instance?.IsBossCinematicActive == true)
+            {
+                return 0f;
+            }
+
             if (_invulnerableTimer > 0f)
             {
                 ChallengeDungeonService.RecordDodgeSuccess();
@@ -394,6 +479,12 @@ namespace BeyondTheWall.Gameplay.Player
             float healthLost = GameSession.Instance?.TakePlayerDamage(adjusted) ?? 0f;
             if (healthLost > 0f)
             {
+                StandUpFromThrone();
+                if (adjusted.Attacker is Node3D atkNode && IsInstanceValid(atkNode))
+                {
+                    _lastAttacker = atkNode;
+                }
+                _cameraRig?.NotifyAttackerHit(adjusted.Attacker as Node3D, adjusted.HitOrigin);
                 ChallengeDungeonService.RecordPlayerDamageTaken(healthLost, adjusted.Element);
                 if (IsMounted)
                 {
@@ -442,6 +533,25 @@ namespace BeyondTheWall.Gameplay.Player
         }
 
         /// <inheritdoc />
+        public override void _UnhandledInput(InputEvent @event)
+        {
+            if (GameSession.Instance?.ActiveCharacter is null ||
+                GameSession.Instance.IsUiModalOpen ||
+                !IsAlive)
+            {
+                return;
+            }
+
+            bool lockPressed = (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab })
+                || (@event is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightStick });
+            if (lockPressed)
+            {
+                ToggleTargetLock();
+                GetViewport()?.SetInputAsHandled();
+            }
+        }
+
+        /// <inheritdoc />
         public override void _PhysicsProcess(double delta)
         {
             float dt = Mathf.Min((float)delta, 0.04f);
@@ -455,7 +565,10 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 _dodgePopupCooldown = MathF.Max(0f, _dodgePopupCooldown - dt);
             }
-            UpdateSustainedSkills(dt);
+            if (ThirdPersonCameraRig.Instance?.IsBossCinematicActive != true)
+            {
+                UpdateSustainedSkills(dt);
+            }
             UpdateAuraVisuals();
 
             Vector3 velocity = Velocity;
@@ -465,7 +578,13 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             bool canControl = GameSession.Instance?.ActiveCharacter != null
-                && GameSession.Instance.IsUiModalOpen == false;
+                && GameSession.Instance.IsUiModalOpen == false
+                && ThirdPersonCameraRig.Instance?.IsBossCinematicActive != true;
+
+            if (canControl && _cameraRig.ConsumeQuickMiddleClick())
+            {
+                ToggleTargetLock();
+            }
 
             if (!canControl)
             {
@@ -480,6 +599,27 @@ namespace BeyondTheWall.Gameplay.Player
 
             Vector2 moveInput = GetMoveInputVector();
             Vector3 desiredMoveDir = ComputeCameraRelativeDirection(moveInput);
+
+            if (IsSeatedOnThrone)
+            {
+                if (moveInput.LengthSquared() > 0.04f ||
+                    IsActionJustPressedSafe("jump_interact") ||
+                    IsActionJustPressedSafe("dodge") ||
+                    IsActionJustPressedSafe("toggle_mount"))
+                {
+                    StandUpFromThrone();
+                }
+                else
+                {
+                    GlobalPosition = _throneSeatPos;
+                    Velocity = Vector3.Zero;
+                    _facingYaw = Mathf.Pi;
+                    HandleCombatInputs();
+                    _visualBuilder.Rotation = new Vector3(0f, _facingYaw, 0f);
+                    _visualBuilder.UpdateAnimation(dt, Vector3.Zero, true, false);
+                    return;
+                }
+            }
 
             if (_dodgeTimer > 0f)
             {
@@ -547,14 +687,20 @@ namespace BeyondTheWall.Gameplay.Player
 
                 if (!IsMounted && IsActionJustPressedSafe("dodge") && GetCooldownRemaining("dodge") <= 0f)
                 {
-                    StartDodge(desiredMoveDir);
+                    StartDodge(desiredMoveDir, moveInput);
                     velocity.X = _dodgeDirection.X * DodgeSpeed;
                     velocity.Z = _dodgeDirection.Z * DodgeSpeed;
                 }
             }
 
             Velocity = velocity;
+            bool stepWasOnFloor = IsOnFloor();
+            Vector3 stepPreMovePos = GlobalPosition;
             MoveAndSlide();
+            if (stepWasOnFloor && _dodgeTimer <= 0f && !_isFellLeaping && velocity.Y <= 0.1f && desiredMoveDir.LengthSquared() > 0.001f)
+            {
+                TryAutoStepUp(stepPreMovePos, velocity, dt);
+            }
             ClampToTerrainFloor();
             QuestService.CheckPlayerLocationObjectives(GlobalPosition);
             BeyondTheWall.UI.WorldMapService.RevealAround(GlobalPosition, 58f);
@@ -593,6 +739,7 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnSessionStarted()
         {
+            StandUpFromThrone();
             DismountImmediate(playVfx: false);
             _cooldownRemaining.Clear();
             _cooldownDuration.Clear();
@@ -606,6 +753,8 @@ namespace BeyondTheWall.Gameplay.Player
             _lockedSkillWarnCooldown = 0f;
             _mountLockoutTimer = 0f;
             _mountLockoutWarnCooldown = 0f;
+            _lastAttacker = null;
+            _cameraRig?.ClearLockedTarget();
             _visualBuilder.SetFallenPose(false);
             if (GameSession.Instance?.ActiveCharacter is CharacterSaveData character)
             {
@@ -623,7 +772,10 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnPlayerDied(PlayerDeathReport report)
         {
+            StandUpFromThrone();
             DismountImmediate(playVfx: false);
+            _lastAttacker = null;
+            _cameraRig?.ClearLockedTarget();
             ActiveShrineBlessing = SeitaBlessingKind.None;
             ActiveShrineRemainingSeconds = 0f;
             _dodgeTimer = 0f;
@@ -638,9 +790,12 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void OnPlayerRespawned()
         {
+            StandUpFromThrone();
             DismountImmediate(playVfx: false);
             _mountLockoutTimer = 0f;
             _mountLockoutWarnCooldown = 0f;
+            _lastAttacker = null;
+            _cameraRig?.ClearLockedTarget();
             _visualBuilder.SetFallenPose(false);
             RespawnAtCamp();
         }
@@ -653,37 +808,74 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             bool mouseOverUi = GetViewport()?.GuiGetHoveredControl() != null;
+            bool quickRmb = _cameraRig.ConsumeQuickRightClick();
 
-            if (!mouseOverUi && (IsActionJustPressedSafe("skill_primary") || IsActionPressedSafe("skill_primary")))
+            if (IsSkillActionTriggered("skill_primary", allowHold: true, mouseOverUi, quickRmb))
             {
                 TryExecuteSkill("skill_primary");
             }
 
-            bool gamepadCore = Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.45f;
-            if (_cameraRig.ConsumeQuickRightClick() || gamepadCore)
+            if (IsSkillActionTriggered("skill_core", allowHold: false, mouseOverUi, quickRmb))
             {
                 TryExecuteSkill("skill_core");
             }
 
-            if (IsActionJustPressedSafe("skill_1"))
+            if (IsSkillActionTriggered("skill_1", allowHold: false, mouseOverUi, quickRmb))
             {
                 TryExecuteSkill("skill_1");
             }
 
-            if (IsActionJustPressedSafe("skill_2"))
+            if (IsSkillActionTriggered("skill_2", allowHold: false, mouseOverUi, quickRmb))
             {
                 TryExecuteSkill("skill_2");
             }
 
-            if (IsActionJustPressedSafe("skill_3"))
+            if (IsSkillActionTriggered("skill_3", allowHold: false, mouseOverUi, quickRmb))
             {
                 TryExecuteSkill("skill_3");
             }
 
-            if (IsActionJustPressedSafe("skill_4"))
+            if (IsSkillActionTriggered("skill_4", allowHold: false, mouseOverUi, quickRmb))
             {
                 TryExecuteSkill("skill_4");
             }
+        }
+
+        private bool IsSkillActionTriggered(string actionName, bool allowHold, bool mouseOverUi, bool quickRmb)
+        {
+            InputDeviceManager? inputMgr = InputDeviceManager.Instance;
+            if (inputMgr?.CurrentDevice == InputDeviceType.Gamepad)
+            {
+                if (actionName == "skill_core" && Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.45f)
+                {
+                    return true;
+                }
+
+                return allowHold
+                    ? (IsActionJustPressedSafe(actionName) || IsActionPressedSafe(actionName))
+                    : IsActionJustPressedSafe(actionName);
+            }
+
+            if (inputMgr?.IsActionBoundToMouseButton(actionName, MouseButton.Right) == true)
+            {
+                return !mouseOverUi && quickRmb;
+            }
+
+            if (inputMgr?.IsActionBoundToAnyMouseButton(actionName) == true)
+            {
+                if (mouseOverUi)
+                {
+                    return false;
+                }
+
+                return allowHold
+                    ? (IsActionJustPressedSafe(actionName) || IsActionPressedSafe(actionName))
+                    : IsActionJustPressedSafe(actionName);
+            }
+
+            return allowHold
+                ? (IsActionJustPressedSafe(actionName) || IsActionPressedSafe(actionName))
+                : IsActionJustPressedSafe(actionName);
         }
 
         private bool TryExecuteSkill(string actionName)
@@ -716,6 +908,8 @@ namespace BeyondTheWall.Gameplay.Player
                 return false;
             }
 
+            StandUpFromThrone();
+
             // Face camera/target direction cleanly when casting or swinging.
             Vector3 aimDir = ResolveAimDirection();
             if (aimDir.LengthSquared() > 0.001f)
@@ -740,12 +934,19 @@ namespace BeyondTheWall.Gameplay.Player
                 }
                 else
                 {
-                    NordicAudioService.Play(actionName is "skill_primary" or "skill_core" or "skill_4"
-                        ? NordicSfxKind.ArcaneZap
-                        : NordicSfxKind.FrostWind);
+                    NordicAudioService.Play(actionName switch
+                    {
+                        "skill_core" or "skill_4" => NordicSfxKind.ThunderStrike,
+                        "skill_primary" => NordicSfxKind.ArcaneZap,
+                        _ => NordicSfxKind.FrostShatter
+                    });
                 }
 
                 StartCooldown(actionName, GetBaseCooldown(classType, actionName, skillRank));
+                if (FindBestAimTarget(18.0f) is Node3D focusedNode)
+                {
+                    _cameraRig.NotifyCombatFocusTarget(focusedNode);
+                }
             }
 
             return executed;
@@ -786,14 +987,14 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_core":
                 {
-                    // Hammer of the Ancients: 30 Fury, scales slam damage (185% + 30%/rank) & radius (4.5m + 0.4m/rank).
+                    // Hammer of the Ancients: 30 Fury, scales slam damage (155% + 22%/rank) & radius (4.5m + 0.4m/rank).
                     if (!TrySpendResourceOrNotify(30f, "Fury"))
                     {
                         return false;
                     }
 
                     float slamRadius = 4.5f + (extra * 0.4f);
-                    float dmgMult = 1.85f + (extra * 0.30f);
+                    float dmgMult = 1.55f + (extra * 0.22f);
 
                     _visualBuilder.PlayOverheadSlam();
                     Vector3 slamCenter = GlobalPosition + (forward * 2.1f);
@@ -803,6 +1004,7 @@ namespace BeyondTheWall.Gameplay.Player
                         slamRadius,
                         0.54f,
                         withRisingPillars: false);
+                    NordicAudioService.Play(NordicSfxKind.FireExplosion, 0.72f);
                     _cameraRig.TriggerScreenShake(0.24f, 0.28f);
 
                     List<IDamageable> targets = FindEnemiesInRadius(slamCenter, slamRadius);
@@ -892,6 +1094,7 @@ namespace BeyondTheWall.Gameplay.Player
                         6.5f,
                         0.72f,
                         withRisingPillars: true);
+                    NordicAudioService.Play(NordicSfxKind.FireExplosion, 0.92f);
                     CombatVfxFactory.SpawnAuraPulse(
                         vfxParent,
                         this,
@@ -1063,6 +1266,7 @@ namespace BeyondTheWall.Gameplay.Player
                         stormDuration,
                         0.5f,
                         () => BuildDamageInfo(tickMult, DamageElement.Cold, 0.5f, 2.0f, false, actionName));
+                    NordicAudioService.Play(NordicSfxKind.FrostWind, 0.85f);
                     return true;
                 }
 
@@ -1070,7 +1274,7 @@ namespace BeyondTheWall.Gameplay.Player
                 {
                     // Tempest of Ukko: Ultimate calling repeated lightning strikes (duration 5.0s + 1.5s/rank).
                     _visualBuilder.PlaySpellCast(isUltimate: true);
-                    _tempestRemainingTimer = 5.0f + (extra * 1.5f);
+                    _tempestRemainingTimer = 4.5f + (extra * 0.90f);
                     _tempestTickTimer = 0f; // First strike triggers immediately.
 
                     CombatVfxFactory.SpawnAuraPulse(
@@ -1103,6 +1307,7 @@ namespace BeyondTheWall.Gameplay.Player
                 4.8f,
                 0.56f,
                 withRisingPillars: false);
+            NordicAudioService.Play(NordicSfxKind.FireExplosion, 0.82f);
             _cameraRig.TriggerScreenShake(0.26f, 0.28f);
 
             List<IDamageable> targets = FindEnemiesInRadius(GlobalPosition, 4.8f);
@@ -1116,6 +1321,7 @@ namespace BeyondTheWall.Gameplay.Player
         {
             Node vfxParent = GetVfxParent();
             CombatVfxFactory.SpawnLightningStrike(vfxParent, slamCenter, 14f, new Color(0.42f, 0.96f, 1.0f));
+            NordicAudioService.Play(NordicSfxKind.ThunderStrike, 0.92f);
 
             List<IDamageable> chainPool = alreadyHit.Count > 0
                 ? alreadyHit
@@ -1164,10 +1370,11 @@ namespace BeyondTheWall.Gameplay.Player
                 14.5f,
                 new Color(0.45f, 0.95f, 1.0f),
                 0.28f);
+            NordicAudioService.Play(NordicSfxKind.ThunderStrike, 0.86f);
             _cameraRig.TriggerScreenShake(0.14f, 0.18f);
 
             int tempestRank = Math.Max(1, SkillTreeCatalog.GetAllocatedActionSkillRank(GameSession.Instance?.ActiveCharacter, "skill_4"));
-            float boltMult = 1.45f + ((tempestRank - 1) * 0.35f);
+            float boltMult = 1.08f + ((tempestRank - 1) * 0.24f);
 
             List<IDamageable> hit = FindEnemiesInRadius(strikeTarget, 3.4f);
             foreach (IDamageable enemy in hit)
@@ -1185,9 +1392,9 @@ namespace BeyondTheWall.Gameplay.Player
 
             _tempestRemainingTimer = Mathf.Max(0f, _tempestRemainingTimer - dt);
             _tempestTickTimer += dt;
-            if (_tempestTickTimer >= 0.45f)
+            if (_tempestTickTimer >= 0.58f)
             {
-                _tempestTickTimer -= 0.45f;
+                _tempestTickTimer -= 0.58f;
                 TriggerTempestStrike();
             }
         }
@@ -1265,17 +1472,61 @@ namespace BeyondTheWall.Gameplay.Player
             return Mathf.Max(0.15f, baseCooldown * (1f - cdr));
         }
 
-        private void StartDodge(Vector3 desiredMoveDir)
+        private void StartDodge(Vector3 desiredMoveDir, Vector2 moveInput)
         {
             _dodgeDirection = desiredMoveDir.LengthSquared() > 0.001f
                 ? desiredMoveDir.Normalized()
                 : FacingForwardFlat;
-            _facingYaw = Mathf.Atan2(-_dodgeDirection.X, -_dodgeDirection.Z);
+
+            Vector3 referenceForward = FacingForwardFlat;
+            bool hasLockedTarget = _cameraRig?.LockedTarget is Node3D locked && IsInstanceValid(locked);
+            if (hasLockedTarget && _cameraRig?.LockedTarget is Node3D lockNode)
+            {
+                Vector3 toTarget = lockNode.GlobalPosition - GlobalPosition;
+                toTarget.Y = 0f;
+                if (toTarget.LengthSquared() > 0.001f)
+                {
+                    referenceForward = toTarget.Normalized();
+                }
+            }
+            else if (_cameraRig != null)
+            {
+                Vector3 camFwd = _cameraRig.ForwardFlat;
+                camFwd.Y = 0f;
+                if (camFwd.LengthSquared() > 0.001f)
+                {
+                    referenceForward = camFwd.Normalized();
+                }
+            }
+
+            Vector3 referenceRight = new Vector3(-referenceForward.Z, 0f, referenceForward.X).Normalized();
+            float lateralDot = _dodgeDirection.Dot(referenceRight);
+            bool isSideways = hasLockedTarget
+                ? Mathf.Abs(lateralDot) > 0.55f
+                : (Mathf.Abs(moveInput.X) > 0.35f && Mathf.Abs(moveInput.Y) < 0.35f);
+
+            DodgeRollDirection rollDir;
+            if (isSideways)
+            {
+                _facingYaw = Mathf.Atan2(-referenceForward.X, -referenceForward.Z);
+                rollDir = lateralDot >= 0f ? DodgeRollDirection.Right : DodgeRollDirection.Left;
+            }
+            else
+            {
+                _facingYaw = Mathf.Atan2(-_dodgeDirection.X, -_dodgeDirection.Z);
+                rollDir = DodgeRollDirection.Forward;
+            }
+
             _dodgeTimer = DodgeDuration;
-            _invulnerableTimer = Mathf.Max(_invulnerableTimer, DodgeDuration);
+            _invulnerableTimer = Mathf.Max(_invulnerableTimer, DodgeDuration + 0.06f);
             _cooldownDuration["dodge"] = DodgeCooldown;
             _cooldownRemaining["dodge"] = DodgeCooldown;
-            _visualBuilder.PlayDodgeRoll();
+            _visualBuilder.PlayDodgeRoll(rollDir);
+
+            if (CombatVfxFactory.HasGpu)
+            {
+                CombatVfxFactory.SpawnStepPuff(GetVfxParent(), GlobalPosition + new Vector3(0f, 0.08f, 0f), 1.15f);
+            }
         }
 
         private void PerformSafeBlink(Vector3 direction, float maxDistance)
@@ -1383,7 +1634,7 @@ namespace BeyondTheWall.Gameplay.Player
             critChance = Mathf.Clamp(critChance, 0.05f, 0.95f);
             bool isCrit = _rng.NextDouble() < critChance;
 
-            float rankMultiplier = GetSkillRankMultiplier(actionSlot);
+            _ = actionSlot;
             float buffMultiplier = 1.0f;
             if (_warcryBuffTimer > 0f)
             {
@@ -1402,7 +1653,6 @@ namespace BeyondTheWall.Gameplay.Player
 
             float rawDamage = attackPower
                 * skillMultiplier
-                * rankMultiplier
                 * buffMultiplier
                 * coreMultiplier
                 * (isCrit ? critDamage : 1.0f);
@@ -1415,27 +1665,6 @@ namespace BeyondTheWall.Gameplay.Player
                 knockback,
                 slowDuration,
                 this);
-        }
-
-        private float GetSkillRankMultiplier(string? actionSlot)
-        {
-            if (string.IsNullOrEmpty(actionSlot) || GameSession.Instance?.ActiveCharacter == null)
-            {
-                return 1.0f;
-            }
-
-            CharacterClassType classType = GameSession.Instance.ActiveCharacter.ClassType;
-            IReadOnlyList<SkillNodeDefinition> nodes = SkillTreeCatalog.GetNodesForClass(classType);
-            for (int i = 0; i < nodes.Count; i++)
-            {
-                if (string.Equals(nodes[i].ActionSlotBinding, actionSlot, StringComparison.Ordinal))
-                {
-                    int rank = GameSession.Instance.GetSkillRank(nodes[i].NodeId);
-                    return 1.0f + (0.12f * Mathf.Max(0, rank - 1));
-                }
-            }
-
-            return 1.0f;
         }
 
         private List<IDamageable> CollectChainLightningTargets(float initialRange, float bounceRange, int maxTargets)
@@ -1489,8 +1718,101 @@ namespace BeyondTheWall.Gameplay.Player
             return result;
         }
 
+        private void ToggleTargetLock()
+        {
+            if (_cameraRig is null)
+            {
+                return;
+            }
+
+            if (_cameraRig.HasLockedTarget)
+            {
+                _cameraRig.ClearLockedTarget();
+                return;
+            }
+
+            Node3D? target = FindBestLockOnTarget(26.0f);
+            if (target is not null)
+            {
+                _cameraRig.SetLockedTarget(target);
+                Vector3 toTarget = target.GlobalPosition - GlobalPosition;
+                toTarget.Y = 0f;
+                if (toTarget.LengthSquared() > 0.01f)
+                {
+                    RotateFacingToward(toTarget.Normalized(), 0.45f);
+                }
+            }
+        }
+
+        private Node3D? FindBestLockOnTarget(float maxRange)
+        {
+            if (_lastAttacker is not null &&
+                IsInstanceValid(_lastAttacker) &&
+                _lastAttacker is IDamageable lastDmg &&
+                lastDmg.IsEnemy &&
+                lastDmg.IsAlive)
+            {
+                Vector3 d = _lastAttacker.GlobalPosition - GlobalPosition;
+                d.Y = 0f;
+                if (d.LengthSquared() <= 22.0f * 22.0f)
+                {
+                    return _lastAttacker;
+                }
+            }
+
+            SceneTree? tree = GetTree();
+            if (tree == null)
+            {
+                return null;
+            }
+
+            Vector3 camForward = _cameraRig.ForwardFlat;
+            Node3D? best = null;
+            float bestScore = float.MaxValue;
+            float maxRangeSq = maxRange * maxRange;
+
+            foreach (Node node in tree.GetNodesInGroup("damageable_enemies"))
+            {
+                if (node is not Node3D node3D || node is not IDamageable enemy || !enemy.IsEnemy || !enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                Vector3 diff = enemy.TargetCenterGlobal - TargetCenterGlobal;
+                diff.Y = 0f;
+                float distSq = diff.LengthSquared();
+                if (distSq > maxRangeSq || distSq < 0.01f)
+                {
+                    continue;
+                }
+
+                float dist = Mathf.Sqrt(distSq);
+                float dot = diff.Normalized().Dot(camForward);
+                float camWeight = 1.25f - (0.35f * dot);
+                float aggroWeight = enemy is EnemyAgent3D agent && agent.IsAggroed ? 0.55f : 1.0f;
+                float score = dist * camWeight * aggroWeight;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = node3D;
+                }
+            }
+
+            return best;
+        }
+
         private IDamageable? FindBestAimTarget(float maxRange)
         {
+            if (_cameraRig.LockedTarget is IDamageable locked && locked.IsEnemy && locked.IsAlive)
+            {
+                Vector3 toLocked = locked.TargetCenterGlobal - TargetCenterGlobal;
+                toLocked.Y = 0f;
+                if (toLocked.LengthSquared() <= maxRange * maxRange && toLocked.LengthSquared() >= 0.01f)
+                {
+                    return locked;
+                }
+            }
+
             SceneTree? tree = GetTree();
             if (tree == null)
             {
@@ -1531,7 +1853,46 @@ namespace BeyondTheWall.Gameplay.Player
                 }
             }
 
-            return best;
+            if (best != null)
+            {
+                return best;
+            }
+
+            // 360-degree close-threat fallback: if an animal/enemy flanks from behind within 7.5m and
+            // no enemy is in front of the camera, turn skills/attacks cleanly onto that close attacker.
+            float closeCap = Mathf.Min(maxRange, 7.5f);
+            float closeCapSq = closeCap * closeCap;
+            float bestCloseScore = float.MaxValue;
+            IDamageable? bestClose = null;
+
+            foreach (Node node in tree.GetNodesInGroup("damageable_enemies"))
+            {
+                if (node is not IDamageable enemy || !enemy.IsEnemy || !enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                Vector3 toEnemy = enemy.TargetCenterGlobal - TargetCenterGlobal;
+                toEnemy.Y = 0f;
+                float distSq = toEnemy.LengthSquared();
+                if (distSq > closeCapSq || distSq < 0.01f)
+                {
+                    continue;
+                }
+
+                float dist = Mathf.Sqrt(distSq);
+                float priority = (node == _lastAttacker)
+                    ? 0.45f
+                    : (enemy is EnemyAgent3D agent && agent.IsAggroed ? 0.70f : 1.0f);
+                float score = dist * priority;
+                if (score < bestCloseScore)
+                {
+                    bestCloseScore = score;
+                    bestClose = enemy;
+                }
+            }
+
+            return bestClose;
         }
 
         private List<IDamageable> FindEnemiesInRadius(Vector3 center, float radius)
@@ -1625,6 +1986,16 @@ namespace BeyondTheWall.Gameplay.Player
 
         private Vector3 ResolveAimDirection()
         {
+            if (_cameraRig.LockedTarget is IDamageable locked && locked.IsEnemy && locked.IsAlive)
+            {
+                Vector3 toLocked = locked.TargetCenterGlobal - TargetCenterGlobal;
+                toLocked.Y = 0f;
+                if (toLocked.LengthSquared() > 0.01f && toLocked.LengthSquared() <= 24.0f * 24.0f)
+                {
+                    return toLocked.Normalized();
+                }
+            }
+
             if (TryGetCursorGroundDirection(out Vector3 cursorDir))
             {
                 return cursorDir;
@@ -1892,6 +2263,26 @@ namespace BeyondTheWall.Gameplay.Player
             return _snowCrystalTex;
         }
 
+        /// <summary>Safely shoves the hero out to at least <paramref name="minDistance"/> from an origin during boss cinematics.</summary>
+        public void ApplySafeCinematicPushback(Vector3 fromOrigin, float minDistance)
+        {
+            Vector3 away = GlobalPosition - fromOrigin;
+            away.Y = 0f;
+            float dist = away.Length();
+            if (dist >= minDistance)
+            {
+                return;
+            }
+
+            Vector3 dir = dist > 0.05f ? away / dist : Vector3.Back;
+            Vector3 target = fromOrigin + (dir * minDistance);
+            target.Y = LaplandWorldBuilder.Instance is { } world
+                ? world.SampleLaplandHeight(target.X, target.Z) + 0.08f
+                : GlobalPosition.Y;
+            GlobalPosition = target;
+            Velocity = Vector3.Zero;
+        }
+
         private void ClampToTerrainFloor()
         {
             if (LaplandWorldBuilder.Instance is not { } world)
@@ -1907,6 +2298,80 @@ namespace BeyondTheWall.Gameplay.Player
                 {
                     Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
                 }
+            }
+        }
+
+        private void TryAutoStepUp(Vector3 preMovePos, Vector3 intendedVelocity, float dt)
+        {
+            Vector3 horizVel = new(intendedVelocity.X, 0f, intendedVelocity.Z);
+            float horizSpeed = horizVel.Length();
+            if (horizSpeed < 0.4f)
+            {
+                return;
+            }
+
+            bool blockedByWall = false;
+            for (int i = 0; i < GetSlideCollisionCount(); i++)
+            {
+                if (GetSlideCollision(i).GetNormal().Y < 0.48f)
+                {
+                    blockedByWall = true;
+                    break;
+                }
+            }
+
+            Vector3 travelled = GlobalPosition - preMovePos;
+            travelled.Y = 0f;
+            if (!blockedByWall && travelled.Length() >= horizSpeed * dt * 0.65f)
+            {
+                return;
+            }
+
+            Vector3 moveDir = horizVel / horizSpeed;
+            float stepForwardDist = MathF.Max(0.24f, (horizSpeed * dt) + 0.14f);
+            foreach (float liftH in new[] { MaxStepHeight, 0.42f })
+            {
+                Transform3D startXform = GlobalTransform;
+                startXform.Origin = preMovePos;
+                if (TestMove(startXform, new Vector3(0f, liftH, 0f)))
+                {
+                    continue;
+                }
+
+                Transform3D liftedXform = startXform;
+                liftedXform.Origin += new Vector3(0f, liftH, 0f);
+                if (TestMove(liftedXform, moveDir * stepForwardDist))
+                {
+                    continue;
+                }
+
+                Transform3D forwardXform = liftedXform;
+                forwardXform.Origin += moveDir * stepForwardDist;
+                var downHit = new KinematicCollision3D();
+                if (!TestMove(forwardXform, new Vector3(0f, -(liftH + 0.10f), 0f), downHit))
+                {
+                    continue;
+                }
+
+                if (downHit.GetNormal().Y < 0.65f)
+                {
+                    continue;
+                }
+
+                float landedY = forwardXform.Origin.Y + downHit.GetTravel().Y;
+                float rise = landedY - preMovePos.Y;
+                if (rise <= 0.04f || rise > MaxStepHeight + 0.04f)
+                {
+                    continue;
+                }
+
+                float advance = MathF.Min(stepForwardDist, MathF.Max(0.16f, horizSpeed * dt));
+                GlobalPosition = new Vector3(
+                    preMovePos.X + (moveDir.X * advance),
+                    landedY + 0.015f,
+                    preMovePos.Z + (moveDir.Z * advance));
+                Velocity = new Vector3(intendedVelocity.X, 0f, intendedVelocity.Z);
+                return;
             }
         }
 

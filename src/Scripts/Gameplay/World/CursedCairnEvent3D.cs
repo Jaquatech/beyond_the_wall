@@ -831,7 +831,7 @@ public partial class CursedCairnEvent3D : Node3D
             }
             else if (!active)
             {
-                _label3D.Text = $"☠ {DisplayTitle} (Lv {AreaLevel})\n<Press [E] — Survive 1:00 (6+ Waves for Chest!)>";
+                _label3D.Text = $"☠ {DisplayTitle} (Lv {AreaLevel})";
             }
         }
     }

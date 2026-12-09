@@ -9,13 +9,14 @@ Developer & Playtester CLI helper for Beyond the Wall (Godot 4.7.2 .NET, Windows
 .\scripts\dev.ps1 build       # Compiles C# solution only
 .\scripts\dev.ps1 test        # Runs automated headless --self-test suite
 .\scripts\dev.ps1 smoke-gpu   # Runs 20-frame Vulkan Forward+ GPU smoke verification
+.\scripts\dev.ps1 bench-gpu   # Runs 4-camera uncapped GPU & CPU frame benchmark
 .\scripts\dev.ps1 editor      # Opens the project in the Godot 4.7.2 .NET Editor
 .\scripts\dev.ps1 export-win  # Exports portable unsigned Windows x64 build into releases\win64\
 .\scripts\dev.ps1 installer-win # Exports Windows x64 build and compiles installer\out\BeyondTheWall_Setup.exe
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("setup", "update", "build", "test", "smoke-gpu", "play", "editor", "material-maker", "export-win", "installer-win")]
+    [ValidateSet("setup", "update", "build", "test", "smoke-gpu", "bench-gpu", "play", "editor", "material-maker", "export-win", "installer-win")]
     [string]$Command = "play"
 )
 
@@ -425,6 +426,19 @@ switch ($Command) {
             dotnet build BeyondTheWall.sln
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             & $godot.Console --path $SrcDir -- --smoke-gpu
+            exit $LASTEXITCODE
+        } finally {
+            Pop-Location
+        }
+    }
+    "bench-gpu" {
+        $godot = Resolve-GodotExecutables
+        Ensure-GodotImported $godot.Console
+        Push-Location $SrcDir
+        try {
+            dotnet build BeyondTheWall.sln
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $godot.Console --path $SrcDir -- --bench-gpu
             exit $LASTEXITCODE
         } finally {
             Pop-Location

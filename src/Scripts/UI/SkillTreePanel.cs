@@ -378,10 +378,20 @@ public partial class SkillTreePanel : Control
     private Label _nodeNameLabel = null!;
     private Label _nodeMetaLabel = null!;
     private RichTextLabel _nodeDescText = null!;
+    private HBoxContainer _rebindRow = null!;
+    private Button _rebindButton = null!;
+    private Label _rebindStatusLabel = null!;
     private Label _allocationStatusLabel = null!;
     private Button _allocateButton = null!;
 
     private string? _selectedNodeId;
+    private string? _capturingActionName;
+    private ulong _captureStartFrame;
+
+    /// <summary>
+    /// True while the Skill Tree Node Inspector is waiting for a key or mouse button to rebind a skill.
+    /// </summary>
+    public bool IsCapturingKeybind => !string.IsNullOrWhiteSpace(_capturingActionName);
 
     /// <inheritdoc />
     public override void _Ready()
@@ -398,6 +408,65 @@ public partial class SkillTreePanel : Control
     public override void _ExitTree()
     {
         UnsubscribeEvents();
+    }
+
+    /// <inheritdoc />
+    public override void _Input(InputEvent @event)
+    {
+        if (!Visible || !IsCapturingKeybind)
+        {
+            return;
+        }
+
+        if (Engine.GetProcessFrames() == _captureStartFrame)
+        {
+            return;
+        }
+
+        if (@event is InputEventKey keyEv)
+        {
+            if (!keyEv.Pressed || keyEv.Echo)
+            {
+                return;
+            }
+
+            if (keyEv.Keycode == Key.Escape)
+            {
+                _capturingActionName = null;
+                ShowRebindStatus("Key assignment cancelled.", UiThemeHelper.MutedText);
+                Refresh();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            HandleCapturedBindingEvent(keyEv);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event is InputEventMouseButton mbEv && mbEv.Pressed)
+        {
+            HandleCapturedBindingEvent(mbEv);
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    /// <summary>
+    /// Cancels any active keybinding capture prompt in the Node Inspector.
+    /// </summary>
+    public void CancelKeybindCapture()
+    {
+        if (!IsCapturingKeybind)
+        {
+            return;
+        }
+
+        _capturingActionName = null;
+        if (_rebindStatusLabel is not null)
+        {
+            _rebindStatusLabel.Visible = false;
+        }
+        Refresh();
     }
 
     /// <summary>
@@ -579,6 +648,28 @@ public partial class SkillTreePanel : Control
         _nodeDescText.AddThemeFontSizeOverride("normal_font_size", 15);
         descScroll.AddChild(_nodeDescText);
 
+        _rebindRow = new HBoxContainer();
+        _rebindRow.AddThemeConstantOverride("separation", 8);
+        inspVBox.AddChild(_rebindRow);
+
+        Label rebindLabel = UiThemeHelper.CreateStyledLabel("Keybinding:", UiThemeHelper.PaleGoldText, 13);
+        rebindLabel.VerticalAlignment = VerticalAlignment.Center;
+        _rebindRow.AddChild(rebindLabel);
+
+        _rebindButton = new Button
+        {
+            Text = "[?]",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 34f)
+        };
+        UiThemeHelper.ApplyButtonTheme(_rebindButton, fontSize: 13);
+        _rebindButton.Pressed += OnRebindButtonPressed;
+        _rebindRow.AddChild(_rebindButton);
+
+        _rebindStatusLabel = UiThemeHelper.CreateStyledLabel(string.Empty, UiThemeHelper.DangerRed, 12, wrap: true);
+        _rebindStatusLabel.Visible = false;
+        inspVBox.AddChild(_rebindStatusLabel);
+
         _allocationStatusLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.MutedText, 13, wrap: true);
         inspVBox.AddChild(_allocationStatusLabel);
 
@@ -623,7 +714,32 @@ public partial class SkillTreePanel : Control
             _nodeDescText.Text = string.Empty;
             _allocationStatusLabel.Text = string.Empty;
             _allocateButton.Disabled = true;
+            _rebindRow.Visible = false;
+            _rebindStatusLabel.Visible = false;
             return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(node.ActionSlotBinding))
+        {
+            _rebindRow.Visible = true;
+            bool isCapturingThis = string.Equals(_capturingActionName, node.ActionSlotBinding, StringComparison.Ordinal);
+            if (isCapturingThis)
+            {
+                _rebindButton.Text = "Press Key / Mouse... ([Esc] Cancel)";
+                UiThemeHelper.ApplyButtonTheme(_rebindButton, isPrimary: true, fontSize: 12);
+            }
+            else
+            {
+                string currentGlyph = InputDeviceManager.Instance?.GetPromptGlyph(node.ActionSlotBinding, InputDeviceType.KeyboardMouse)
+                    ?? node.ActionSlotBinding;
+                _rebindButton.Text = $"{currentGlyph}  •  Assign Keybinding";
+                UiThemeHelper.ApplyButtonTheme(_rebindButton, isPrimary: false, fontSize: 13);
+            }
+        }
+        else
+        {
+            _rebindRow.Visible = false;
+            _rebindStatusLabel.Visible = false;
         }
 
         int currentRank = character.AllocatedSkillNodes.TryGetValue(node.NodeId, out int rank) ? rank : 0;
@@ -714,7 +830,78 @@ public partial class SkillTreePanel : Control
     private void OnNodeSelected(string nodeId)
     {
         _selectedNodeId = nodeId;
+        _capturingActionName = null;
+        if (_rebindStatusLabel is not null)
+        {
+            _rebindStatusLabel.Visible = false;
+        }
         Refresh();
+    }
+
+    private void OnRebindButtonPressed()
+    {
+        CharacterSaveData? character = GameSession.Instance?.ActiveCharacter;
+        if (character is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<SkillNodeDefinition> nodes = SkillTreeCatalog.GetNodesForClass(character.ClassType);
+        SkillNodeDefinition? selected = ResolveSelectedNode(nodes);
+        if (selected is null || string.IsNullOrWhiteSpace(selected.ActionSlotBinding))
+        {
+            return;
+        }
+
+        _capturingActionName = selected.ActionSlotBinding;
+        _captureStartFrame = Engine.GetProcessFrames();
+        ShowRebindStatus(
+            $"Press any key or mouse button for {selected.DisplayName}... ([Esc] to cancel)",
+            UiThemeHelper.GoldAccent);
+        Refresh();
+    }
+
+    private void HandleCapturedBindingEvent(InputEvent captured)
+    {
+        if (string.IsNullOrWhiteSpace(_capturingActionName))
+        {
+            return;
+        }
+
+        string targetAction = _capturingActionName;
+        _capturingActionName = null;
+
+        InputDeviceManager? inputMgr = InputDeviceManager.Instance;
+        if (inputMgr is null)
+        {
+            ShowRebindStatus("Input manager unavailable.", UiThemeHelper.DangerRed);
+            Refresh();
+            return;
+        }
+
+        if (inputMgr.TryRebindAction(targetAction, captured, out string errorMsg))
+        {
+            string glyph = inputMgr.GetPromptGlyph(targetAction, InputDeviceType.KeyboardMouse);
+            ShowRebindStatus($"✓ Assigned {glyph} successfully.", UiThemeHelper.SuccessGreen);
+        }
+        else
+        {
+            ShowRebindStatus($"⚠ {errorMsg}", UiThemeHelper.DangerRed);
+        }
+
+        Refresh();
+    }
+
+    private void ShowRebindStatus(string message, Color color)
+    {
+        if (_rebindStatusLabel is null)
+        {
+            return;
+        }
+
+        _rebindStatusLabel.Text = message;
+        _rebindStatusLabel.AddThemeColorOverride("font_color", color);
+        _rebindStatusLabel.Visible = !string.IsNullOrWhiteSpace(message);
     }
 
     private void OnAllocatePressed()
@@ -742,6 +929,7 @@ public partial class SkillTreePanel : Control
         if (InputDeviceManager.Instance is { } input)
         {
             input.DeviceChanged += OnDeviceChanged;
+            input.BindingsChanged += Refresh;
         }
     }
 
@@ -757,6 +945,7 @@ public partial class SkillTreePanel : Control
         if (InputDeviceManager.Instance is { } input)
         {
             input.DeviceChanged -= OnDeviceChanged;
+            input.BindingsChanged -= Refresh;
         }
     }
 

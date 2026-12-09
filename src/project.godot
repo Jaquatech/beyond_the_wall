@@ -14,6 +14,10 @@ config/name="Beyond the Wall"
 config/description="Dark-fantasy 3D Action RPG set in mythic Finnish Lapland."
 config/version="0.1.0"
 run/main_scene="res://Scenes/Main.tscn"
+boot_splash/bg_color=Color(0.015, 0.02, 0.035, 1)
+boot_splash/image="res://Assets/UI/boot_splash_frame.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [autoload]

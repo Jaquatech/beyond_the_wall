@@ -394,6 +394,7 @@ public partial class HudOverlay : Control
     private LaplandWorldBuilder.RoadsideSignpostInfo? _nearbySignpost;
     private bool _nearbyElderPortal;
     private bool _nearbyVictoryExit;
+    private bool _nearbyVornaThrone;
     private PanelContainer _shrineBuffPanel = null!;
     private Label _shrineBuffLabel = null!;
     private VBoxContainer _toastContainer = null!;
@@ -450,6 +451,104 @@ public partial class HudOverlay : Control
         UpdateContextualForgePrompt();
         UpdateCombatVignette(dt);
         UpdateToasts(dt);
+        UpdateBossCinematicOverlay(dt);
+    }
+
+    private Control? _bossCinematicRoot;
+    private ColorRect? _bossLetterboxTop;
+    private ColorRect? _bossLetterboxBottom;
+    private PanelContainer? _bossCinematicBanner;
+    private Label? _bossCinematicTitleLabel;
+    private Label? _bossCinematicSubtitleLabel;
+    private bool _bossCinematicTargetVisible;
+    private float _bossCinematicAlpha;
+
+    private void BuildBossCinematicOverlay()
+    {
+        _bossCinematicRoot = new Control { Name = "BossCinematicOverlay", MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+        _bossCinematicRoot.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(_bossCinematicRoot);
+
+        _bossLetterboxTop = new ColorRect { Color = new Color(0.01f, 0.014f, 0.024f, 0.94f), MouseFilter = MouseFilterEnum.Ignore };
+        _bossLetterboxTop.SetAnchorsPreset(LayoutPreset.TopWide);
+        _bossLetterboxTop.OffsetBottom = 64f;
+        _bossCinematicRoot.AddChild(_bossLetterboxTop);
+
+        _bossLetterboxBottom = new ColorRect { Color = new Color(0.01f, 0.014f, 0.024f, 0.94f), MouseFilter = MouseFilterEnum.Ignore };
+        _bossLetterboxBottom.SetAnchorsPreset(LayoutPreset.BottomWide);
+        _bossLetterboxBottom.OffsetTop = -64f;
+        _bossCinematicRoot.AddChild(_bossLetterboxBottom);
+
+        Label skipHint = UiThemeHelper.CreateStyledLabel("[Space / Esc] Skip", UiThemeHelper.ParchmentText, 11);
+        skipHint.HorizontalAlignment = HorizontalAlignment.Center;
+        skipHint.VerticalAlignment = VerticalAlignment.Center;
+        skipHint.MouseFilter = MouseFilterEnum.Ignore;
+        skipHint.SetAnchorsPreset(LayoutPreset.FullRect);
+        _bossLetterboxBottom.AddChild(skipHint);
+
+        var bannerCenter = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        bannerCenter.SetAnchorsPreset(LayoutPreset.BottomWide);
+        bannerCenter.OffsetTop = -172f;
+        bannerCenter.OffsetBottom = -78f;
+        _bossCinematicRoot.AddChild(bannerCenter);
+
+        _bossCinematicBanner = new PanelContainer { CustomMinimumSize = new Vector2(540f, 0f), MouseFilter = MouseFilterEnum.Ignore };
+        _bossCinematicBanner.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(UiThemeHelper.ObsidianBg, UiThemeHelper.GoldAccent, 2, 4, 24, 12));
+        bannerCenter.AddChild(_bossCinematicBanner);
+
+        var vbox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        vbox.AddThemeConstantOverride("separation", 4);
+        _bossCinematicBanner.AddChild(vbox);
+
+        _bossCinematicTitleLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.PaleGoldText, 26);
+        _bossCinematicTitleLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _bossCinematicTitleLabel.MouseFilter = MouseFilterEnum.Ignore;
+        vbox.AddChild(_bossCinematicTitleLabel);
+
+        _bossCinematicSubtitleLabel = UiThemeHelper.CreateStyledLabel("", UiThemeHelper.GoldAccent, 14);
+        _bossCinematicSubtitleLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _bossCinematicSubtitleLabel.MouseFilter = MouseFilterEnum.Ignore;
+        vbox.AddChild(_bossCinematicSubtitleLabel);
+    }
+
+    /// <summary>Shows the cinematic letterbox bars and a lower-third boss title banner.</summary>
+    public void ShowBossCinematicBanner(string title, string subtitle, Color accentColor)
+    {
+        if (_bossCinematicRoot is null || _bossCinematicBanner is null ||
+            _bossCinematicTitleLabel is null || _bossCinematicSubtitleLabel is null)
+        {
+            return;
+        }
+
+        _bossCinematicTitleLabel.Text = title;
+        _bossCinematicTitleLabel.AddThemeColorOverride("font_color", UiThemeHelper.PaleGoldText);
+        _bossCinematicSubtitleLabel.Text = subtitle;
+        _bossCinematicSubtitleLabel.AddThemeColorOverride("font_color", accentColor);
+        _bossCinematicBanner.AddThemeStyleboxOverride(
+            "panel",
+            UiThemeHelper.CreatePanelStyle(new Color(0.03f, 0.035f, 0.055f, 0.90f), accentColor, 2, 4, 28, 12));
+        _bossCinematicTargetVisible = true;
+        _bossCinematicRoot.Visible = true;
+    }
+
+    /// <summary>Fades out the cinematic letterbox bars and boss title banner.</summary>
+    public void HideBossCinematicBanner()
+    {
+        _bossCinematicTargetVisible = false;
+    }
+
+    private void UpdateBossCinematicOverlay(float dt)
+    {
+        if (_bossCinematicRoot is null)
+        {
+            return;
+        }
+
+        _bossCinematicAlpha = Mathf.MoveToward(_bossCinematicAlpha, _bossCinematicTargetVisible ? 1f : 0f, dt * 3.2f);
+        _bossCinematicRoot.Modulate = new Color(1f, 1f, 1f, _bossCinematicAlpha);
+        _bossCinematicRoot.Visible = _bossCinematicAlpha > 0.01f || _bossCinematicTargetVisible;
     }
 
     /// <summary>
@@ -619,6 +718,7 @@ public partial class HudOverlay : Control
         BuildBossBar();
         BuildPauseBanner();
         BuildZoneObjectiveBanner();
+        BuildBossCinematicOverlay();
         BuildQuestTrackerCard();
         BuildMinimapRadar();
         BuildBottomActionBar();
@@ -1468,6 +1568,14 @@ public partial class HudOverlay : Control
             {
                 SignpostInteractPressed?.Invoke(_nearbySignpost);
             }
+            else if (_nearbyVornaThrone &&
+                     PlayerController3D.Instance is { } thronePlayer &&
+                     LaplandWorldBuilder.Instance is { } throneWorld)
+            {
+                thronePlayer.ToggleSitOnVornaThrone(
+                    throneWorld.VornaThroneSeatWorldPosition,
+                    throneWorld.VornaThroneStandWorldPosition);
+            }
         };
         _npcPromptPanel.AddChild(_npcPromptButton);
 
@@ -1576,6 +1684,7 @@ public partial class HudOverlay : Control
         if (InputDeviceManager.Instance is { } input)
         {
             input.DeviceChanged += OnDeviceChanged;
+            input.BindingsChanged += OnBindingsChanged;
         }
     }
 
@@ -1595,7 +1704,14 @@ public partial class HudOverlay : Control
         if (InputDeviceManager.Instance is { } input)
         {
             input.DeviceChanged -= OnDeviceChanged;
+            input.BindingsChanged -= OnBindingsChanged;
         }
+    }
+
+    private void OnBindingsChanged()
+    {
+        RefreshDeviceGlyphs();
+        RefreshAll();
     }
 
     private void OnDeviceChanged(InputDeviceType _)
@@ -2239,6 +2355,7 @@ public partial class HudOverlay : Control
 
         _nearbyElderPortal = false;
         _nearbyVictoryExit = false;
+        _nearbyVornaThrone = false;
 
         if (player is not null &&
             world is not null &&
@@ -2332,6 +2449,21 @@ public partial class HudOverlay : Control
             _nearbyCairn = null;
             _nearbySignpost = signpost;
             _npcPromptButton.Text = $"Press [E] — Open Waystone Map & Portal ({signpost.Title})";
+            _npcPromptPanel.Visible = true;
+        }
+        else if (player is not null &&
+                 world is not null &&
+                 (player.IsSeatedOnThrone || world.IsPlayerNearVornaThrone(player.GlobalPosition)))
+        {
+            _nearbyNpc = null;
+            _nearbyCache = null;
+            _nearbyShrine = null;
+            _nearbyCairn = null;
+            _nearbySignpost = null;
+            _nearbyVornaThrone = true;
+            _npcPromptButton.Text = player.IsSeatedOnThrone
+                ? "♛ Press [E] — Stand Up from Vorna's Throne"
+                : "♛ Press [E] — Sit on Vorna's Antler Throne";
             _npcPromptPanel.Visible = true;
         }
         else

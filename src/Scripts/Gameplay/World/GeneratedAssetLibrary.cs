@@ -428,14 +428,17 @@ public static class GeneratedAssetLibrary
     }
 
     /// <summary>
-    /// Creates GPU-instanced <see cref="MultiMeshInstance3D"/> batches for placing many copies of a sculpted
-    /// GLB asset (e.g. wilderness pines, spruces, and ruska birches) in a single draw call per mesh surface.
+    /// Creates GPU-instanced <see cref="MultiMeshInstance3D"/> batches (optionally partitioned into spatial grid chunks
+    /// with per-chunk frustum culling &amp; <c>VisibilityRangeEnd</c>) for placing many copies of a sculpted GLB asset.
     /// </summary>
     public static List<MultiMeshInstance3D> CreateBatchedMultiMeshInstances(
         string assetId,
         IReadOnlyList<Transform3D> worldTransforms,
         string namePrefix,
-        GeometryInstance3D.ShadowCastingSetting shadowSetting = GeometryInstance3D.ShadowCastingSetting.On)
+        GeometryInstance3D.ShadowCastingSetting shadowSetting = GeometryInstance3D.ShadowCastingSetting.On,
+        float cellSizeMeters = 0f,
+        float visibilityRangeEnd = 0f,
+        float visibilityRangeMargin = 18f)
     {
         var batches = new List<MultiMeshInstance3D>();
         if (worldTransforms.Count == 0)
@@ -446,6 +449,67 @@ public static class GeneratedAssetLibrary
         List<CachedSurfacePart>? parts = GetOrLoadCachedTemplate(assetId);
         if (parts is null || parts.Count == 0)
         {
+            return batches;
+        }
+
+        if (cellSizeMeters > 1.0f)
+        {
+            var cells = new Dictionary<(int Cx, int Cz), List<Transform3D>>();
+            for (int i = 0; i < worldTransforms.Count; i++)
+            {
+                Transform3D t = worldTransforms[i];
+                int cx = Mathf.FloorToInt(t.Origin.X / cellSizeMeters);
+                int cz = Mathf.FloorToInt(t.Origin.Z / cellSizeMeters);
+                var key = (cx, cz);
+                if (!cells.TryGetValue(key, out List<Transform3D>? list))
+                {
+                    list = new List<Transform3D>(16);
+                    cells[key] = list;
+                }
+                list.Add(t);
+            }
+
+            foreach (KeyValuePair<(int Cx, int Cz), List<Transform3D>> cell in cells)
+            {
+                (int cx, int cz) = cell.Key;
+                List<Transform3D> cellTransforms = cell.Value;
+                Vector3 cellCenter = new((cx + 0.5f) * cellSizeMeters, 0f, (cz + 0.5f) * cellSizeMeters);
+
+                for (int p = 0; p < parts.Count; p++)
+                {
+                    CachedSurfacePart part = parts[p];
+                    var mm = new MultiMesh
+                    {
+                        TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                        Mesh = part.Mesh,
+                        InstanceCount = cellTransforms.Count
+                    };
+
+                    for (int i = 0; i < cellTransforms.Count; i++)
+                    {
+                        Transform3D local = cellTransforms[i] * part.LocalTransform;
+                        local.Origin -= cellCenter;
+                        mm.SetInstanceTransform(i, local);
+                    }
+
+                    var mmi = new MultiMeshInstance3D
+                    {
+                        Name = $"{namePrefix}_C{cx}_{cz}_Part{p}",
+                        Position = cellCenter,
+                        Multimesh = mm,
+                        MaterialOverride = part.Material,
+                        CastShadow = shadowSetting
+                    };
+                    if (visibilityRangeEnd > 0f)
+                    {
+                        mmi.VisibilityRangeEnd = visibilityRangeEnd;
+                        mmi.VisibilityRangeEndMargin = visibilityRangeMargin;
+                        mmi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+                    }
+                    batches.Add(mmi);
+                }
+            }
+
             return batches;
         }
 
@@ -464,13 +528,20 @@ public static class GeneratedAssetLibrary
                 mm.SetInstanceTransform(i, worldTransforms[i] * part.LocalTransform);
             }
 
-            batches.Add(new MultiMeshInstance3D
+            var mmi = new MultiMeshInstance3D
             {
                 Name = $"{namePrefix}_Part{p}",
                 Multimesh = mm,
                 MaterialOverride = part.Material,
                 CastShadow = shadowSetting
-            });
+            };
+            if (visibilityRangeEnd > 0f)
+            {
+                mmi.VisibilityRangeEnd = visibilityRangeEnd;
+                mmi.VisibilityRangeEndMargin = visibilityRangeMargin;
+                mmi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+            }
+            batches.Add(mmi);
         }
 
         return batches;

@@ -1,5 +1,6 @@
 using System;
 using BeyondTheWall.Core.Audio;
+using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Combat;
 using BeyondTheWall.Gameplay.Enemies;
@@ -197,6 +198,12 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>True once the Routamuuri double iron gates have been opened.</summary>
     public bool IsGateOpen { get; private set; }
 
+    /// <summary>World seat position atop Vorna's Trophy Antler Throne at the Routamuuri Crucible.</summary>
+    public Vector3 VornaThroneSeatWorldPosition { get; private set; }
+
+    /// <summary>World standing dais position directly in front of Vorna's Trophy Antler Throne.</summary>
+    public Vector3 VornaThroneStandWorldPosition { get; private set; }
+
     /// <summary>Initializes key world coordinates deterministically even prior to entering the scene tree.</summary>
     public LaplandWorldBuilder()
     {
@@ -206,6 +213,25 @@ public partial class LaplandWorldBuilder : Node3D
         PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -21.5f), -21.5f);
         ElderPortalWorldPosition = new Vector3(-21.5f, SampleLaplandHeight(-21.5f, -15.5f), -15.5f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
+        float tz = CrucibleCenterZ - 18.0f;
+        float ty = SampleLaplandHeight(0f, tz);
+        VornaThroneSeatWorldPosition = new Vector3(0f, ty + 2.95f, tz + 1.15f);
+        VornaThroneStandWorldPosition = new Vector3(0f, ty + 1.85f, tz + 2.70f);
+    }
+
+    /// <summary>
+    /// Returns true when the hero is standing near or atop the front dais of Vorna's Trophy Antler Throne.
+    /// </summary>
+    public bool IsPlayerNearVornaThrone(Vector3 playerPos, float maxDist = 6.2f)
+    {
+        if (ChallengeDungeonService.IsPlayerInsideDungeon || VornaThroneSeatWorldPosition == Vector3.Zero)
+        {
+            return false;
+        }
+
+        float dx = playerPos.X - VornaThroneSeatWorldPosition.X;
+        float dz = playerPos.Z - (VornaThroneSeatWorldPosition.Z + 0.65f);
+        return (dx * dx) + (dz * dz) <= (maxDist * maxDist);
     }
 
     /// <inheritdoc />
@@ -224,6 +250,10 @@ public partial class LaplandWorldBuilder : Node3D
         PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -21.5f), -21.5f);
         ElderPortalWorldPosition = new Vector3(-21.5f, SampleLaplandHeight(-21.5f, -15.5f), -15.5f);
         GateWorldPosition = new Vector3(0f, SampleLaplandHeight(0f, RoutamuuriWallZ), RoutamuuriWallZ);
+        float readyTz = CrucibleCenterZ - 18.0f;
+        float readyTy = SampleLaplandHeight(0f, readyTz);
+        VornaThroneSeatWorldPosition = new Vector3(0f, readyTy + 2.95f, readyTz + 1.15f);
+        VornaThroneStandWorldPosition = new Vector3(0f, readyTy + 1.85f, readyTz + 2.70f);
 
         bool hasGpu = RenderingServer.GetRenderingDevice() != null;
         NordicPbrLibrary.EnsureInitialized();
@@ -277,6 +307,11 @@ public partial class LaplandWorldBuilder : Node3D
         SpawnCursedCairnEvents();
         SpawnOccupiedStrongholds();
         SpawnFrontierEnemies();
+        ApplyOmniLightDistanceFade(this);
+        if (hasGpu)
+        {
+            OptimizeStaticWorldMeshes();
+        }
 
         if (GameSession.Instance is not null)
         {
@@ -947,22 +982,30 @@ public partial class LaplandWorldBuilder : Node3D
         return best;
     }
 
+    private static readonly (string Id, SeitaBlessingKind Kind, float X, float Z, float Yaw)[] SeitaShrineSpecs =
+    {
+        ("shrine_ruska_ukko", SeitaBlessingKind.UkkoStormHaste, 48.0f, -68.0f, -0.4f),
+        ("shrine_inarinlampi_ahti", SeitaBlessingKind.AhtiHoardSight, -82.0f, -126.0f, 0.9f),
+        ("shrine_kainuu_tapio", SeitaBlessingKind.TapioBearMight, 96.0f, -258.0f, -0.7f),
+        ("shrine_kontio_tapio", SeitaBlessingKind.TapioBearMight, -108.0f, -274.0f, 0.5f),
+        ("shrine_mustaneva_ukko", SeitaBlessingKind.UkkoStormHaste, -58.0f, -438.0f, 0.2f),
+        ("shrine_tundra_tapio", SeitaBlessingKind.TapioBearMight, 24.0f, -608.0f, -0.3f)
+    };
+
+    private static readonly (string Id, string Title, int Level, float X, float Z, float Yaw)[] CursedCairnSpecs =
+    {
+        ("cairn_viking_bluff", "Cursed Cairn of the Fjord-Dead", 5, -112.0f, -182.0f, 0.5f),
+        ("cairn_kainuu_crossroad", "Cursed Cairn of Iron-Oaths", 8, 62.0f, -268.0f, -0.6f),
+        ("cairn_mustaneva_mire", "Cursed Cairn of Kalma's Mire", 13, 38.0f, -456.0f, 0.3f),
+        ("cairn_routamuuri_march", "Cursed Cairn of the Frost-Host", 18, -46.0f, -592.0f, -0.4f)
+    };
+
     private void SpawnSeitaBlessingShrines()
     {
         Node3D shrineRoot = new Node3D { Name = "SeitaBlessingShrines" };
         AddChild(shrineRoot);
 
-        (string id, SeitaBlessingKind kind, float x, float z, float yaw)[] specs =
-        {
-            ("shrine_ruska_ukko", SeitaBlessingKind.UkkoStormHaste, 48.0f, -68.0f, -0.4f),
-            ("shrine_inarinlampi_ahti", SeitaBlessingKind.AhtiHoardSight, -82.0f, -126.0f, 0.9f),
-            ("shrine_kainuu_tapio", SeitaBlessingKind.TapioBearMight, 96.0f, -258.0f, -0.7f),
-            ("shrine_kontio_tapio", SeitaBlessingKind.TapioBearMight, -108.0f, -274.0f, 0.5f),
-            ("shrine_mustaneva_ukko", SeitaBlessingKind.UkkoStormHaste, -58.0f, -438.0f, 0.2f),
-            ("shrine_tundra_tapio", SeitaBlessingKind.TapioBearMight, 24.0f, -608.0f, -0.3f)
-        };
-
-        foreach ((string id, SeitaBlessingKind kind, float x, float z, float yaw) in specs)
+        foreach ((string id, SeitaBlessingKind kind, float x, float z, float yaw) in SeitaShrineSpecs)
         {
             float y = SampleLaplandHeight(x, z);
             shrineRoot.AddChild(SeitaShrine3D.Create(id, kind, new Vector3(x, y, z), yaw));
@@ -1003,19 +1046,43 @@ public partial class LaplandWorldBuilder : Node3D
         Node3D cairnRoot = new Node3D { Name = "CursedCairnEvents" };
         AddChild(cairnRoot);
 
-        (string id, string title, int lvl, float x, float z, float yaw)[] specs =
-        {
-            ("cairn_viking_bluff", "Cursed Cairn of the Fjord-Dead", 5, -112.0f, -182.0f, 0.5f),
-            ("cairn_kainuu_crossroad", "Cursed Cairn of Iron-Oaths", 8, 62.0f, -268.0f, -0.6f),
-            ("cairn_mustaneva_mire", "Cursed Cairn of Kalma's Mire", 13, 38.0f, -456.0f, 0.3f),
-            ("cairn_routamuuri_march", "Cursed Cairn of the Frost-Host", 18, -46.0f, -592.0f, -0.4f)
-        };
-
-        foreach ((string id, string title, int lvl, float x, float z, float yaw) in specs)
+        foreach ((string id, string title, int lvl, float x, float z, float yaw) in CursedCairnSpecs)
         {
             float y = SampleLaplandHeight(x, z);
             cairnRoot.AddChild(CursedCairnEvent3D.Create(id, title, lvl, new Vector3(x, y, z), yaw));
         }
+    }
+
+    public static readonly string[] FrontierRunicCacheIds =
+    {
+        "cache_ruska_den",
+        "cache_inarinlampi_pier",
+        "cache_viking_drakkar",
+        "cache_korvatunturi_drift",
+        "cache_kultajoki_gold",
+        "cache_kainuu_watchtower",
+        "cache_kontio_hollow",
+        "cache_mustaneva_fen",
+        "cache_seita_sanctum"
+    };
+
+    /// <summary>Counts only the overworld Frontier Runic Caches the hero has opened (excludes Rift vaults and cairn chests).</summary>
+    public static int CountOpenedFrontierCaches(CharacterSaveData? character)
+    {
+        if (character?.OpenedCacheIds is not { Count: > 0 } opened)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        foreach (string cacheId in FrontierRunicCacheIds)
+        {
+            if (opened.Contains(cacheId))
+            {
+                count++;
+            }
+        }
+        return count;
     }
 
     private void SpawnRunicTreasureCaches()
@@ -1278,7 +1345,7 @@ public partial class LaplandWorldBuilder : Node3D
 
         // POI 6: Flat Gate Crucible Arena plateau around (0, -685).
         float crucibleDist = new Vector2(x, z).DistanceTo(CrucibleCenter);
-        float crucibleBlend = 1.0f - SmoothStep(20f, 48f, crucibleDist);
+        float crucibleBlend = 1.0f - SmoothStep(28f, 60f, crucibleDist);
         rawHeight = Mathf.Lerp(rawHeight, 10.0f, crucibleBlend);
 
         // Kultajoki River Valley Channel meandering across X = [-480..+480] (gradual 48m valley banks to Y = -0.85m riverbed).
@@ -3200,8 +3267,8 @@ public partial class LaplandWorldBuilder : Node3D
                 boulder.Rotation = new Vector3(0f, yaw, 0f);
                 SetSubtreeVisibilityRange(boulder, 160f);
                 foliageRoot.AddChild(boulder);
-                var col = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(x, y + (0.75f * scale), z) };
-                col.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 1.30f * scale, Height = 1.5f * scale } });
+                var col = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(x, y, z) };
+                AddGraniteClusterColliders(col, Vector3.Zero, scale, isIceSpire: false);
                 foliageRoot.AddChild(col);
             }
         }
@@ -3408,14 +3475,6 @@ public partial class LaplandWorldBuilder : Node3D
             Emission = new Color(1.0f, 0.78f, 0.24f),
             EmissionEnergyMultiplier = 2.8f
         };
-        var waystoneCyanRingMat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            AlbedoColor = new Color(0.32f, 0.90f, 1.0f, 0.70f)
-        };
 
         foreach ((string id, float sx, float sz, float yaw, string shortTitle, string zoneSummary, string artResPath, string labelText, Color tint, bool isTownCrossroad) in signposts)
         {
@@ -3444,16 +3503,7 @@ public partial class LaplandWorldBuilder : Node3D
 
             if (!isTownCrossroad)
             {
-                // High-visibility Waystone Beacon: glowing cyan ground ring + hanging golden lantern + top cyan rune finial!
-                signNode.AddChild(new MeshInstance3D
-                {
-                    Mesh = new TorusMesh { InnerRadius = 1.08f, OuterRadius = 1.32f, Rings = 20, RingSegments = 8 },
-                    MaterialOverride = waystoneCyanRingMat,
-                    Position = new Vector3(0f, 0.14f, 0f),
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-                });
-                AddStaticBoxOrMesh(signNode, new SphereMesh { Radius = 0.18f, Height = 0.36f }, waystoneCyanRingMat,
-                    new Vector3(0f, 4.02f, 0f), withCollider: false);
+                // Waystone Beacon: hanging golden lantern on a timber arm with warm light (no ground ring).
                 AddStaticBoxOrMesh(signNode, new BoxMesh { Size = new Vector3(0.68f, 0.09f, 0.09f) }, postMat,
                     new Vector3(1.48f, 3.22f, 0f), withCollider: false);
                 AddStaticBoxOrMesh(signNode, new SphereMesh { Radius = 0.17f, Height = 0.34f }, waystoneGlowMat,
@@ -4005,13 +4055,6 @@ public partial class LaplandWorldBuilder : Node3D
             AlbedoColor = new Color(0.38f, 0.92f, 1.0f)
         };
         StandardMaterial3D seitaStoneMat = NordicPbrLibrary.GraniteRock;
-        StandardMaterial3D seitaRuneMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.32f, 0.88f, 1.0f),
-            EmissionEnabled = true,
-            Emission = new Color(0.32f, 0.88f, 1.0f),
-            EmissionEnergyMultiplier = 2.6f
-        };
 
         // 1. Mustaneva Mire Pools & Raised Plank Boardwalks (-95, -455).
         float mireY = SampleLaplandHeight(MireBoardwalkCenter.X, MireBoardwalkCenter.Y);
@@ -4079,11 +4122,12 @@ public partial class LaplandWorldBuilder : Node3D
             }
         }
 
-        // 2. Ancient Seita Stone Circle (+110, -475): ring of 7 glowing rune-etched standing stones.
+        // 2. Ancient Seita Stone Circle (+110, -475): ring of 7 authentic sculpted standing stones.
         float seitaY = SampleLaplandHeight(SeitaCircleCenter.X, SeitaCircleCenter.Y);
         Node3D seitaNode = new Node3D { Name = "AncientSeitaStoneCircle", Position = new Vector3(SeitaCircleCenter.X, seitaY, SeitaCircleCenter.Y) };
         fenRoot.AddChild(seitaNode);
 
+        bool seitaHasGpu = RenderingServer.GetRenderingDevice() != null;
         const int stoneCount = 7;
         const float ringRadius = 12.2f;
         for (int i = 0; i < stoneCount; i++)
@@ -4091,36 +4135,59 @@ public partial class LaplandWorldBuilder : Node3D
             float angle = i * (Mathf.Tau / stoneCount);
             float sx = MathF.Cos(angle) * ringRadius;
             float sz = MathF.Sin(angle) * ringRadius;
-            float height = 3.8f + (i % 3) * 0.45f;
-            Vector3 rot = new Vector3((i % 2 == 0 ? 0.06f : -0.05f), -angle, 0.04f);
+            float stoneY = SampleLaplandHeight(SeitaCircleCenter.X + sx, SeitaCircleCenter.Y + sz) - seitaY;
 
-            AddStaticBoxOrMesh(seitaNode, new BoxMesh { Size = new Vector3(1.35f, height, 0.95f) }, seitaStoneMat,
-                new Vector3(sx, height * 0.5f, sz), rot, withCollider: true);
-            AddStaticBoxOrMesh(seitaNode, new BoxMesh { Size = new Vector3(0.32f, height * 0.52f, 1.02f) }, seitaRuneMat,
-                new Vector3(sx, height * 0.52f, sz), rot, withCollider: false);
+            (string assetId, float stoneScale) = (i % 3) switch
+            {
+                0 => (GeneratedAssetLibrary.SeitaRunestone, 1.32f + ((i % 2) * 0.14f)),
+                1 => (GeneratedAssetLibrary.ShatteredFrostMonolith, 1.22f + ((i % 2) * 0.12f)),
+                _ => (GeneratedAssetLibrary.JotunnIceTotemPillar, 1.22f + ((i % 2) * 0.10f))
+            };
+
+            if (seitaHasGpu &&
+                GeneratedAssetLibrary.InstantiateAsset(assetId, Vector3.One * stoneScale, $"SeitaCircleStone_{i}") is { } stoneGlb)
+            {
+                stoneGlb.Position = new Vector3(sx, stoneY, sz);
+                stoneGlb.Rotation = new Vector3(0f, -angle + (MathF.PI * 0.5f), 0f);
+                seitaNode.AddChild(stoneGlb);
+                if (assetId == GeneratedAssetLibrary.SeitaRunestone)
+                {
+                    GeneratedAssetLibrary.AttachSeitaRuneGlyphs(stoneGlb, new Color(0.28f, 0.94f, 1.0f), 0.78f);
+                }
+                AddStaticCollider(seitaNode, new CylinderShape3D { Radius = 0.85f, Height = 4.2f }, new Vector3(sx, stoneY + 2.1f, sz));
+            }
+            else
+            {
+                float height = 3.8f + ((i % 3) * 0.45f);
+                AddStaticBoxOrMesh(seitaNode, new BoxMesh { Size = new Vector3(1.35f, height, 0.95f) }, seitaStoneMat,
+                    new Vector3(sx, stoneY + (height * 0.5f), sz), new Vector3(0f, -angle, 0f), withCollider: true);
+            }
         }
 
-        // Central sacred Seita altar stone with rune beacon, stepped granite plinth & antler offerings.
-        var boneOfferingMat = new StandardMaterial3D { AlbedoColor = new Color(0.84f, 0.80f, 0.72f), Roughness = 0.78f };
-        AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 2.35f, BottomRadius = 2.65f, Height = 0.42f }, seitaStoneMat,
-            new Vector3(0f, 0.21f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 1.45f, BottomRadius = 1.85f, Height = 1.1f }, seitaStoneMat,
-            new Vector3(0f, 0.65f, 0f), withCollider: true);
-        AddStaticBoxOrMesh(seitaNode, new SphereMesh { Radius = 0.42f }, seitaRuneMat,
-            new Vector3(0f, 1.48f, 0f), withCollider: false);
-        // Capstone lintels spanning pairs of monoliths + antler sacrifices at altar edge
-        AddStaticBoxOrMesh(seitaNode, new BoxMesh { Size = new Vector3(2.8f, 0.65f, 1.2f) }, seitaStoneMat,
-            new Vector3(MathF.Cos(0.45f) * ringRadius, 4.45f, MathF.Sin(0.45f) * ringRadius), new Vector3(0f, -0.45f, 0f), withCollider: false);
-        AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.05f, Height = 0.95f }, boneOfferingMat,
-            new Vector3(-0.95f, 0.92f, 0.95f), new Vector3(0.45f, 0.3f, 0.35f), withCollider: false);
-        AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.05f, Height = 0.95f }, boneOfferingMat,
-            new Vector3(0.95f, 0.92f, 0.95f), new Vector3(0.45f, -0.3f, -0.35f), withCollider: false);
+        // Sculpted offering altar behind the Seven Seita Runic Coffer, leaving the circle center open for the chest.
+        float altarWorldX = SeitaCircleCenter.X;
+        float altarWorldZ = SeitaCircleCenter.Y - 4.8f;
+        float altarY = SampleLaplandHeight(altarWorldX, altarWorldZ) - seitaY;
+        if (seitaHasGpu &&
+            GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.NordicStoneOfferingAltar, Vector3.One * 1.18f, "SeitaOfferingAltar") is { } altarGlb)
+        {
+            altarGlb.Position = new Vector3(0f, altarY, -4.8f);
+            altarGlb.Rotation = new Vector3(0f, MathF.PI, 0f);
+            seitaNode.AddChild(altarGlb);
+            AddStaticCollider(seitaNode, new CylinderShape3D { Radius = 1.3f, Height = 1.4f }, new Vector3(0f, altarY + 0.7f, -4.8f));
+        }
+        else
+        {
+            AddStaticBoxOrMesh(seitaNode, new CylinderMesh { TopRadius = 1.45f, BottomRadius = 1.85f, Height = 1.1f }, seitaStoneMat,
+                new Vector3(0f, altarY + 0.55f, -4.8f), withCollider: true);
+        }
+
         seitaNode.AddChild(new OmniLight3D
         {
             LightColor = new Color(0.32f, 0.88f, 1.0f),
             LightEnergy = 2.6f,
             OmniRange = 18.0f,
-            Position = new Vector3(0f, 2.2f, 0f)
+            Position = new Vector3(0f, 2.4f, 0f)
         });
     }
 
@@ -4482,9 +4549,11 @@ public partial class LaplandWorldBuilder : Node3D
             float yaw = (float)rng.NextDouble() * Mathf.Tau;
             float slopeSin = MathF.Sqrt(MathF.Max(0f, 1.0f - (normal.Y * normal.Y)));
             float sink = 0.35f + (slopeSin * 1.35f * s);
-            Transform3D xform = new(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(cx, cy - sink, cz));
+            float yBase = cy - sink;
+            Transform3D xform = new(Basis.FromEuler(new Vector3(0f, yaw, 0f)).Scaled(Vector3.One * s), new Vector3(cx, yBase, cz));
 
-            if (cz < -340f && rng.NextDouble() < 0.35)
+            bool isIceSpire = cz < -340f && rng.NextDouble() < 0.35;
+            if (isIceSpire)
             {
                 iceSpireXforms.Add(xform);
             }
@@ -4493,11 +4562,7 @@ public partial class LaplandWorldBuilder : Node3D
                 boulderXforms.Add(xform);
             }
 
-            cragColliderBody.AddChild(new CollisionShape3D
-            {
-                Position = new Vector3(cx, cy + 0.90f * s, cz),
-                Shape = new CylinderShape3D { Radius = 1.40f * s, Height = 2.1f * s }
-            });
+            AddGraniteClusterColliders(cragColliderBody, new Vector3(cx, yBase, cz), s, isIceSpire);
             placed++;
         }
 
@@ -4511,6 +4576,40 @@ public partial class LaplandWorldBuilder : Node3D
         {
             cragsRoot.AddChild(batch);
         }
+    }
+
+    private static void AddGraniteClusterColliders(StaticBody3D body, Vector3 basePos, float scale, bool isIceSpire)
+    {
+        if (isIceSpire)
+        {
+            body.AddChild(new CollisionShape3D
+            {
+                Position = basePos + new Vector3(0f, 0.75f * scale, 0f),
+                Shape = new CylinderShape3D { Radius = 1.85f * scale, Height = 1.50f * scale }
+            });
+            body.AddChild(new CollisionShape3D
+            {
+                Position = basePos + new Vector3(0f, 2.55f * scale, 0f),
+                Shape = new CylinderShape3D { Radius = 1.15f * scale, Height = 2.10f * scale }
+            });
+            return;
+        }
+
+        body.AddChild(new CollisionShape3D
+        {
+            Position = basePos + new Vector3(0f, 0.28f * scale, 0f),
+            Shape = new CylinderShape3D { Radius = 1.62f * scale, Height = 0.56f * scale }
+        });
+        body.AddChild(new CollisionShape3D
+        {
+            Position = basePos + new Vector3(0f, 0.84f * scale, 0f),
+            Shape = new CylinderShape3D { Radius = 1.24f * scale, Height = 0.56f * scale }
+        });
+        body.AddChild(new CollisionShape3D
+        {
+            Position = basePos + new Vector3(0f, 1.40f * scale, 0f),
+            Shape = new CylinderShape3D { Radius = 0.86f * scale, Height = 0.56f * scale }
+        });
     }
 
     private void BuildGoldProspectorDigSite(bool hasGpu)
@@ -4889,40 +4988,47 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
-                GeneratedAssetLibrary.LaplandCandleSpruce, candleSpruceXforms!, "ForestCandleSpruceBatched"))
+                GeneratedAssetLibrary.LaplandCandleSpruce, candleSpruceXforms!, "ForestCandleSpruceBatched",
+                cellSizeMeters: 130f, visibilityRangeEnd: 340f, visibilityRangeMargin: 35f))
             {
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
-                GeneratedAssetLibrary.GnarledScotsPineTree, scotsPineXforms!, "ForestScotsPineBatched"))
+                GeneratedAssetLibrary.GnarledScotsPineTree, scotsPineXforms!, "ForestScotsPineBatched",
+                cellSizeMeters: 130f, visibilityRangeEnd: 340f, visibilityRangeMargin: 35f))
             {
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
-                GeneratedAssetLibrary.RuskaGoldenBirchTree, ruskaBirchXforms!, "ForestRuskaBirchBatched"))
+                GeneratedAssetLibrary.RuskaGoldenBirchTree, ruskaBirchXforms!, "ForestRuskaBirchBatched",
+                cellSizeMeters: 130f, visibilityRangeEnd: 320f, visibilityRangeMargin: 35f))
             {
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
-                GeneratedAssetLibrary.DeadMireSnagTree, deadSnagXforms!, "ForestDeadMireBatched"))
+                GeneratedAssetLibrary.DeadMireSnagTree, deadSnagXforms!, "ForestDeadMireBatched",
+                cellSizeMeters: 130f, visibilityRangeEnd: 280f, visibilityRangeMargin: 30f))
             {
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.LaplandCandleSpruce, ridgeSpruceXforms!, "ForestRidgeSpruceBatched",
-                GeometryInstance3D.ShadowCastingSetting.Off))
+                GeometryInstance3D.ShadowCastingSetting.Off,
+                cellSizeMeters: 145f, visibilityRangeEnd: 460f, visibilityRangeMargin: 40f))
             {
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.SnowBentDwarfSpruce, understorySpruceXforms!, "ForestUnderstoryDwarfSpruce",
-                GeometryInstance3D.ShadowCastingSetting.Off))
+                GeometryInstance3D.ShadowCastingSetting.Off,
+                cellSizeMeters: 90f, visibilityRangeEnd: 115f, visibilityRangeMargin: 18f))
             {
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.ArcticJuniperBush, understoryJuniperXforms!, "ForestUnderstoryJuniper",
-                GeometryInstance3D.ShadowCastingSetting.Off))
+                GeometryInstance3D.ShadowCastingSetting.Off,
+                cellSizeMeters: 90f, visibilityRangeEnd: 105f, visibilityRangeMargin: 18f))
             {
                 natureRoot.AddChild(batch);
             }
@@ -4990,6 +5096,9 @@ public partial class LaplandWorldBuilder : Node3D
             // Organic faceted multi-lobed Lapland granite boulders (replacing blocky rectangular cubes!)
             Material rockMat = (bz > -380f && rng.NextDouble() < 0.45) ? mossyGraniteMat : graniteMat;
             float baseRadius = Mathf.Lerp(0.85f, 1.95f, (float)rng.NextDouble());
+            float scaleX = 0.75f + sx * 0.16f;
+            float scaleY = 0.58f + sy * 0.14f;
+            float scaleZ = 0.75f + sz * 0.15f;
             Node3D boulder = new Node3D
             {
                 Position = new Vector3(bx, by + baseRadius * 0.42f, bz),
@@ -5001,7 +5110,7 @@ public partial class LaplandWorldBuilder : Node3D
             {
                 Mesh = new SphereMesh { Radius = baseRadius, Height = baseRadius * 1.45f, RadialSegments = 9, Rings = 5 },
                 MaterialOverride = rockMat,
-                Scale = new Vector3(0.75f + sx * 0.16f, 0.58f + sy * 0.14f, 0.75f + sz * 0.15f)
+                Scale = new Vector3(scaleX, scaleY, scaleZ)
             };
             boulder.AddChild(mainLobe);
 
@@ -5024,12 +5133,28 @@ public partial class LaplandWorldBuilder : Node3D
             };
             boulder.AddChild(snowCrown);
 
-            StaticBody3D rockBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1 };
-            boulder.AddChild(rockBody);
+            // Upright flat-topped two-tier cylinders so heroes can jump onto and stand squarely atop every boulder.
+            StaticBody3D rockBody = new StaticBody3D
+            {
+                Position = new Vector3(bx, by, bz),
+                Rotation = new Vector3(0f, rot.Y, 0f),
+                CollisionLayer = 1,
+                CollisionMask = 1
+            };
+            float mainTopH = MathF.Max(0.55f, (baseRadius * 0.42f) + (baseRadius * 0.725f * scaleY * 0.92f));
+            float mainColR = baseRadius * MathF.Max(scaleX, scaleZ) * 0.86f;
             rockBody.AddChild(new CollisionShape3D
             {
-                Shape = new SphereShape3D { Radius = baseRadius * 0.92f }
+                Position = new Vector3(0f, mainTopH * 0.5f, 0f),
+                Shape = new CylinderShape3D { Radius = mainColR, Height = mainTopH }
             });
+            float sideTopH = MathF.Max(0.40f, (baseRadius * 0.30f) + (baseRadius * 0.38f * 0.90f));
+            rockBody.AddChild(new CollisionShape3D
+            {
+                Position = new Vector3(baseRadius * 0.55f, sideTopH * 0.5f, baseRadius * 0.24f),
+                Shape = new CylinderShape3D { Radius = baseRadius * 0.68f, Height = sideTopH }
+            });
+            natureRoot.AddChild(rockBody);
 
             bouldersPlaced++;
         }
@@ -5478,15 +5603,8 @@ void fragment() {
         AddChild(arenaRoot);
 
         StandardMaterial3D stoneMat = NordicPbrLibrary.BlackRoutamuuriStone;
-        StandardMaterial3D frostRuneMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.28f, 0.84f, 1.0f),
-            EmissionEnabled = true,
-            Emission = new Color(0.28f, 0.84f, 1.0f),
-            EmissionEnergyMultiplier = 2.2f
-        };
 
-        const float arenaRadius = 18.0f;
+        const float arenaRadius = 23.5f;
         const int monolithCount = 8;
         for (int i = 0; i < monolithCount; i++)
         {
@@ -5495,32 +5613,45 @@ void fragment() {
             float mz = CrucibleCenterZ + MathF.Sin(angle) * arenaRadius;
             float my = SampleLaplandHeight(mx, mz);
 
-            if (MathF.Abs(mx) < 4.8f)
+            if (MathF.Abs(mx) < 6.2f)
             {
                 continue;
             }
 
-            AddStaticBoxOrMesh(arenaRoot, new BoxMesh { Size = new Vector3(1.5f, 4.6f, 1.2f) }, stoneMat,
-                new Vector3(mx, my + 2.2f, mz), new Vector3(0f, -angle, 0f), withCollider: true);
-            AddStaticBoxOrMesh(arenaRoot, new BoxMesh { Size = new Vector3(0.35f, 2.2f, 1.3f) }, frostRuneMat,
-                new Vector3(mx, my + 2.4f, mz), new Vector3(0f, -angle, 0f), withCollider: false);
+            bool useObelisk = i % 2 == 0;
+            if (RenderingServer.GetRenderingDevice() != null &&
+                GeneratedAssetLibrary.InstantiateAsset(
+                    useObelisk ? GeneratedAssetLibrary.PermafrostCrucibleObelisk : GeneratedAssetLibrary.ShatteredFrostMonolith,
+                    Vector3.One * (useObelisk ? 1.32f : 1.38f),
+                    $"CrucibleMonolith_{i}") is { } monolithGlb)
+            {
+                monolithGlb.Position = new Vector3(mx, my, mz);
+                monolithGlb.Rotation = new Vector3(0f, -angle, 0f);
+                arenaRoot.AddChild(monolithGlb);
+                AddStaticCollider(arenaRoot, new CylinderShape3D { Radius = 1.12f, Height = 4.8f }, new Vector3(mx, my + 2.4f, mz));
+            }
+            else
+            {
+                AddStaticBoxOrMesh(arenaRoot, new BoxMesh { Size = new Vector3(1.5f, 4.6f, 1.2f) }, stoneMat,
+                    new Vector3(mx, my + 2.2f, mz), new Vector3(0f, -angle, 0f), withCollider: true);
+            }
         }
 
         // Twin Frost-Fire Gate Braziers & Permafrost Crucible Obelisks flanking Vorna's Crucible + Northern Trophy Throne
         foreach (float sideSign in new[] { -1f, 1f })
         {
-            float bx = sideSign * 6.4f;
-            float bz = CrucibleCenterZ + 17.5f;
+            float bx = sideSign * 8.4f;
+            float bz = CrucibleCenterZ + 22.8f;
             float by = SampleLaplandHeight(bx, bz);
             AddStaticBoxOrMesh(arenaRoot, new CylinderMesh { TopRadius = 0.52f, BottomRadius = 0.68f, Height = 1.35f }, stoneMat,
                 new Vector3(bx, by + 0.65f, bz), withCollider: true);
             SpawnFireAndEmbersVfx(arenaRoot, new Vector3(bx, by + 1.38f, bz), scale: 1.05f, frostTint: true);
 
             if (RenderingServer.GetRenderingDevice() != null &&
-                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.PermafrostCrucibleObelisk, Vector3.One * 1.15f, $"CrucibleObelisk_{sideSign}") is { } obeliskGlb)
+                GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.PermafrostCrucibleObelisk, Vector3.One * 1.28f, $"CrucibleObelisk_{sideSign}") is { } obeliskGlb)
             {
-                float ox = sideSign * 9.8f;
-                float oz = CrucibleCenterZ + 15.2f;
+                float ox = sideSign * 12.8f;
+                float oz = CrucibleCenterZ + 19.8f;
                 float oy = SampleLaplandHeight(ox, oz);
                 obeliskGlb.Position = new Vector3(ox, oy, oz);
                 obeliskGlb.Rotation = new Vector3(0f, sideSign * -0.35f, 0f);
@@ -5538,9 +5669,17 @@ void fragment() {
             float ty = SampleLaplandHeight(0f, tz);
             throneGlb.Position = new Vector3(0f, ty, tz);
             arenaRoot.AddChild(throneGlb);
-            var throneCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, ty + 4.8f, tz) };
-            throneCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(8.5f, 9.6f, 8.2f) } });
-            arenaRoot.AddChild(throneCol);
+
+            // Walkable stepped stone stairs leading smoothly up onto the dais and jumpable throne seat
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(10.8f, 0.34f, 0.70f) }, new Vector3(0f, ty + 0.17f, tz + 6.00f), name: "ThroneStep1");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(10.4f, 0.34f, 0.70f) }, new Vector3(0f, ty + 0.51f, tz + 5.65f), name: "ThroneStep2");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(10.0f, 0.34f, 0.70f) }, new Vector3(0f, ty + 0.85f, tz + 5.30f), name: "ThroneStep3");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(9.6f, 0.34f, 0.70f) }, new Vector3(0f, ty + 1.19f, tz + 4.95f), name: "ThroneStep4");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(10.2f, 1.70f, 9.6f) }, new Vector3(0f, ty + 0.85f, tz), name: "ThroneDaisDeck");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(3.6f, 1.85f, 2.8f) }, new Vector3(0f, ty + 2.625f, tz + 0.20f), name: "ThroneSeatCushion");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(4.8f, 9.2f, 2.4f) }, new Vector3(0f, ty + 6.30f, tz - 2.40f), name: "ThroneBackrestWall");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(1.0f, 3.6f, 3.0f) }, new Vector3(-2.15f, ty + 3.50f, tz + 0.20f), name: "ThroneArmrestL");
+            AddStaticCollider(arenaRoot, new BoxShape3D { Size = new Vector3(1.0f, 3.6f, 3.0f) }, new Vector3(2.15f, ty + 3.50f, tz + 0.20f), name: "ThroneArmrestR");
 
             foreach (float sideSign in new[] { -1f, 1f })
             {
@@ -6423,14 +6562,27 @@ void fog() {
             return;
         }
 
-        Color coreCol = frostTint ? new Color(0.62f, 0.96f, 1.0f, 0.88f) : new Color(1.0f, 0.86f, 0.32f, 0.90f);
-        Color midCol = frostTint ? new Color(0.20f, 0.72f, 1.0f, 0.68f) : new Color(1.0f, 0.42f, 0.08f, 0.72f);
-        Color tipCol = frostTint ? new Color(0.08f, 0.32f, 0.75f, 0.0f) : new Color(0.55f, 0.10f, 0.02f, 0.0f);
+        BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.EnsureInitialized();
+        float visRange = scale >= 1.5f ? 190.0f : 105.0f;
+        float sparkVis = scale >= 1.5f ? 175.0f : 95.0f;
 
-        Gradient flameGrad = new Gradient();
-        flameGrad.SetColor(0, coreCol);
-        flameGrad.AddPoint(0.45f, midCol);
-        flameGrad.SetColor(1, tipCol);
+        // Inner flickering 3D flame tongue (native Forward+ volumetric fire shader).
+        ShaderMaterial? coreShader = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.CreateVolumetricFireMaterial(
+            frostTint ? new Color(0.75f, 0.98f, 1.0f) : new Color(1.0f, 0.94f, 0.56f),
+            frostTint ? new Color(0.18f, 0.72f, 1.0f, 0.92f) : new Color(1.0f, 0.34f, 0.05f, 0.94f),
+            4.8f);
+        if (coreShader is not null)
+        {
+            parent.AddChild(new MeshInstance3D
+            {
+                Name = "FireFlameTongue",
+                Mesh = new CylinderMesh { TopRadius = 0.03f * scale, BottomRadius = 0.24f * scale, Height = 0.82f * scale, RadialSegments = 10, Rings = 5 },
+                MaterialOverride = coreShader,
+                Position = localPos + new Vector3(0f, 0.34f * scale, 0f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                VisibilityRangeEnd = visRange
+            });
+        }
 
         var flameMat = new ParticleProcessMaterial
         {
@@ -6443,32 +6595,30 @@ void fog() {
             Gravity = new Vector3(0f, 1.2f * scale, 0f),
             ScaleMin = 0.65f * scale,
             ScaleMax = 1.15f * scale,
-            ColorRamp = new GradientTexture1D { Gradient = flameGrad }
+            AngularVelocityMin = -95f,
+            AngularVelocityMax = 95f,
+            ColorRamp = frostTint
+                ? BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.FrostMistRamp
+                : BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.FireFlameRamp,
+            ScaleCurve = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.BurstShrinkCurve
         };
 
-        var flameDrawMat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-            BillboardKeepScale = true,
-            NoDepthTest = false
-        };
-
-        var flames = new GpuParticles3D
+        parent.AddChild(new GpuParticles3D
         {
             Name = "FireFlamePlume",
             Position = localPos,
-            Amount = 20,
-            Lifetime = 0.72,
+            Amount = 22,
+            Lifetime = 0.78,
             ProcessMaterial = flameMat,
-            DrawPass1 = new SphereMesh { Radius = 0.20f, Height = 0.44f, RadialSegments = 8, Rings = 4, Material = flameDrawMat },
+            DrawPass1 = new QuadMesh
+            {
+                Size = new Vector2(0.68f * scale, 0.90f * scale),
+                Material = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.CreateAdditiveSpriteMaterial(
+                    BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.FlameWispTex)
+            },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            VisibilityRangeEnd = 95.0f
-        };
-        parent.AddChild(flames);
+            VisibilityRangeEnd = visRange
+        });
 
         var sparkMat = new ParticleProcessMaterial
         {
@@ -6481,21 +6631,29 @@ void fog() {
             Gravity = new Vector3(0.25f, 0.55f, -0.15f),
             ScaleMin = 0.4f * scale,
             ScaleMax = 0.9f * scale,
-            Color = frostTint ? new Color(0.55f, 0.94f, 1.0f, 0.92f) : new Color(1.0f, 0.74f, 0.22f, 0.92f)
+            ParticleFlagAlignY = true,
+            ColorRamp = frostTint
+                ? BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.LightningSparkRamp
+                : BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.FireFlameRamp,
+            ScaleCurve = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.BurstShrinkCurve
         };
 
-        var sparks = new GpuParticles3D
+        parent.AddChild(new GpuParticles3D
         {
             Name = "RisingFireSparks",
             Position = localPos + new Vector3(0f, 0.15f, 0f),
             Amount = 14,
             Lifetime = 1.45,
             ProcessMaterial = sparkMat,
-            DrawPass1 = new SphereMesh { Radius = 0.032f, Height = 0.064f, RadialSegments = 6, Rings = 3, Material = flameDrawMat },
+            DrawPass1 = new QuadMesh
+            {
+                Size = new Vector2(0.06f * scale, 0.24f * scale),
+                Material = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.CreateAdditiveSpriteMaterial(
+                    BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.SparkStreakTex)
+            },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            VisibilityRangeEnd = 85.0f
-        };
-        parent.AddChild(sparks);
+            VisibilityRangeEnd = sparkVis
+        });
     }
 
     private static void SpawnChimneySmokeVfx(Node3D parent, Vector3 localPos)
@@ -6553,7 +6711,7 @@ void fog() {
         Node3D wallRoot = new Node3D { Name = "RoutamuuriPermafrostWall" };
         AddChild(wallRoot);
 
-        StandardMaterial3D blackStoneMat = NordicPbrLibrary.BlackRoutamuuriStone;
+        Material blackStoneMat = NordicPbrLibrary.CreateRoutamuuriWallMaterial();
         StandardMaterial3D frostCapMat = NordicPbrLibrary.ArcticSnowCap;
         StandardMaterial3D darkIronMat = new StandardMaterial3D
         {
@@ -6662,18 +6820,97 @@ void fog() {
         // Twin Colossal Fire-Lit Frozen Warden Statues flanking the Routamuuri Permafrost Gate approach
         if (RenderingServer.GetRenderingDevice() != null)
         {
+            // Glowing cyan keystone sigil above the gate lintel.
+            AddStaticBoxOrMesh(wallRoot, new PrismMesh { Size = new Vector3(2.4f, 3.2f, 0.4f) }, _gateRuneMaterial,
+                new Vector3(0f, gateGroundY + 12.2f, RoutamuuriWallZ + 3.72f), withCollider: false);
+            wallRoot.AddChild(new OmniLight3D
+            {
+                LightColor = new Color(0.28f, 0.86f, 1.0f),
+                LightEnergy = 3.8f,
+                OmniRange = 20f,
+                Position = new Vector3(0f, gateGroundY + 12.4f, RoutamuuriWallZ + 6.0f)
+            });
+
+            void PlaceWarBrazier(float wx, float wy, float wz, float brazierScale, float fireScale, float fireLift, float lightEnergy, float lightRange)
+            {
+                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.IronBrazierWarBeacon, Vector3.One * brazierScale, "WallWarBrazier") is { } brazierGlb)
+                {
+                    brazierGlb.Position = new Vector3(wx, wy, wz);
+                    wallRoot.AddChild(brazierGlb);
+                }
+                SpawnFireAndEmbersVfx(wallRoot, new Vector3(wx, wy + fireLift, wz), scale: fireScale, frostTint: false);
+                wallRoot.AddChild(new OmniLight3D
+                {
+                    LightColor = new Color(1.0f, 0.54f, 0.18f),
+                    LightEnergy = lightEnergy,
+                    OmniRange = lightRange,
+                    Position = new Vector3(wx, wy + fireLift + 1.2f, wz + 0.8f)
+                });
+            }
+
+            // Wall-top: twin gate-tower crown braziers + parapet braziers along both wings.
             foreach (float sideSign in new[] { -1f, 1f })
             {
-                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FrozenWardenStatueColossus, Vector3.One * 5.10f, $"WardenColossus_{sideSign}") is { } colossusGlb)
+                PlaceWarBrazier(sideSign * 6.8f, gateGroundY + 29.15f, RoutamuuriWallZ + 1.8f, 2.1f, 2.65f, 2.25f, 7.2f, 36.0f);
+                foreach (float topX in new[] { 18f, 34f, 54f, 78f, 108f })
                 {
-                    float cx = sideSign * 16.5f;
-                    float cz = RoutamuuriWallZ + 11.5f;
+                    PlaceWarBrazier(sideSign * topX, gateGroundY + 25.10f, RoutamuuriWallZ + 2.4f, 1.85f, 2.25f, 2.05f, 5.6f, 28.0f);
+                }
+
+                // Wall-bottom: braziers along the foot of the wall.
+                foreach (float footX in new[] { 6.2f, 11.2f, 34.5f, 44.0f, 60.0f, 80.0f })
+                {
+                    float fx = sideSign * footX;
+                    float fz = RoutamuuriWallZ + 5.6f;
+                    float fy = SampleLaplandHeight(fx, fz);
+                    PlaceWarBrazier(fx, fy, fz, 1.55f, 1.95f, 1.95f, 4.6f, 24.0f);
+                }
+            }
+        }
+
+        // Twin Colossal Fire-Lit Frozen Warden Statues flanking the Routamuuri Permafrost Gate approach
+        if (RenderingServer.GetRenderingDevice() != null)
+        {
+            const float colossusScaleMul = 1.12f;
+            foreach (float sideSign in new[] { -1f, 1f })
+            {
+                if (GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.FrozenWardenStatueColossus, Vector3.One * (5.10f * colossusScaleMul), $"WardenColossus_{sideSign}") is { } colossusGlb)
+                {
+                    float cx = sideSign * 21.8f;
+                    float cz = RoutamuuriWallZ + 12.8f;
                     float cy = SampleLaplandHeight(cx, cz);
                     colossusGlb.Position = new Vector3(cx, cy, cz);
                     colossusGlb.Rotation = new Vector3(0f, sideSign * -0.25f, 0f);
                     wallRoot.AddChild(colossusGlb);
-                    var colBody = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(cx, cy + 10.5f, cz) };
-                    colBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(9.5f, 21.0f, 9.5f) } });
+                    var colBody = new StaticBody3D
+                    {
+                        CollisionLayer = 1,
+                        CollisionMask = 1,
+                        Position = new Vector3(cx, cy, cz),
+                        Rotation = new Vector3(0f, sideSign * -0.25f, 0f)
+                    };
+                    (Vector3 size, Vector3 pos)[] colossusTiers =
+                    {
+                        (new Vector3(16.85f, 1.32f, 18.90f) * colossusScaleMul, new Vector3(0f, 0.66f, -0.51f) * colossusScaleMul),
+                        (new Vector3(15.40f, 1.32f, 17.20f) * colossusScaleMul, new Vector3(0f, 1.98f, -0.54f) * colossusScaleMul),
+                        (new Vector3(12.95f, 1.32f, 14.75f) * colossusScaleMul, new Vector3(0f, 3.30f, -0.63f) * colossusScaleMul),
+                        (new Vector3(11.15f, 1.32f, 12.75f) * colossusScaleMul, new Vector3(0f, 4.62f, -0.67f) * colossusScaleMul),
+                        (new Vector3(7.80f, 18.0f, 9.20f) * colossusScaleMul, new Vector3(-0.35f, 14.2f, -0.35f) * colossusScaleMul)
+                    };
+                    foreach ((Vector3 tierSize, Vector3 tierPos) in colossusTiers)
+                    {
+                        colBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = tierSize }, Position = tierPos });
+                    }
+                    // Low granite approach step so the hero can walk up onto the first plinth tier.
+                    Vector3 stepSize = new Vector3(6.4f, 0.66f, 0.90f) * colossusScaleMul;
+                    Vector3 stepPos = new Vector3(0f, 0.33f, 9.25f) * colossusScaleMul;
+                    colBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = stepSize }, Position = stepPos });
+                    colBody.AddChild(new MeshInstance3D
+                    {
+                        Mesh = new BoxMesh { Size = stepSize },
+                        MaterialOverride = blackStoneMat,
+                        Position = stepPos
+                    });
                     wallRoot.AddChild(colBody);
 
                     // Blazing war-fire braziers + upper uplight illuminating every colossus against the black Routamuuri wall
@@ -7329,13 +7566,29 @@ void fog() {
         {
             return true;
         }
+        foreach ((string _, string _, int _, float cx, float cz, float _) in CursedCairnSpecs)
+        {
+            if (pos.DistanceTo(new Vector2(cx, cz)) < 12.5f)
+            {
+                return true;
+            }
+        }
+        foreach ((string _, SeitaBlessingKind _, float sx, float sz, float _) in SeitaShrineSpecs)
+        {
+            if (pos.DistanceTo(new Vector2(sx, sz)) < 8.5f)
+            {
+                return true;
+            }
+        }
         if (pos.DistanceTo(KemijokiCampCenter) < 31.0f ||
             pos.DistanceTo(TornioCampCenter) < 31.0f ||
             pos.DistanceTo(PohjanmaaCampCenter) < 31.0f)
         {
             return true;
         }
-        if (pos.DistanceTo(CrucibleCenter) < 22.0f)
+        if (pos.DistanceTo(CrucibleCenter) < 32.0f ||
+            pos.DistanceTo(new Vector2(-21.8f, RoutamuuriWallZ + 12.8f)) < 16.0f ||
+            pos.DistanceTo(new Vector2(21.8f, RoutamuuriWallZ + 12.8f)) < 16.0f)
         {
             return true;
         }
@@ -7573,5 +7826,107 @@ void fog() {
     {
         float t = Mathf.Clamp((value - edge0) / (edge1 - edge0), 0f, 1f);
         return t * t * (3f - 2f * t);
+    }
+
+    /// <summary>
+    /// Recursively enables distance-based attenuation &amp; culling on every <see cref="OmniLight3D"/> under
+    /// <paramref name="root"/> (excluding <paramref name="excludeSubtree"/>) so distant torches, shrines,
+    /// and braziers leave Forward+ light clustering cleanly.
+    /// </summary>
+    public static void ApplyOmniLightDistanceFade(Node root, Node? excludeSubtree = null)
+    {
+        if (root is null || !IsInstanceValid(root))
+        {
+            return;
+        }
+
+        var stack = new System.Collections.Generic.Stack<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            Node cur = stack.Pop();
+            if (cur == excludeSubtree || cur is PlayerController3D)
+            {
+                continue;
+            }
+
+            if (cur is OmniLight3D omni && !omni.DistanceFadeEnabled)
+            {
+                omni.DistanceFadeEnabled = true;
+                if (omni.OmniRange <= 8.5f)
+                {
+                    omni.DistanceFadeBegin = 28.0f;
+                    omni.DistanceFadeLength = 12.0f;
+                }
+                else if (omni.OmniRange <= 16.0f)
+                {
+                    omni.DistanceFadeBegin = 44.0f;
+                    omni.DistanceFadeLength = 16.0f;
+                }
+                else
+                {
+                    omni.DistanceFadeBegin = 68.0f;
+                    omni.DistanceFadeLength = 22.0f;
+                }
+            }
+
+            foreach (Node child in cur.GetChildren())
+            {
+                stack.Push(child);
+            }
+        }
+    }
+
+    private void OptimizeStaticWorldMeshes()
+    {
+        var stack = new System.Collections.Generic.Stack<Node>();
+        stack.Push(this);
+        while (stack.Count > 0)
+        {
+            Node cur = stack.Pop();
+            if (cur.IsClass("Terrain3D") ||
+                cur is EnemyAgent3D or QuestNpc3D or SeitaShrine3D or RunicCache3D or CursedCairnEvent3D or MultiMeshInstance3D)
+            {
+                continue;
+            }
+
+            string nodeName = cur.Name;
+            if (nodeName is "RoutamuuriPermafrostWall" or "GateCrucibleArena" or "KultajokiRiverAndBridges" or "DistantLaplandHorizonVista")
+            {
+                continue;
+            }
+
+            if (cur is MeshInstance3D mi && mi.Mesh is not null)
+            {
+                Aabb aabb = mi.Mesh.GetAabb();
+                Vector3 localScale = mi.Scale.Abs();
+                float parentScale = 1.0f;
+                if (mi.GetParent() is Node3D parent3D && parent3D != this)
+                {
+                    Vector3 ps = parent3D.Scale.Abs();
+                    parentScale = MathF.Max(ps.X, MathF.Max(ps.Y, ps.Z));
+                }
+
+                float maxWorldDim = MathF.Max(
+                    aabb.Size.X * localScale.X,
+                    MathF.Max(aabb.Size.Y * localScale.Y, aabb.Size.Z * localScale.Z)) * parentScale;
+
+                if (maxWorldDim < 1.15f && mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
+                {
+                    mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                }
+
+                if (mi.VisibilityRangeEnd <= 0f && maxWorldDim < 2.40f)
+                {
+                    mi.VisibilityRangeEnd = 82.0f;
+                    mi.VisibilityRangeEndMargin = 12.0f;
+                }
+            }
+
+            foreach (Node child in cur.GetChildren())
+            {
+                stack.Push(child);
+            }
+        }
     }
 }

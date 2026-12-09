@@ -91,13 +91,18 @@ public partial class LootPickup3D : Node3D
         }
 
         float dt = (float)delta;
-        _bobTime += dt;
         if (_pickupBlockCooldown > 0f)
         {
             _pickupBlockCooldown = Mathf.Max(0f, _pickupBlockCooldown - dt);
         }
 
-        if (_propPivot is not null)
+        if (_hiddenByFilter)
+        {
+            return;
+        }
+
+        _bobTime += dt;
+        if (_propPivot is not null && IsInstanceValid(_propPivot))
         {
             _propPivot.Rotation = new Vector3(0f, _bobTime * 1.4f, 0f);
             _propPivot.Position = new Vector3(0f, 0.35f + Mathf.Sin(_bobTime * 2.6f) * 0.08f, 0f);
@@ -337,6 +342,8 @@ public partial class LootPickup3D : Node3D
         {
             _visualRoot.QueueFree();
         }
+        _propPivot = null;
+        _nameplate = null;
 
         _visualRoot = new Node3D { Name = "LootVisuals" };
         AddChild(_visualRoot);
@@ -568,6 +575,9 @@ public partial class LootPickup3D : Node3D
                 LightColor = accentColor,
                 LightEnergy = Item.Rarity == ItemRarity.Mythic ? 2.8f : 1.85f,
                 OmniRange = 5.5f,
+                DistanceFadeEnabled = true,
+                DistanceFadeBegin = 26.0f,
+                DistanceFadeLength = 10.0f,
                 Position = new Vector3(0f, 0.9f, 0f)
             };
             _visualRoot.AddChild(glowLight);

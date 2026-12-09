@@ -601,7 +601,7 @@ public partial class OccupiedStronghold3D : Node3D
         if (_campHeaderLabel is not null)
         {
             _campHeaderLabel.Text = liberated
-                ? $"★ {DisplayTitle}  <LIBERATED SETTLEMENT>\n<Blacksmith [F] • Shop [E] • Strongbox [B] • Waystone [V]>"
+                ? $"★ {DisplayTitle}\n<Liberated Settlement>"
                 : $"⚔ {DisplayTitle} (Lv {AreaLevel})\n<Occupied Outpost — Clear {_initialTotalEnemies} Raiders & {BossTitle} to Free!>";
             _campHeaderLabel.Modulate = liberated
                 ? new Color(1.0f, 0.88f, 0.36f)
@@ -611,7 +611,7 @@ public partial class OccupiedStronghold3D : Node3D
         if (_forgeLabel3D is not null)
         {
             _forgeLabel3D.Text = liberated
-                ? "⚔ Outpost Blacksmith Forge\n<Press [F] or Talk to Smith [E]>"
+                ? "⚔ Outpost Blacksmith Forge"
                 : "[Locked] Outpost Blacksmith Forge\n<Liberate Camp to Unlock>";
             _forgeLabel3D.Modulate = liberated
                 ? new Color(1.0f, 0.78f, 0.34f)
@@ -621,7 +621,7 @@ public partial class OccupiedStronghold3D : Node3D
         if (_stashLabel3D is not null)
         {
             _stashLabel3D.Text = liberated
-                ? "❖ Personal Class Strongbox\n<Press [E] or [B]>"
+                ? "❖ Personal Class Strongbox"
                 : "[Locked] Personal Class Strongbox\n<Liberate Camp to Access Your Chest!>";
             _stashLabel3D.Modulate = liberated
                 ? new Color(0.98f, 0.86f, 0.46f)

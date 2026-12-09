@@ -17,10 +17,12 @@ public partial class MinimapWidget : PanelContainer
     public event Action? OpenFullMapRequested;
 
     private static readonly float[] ZoomRangesMeters = { 85f, 135f, 210f };
+    private const float RedrawIntervalSeconds = 0.083f;
 
     private RadarCanvas _canvas = null!;
     private Label _coordsLabel = null!;
     private int _zoomIndex = 1; // Default 135m radius
+    private float _redrawAccum = RedrawIntervalSeconds;
 
     /// <inheritdoc />
     public override void _Ready()
@@ -49,6 +51,13 @@ public partial class MinimapWidget : PanelContainer
         {
             return;
         }
+
+        _redrawAccum += (float)delta;
+        if (_redrawAccum < RedrawIntervalSeconds)
+        {
+            return;
+        }
+        _redrawAccum = 0f;
 
         if (PlayerController3D.Instance is { } player)
         {
@@ -96,12 +105,20 @@ public partial class MinimapWidget : PanelContainer
 
         var zoomInBtn = new Button { Text = "+", CustomMinimumSize = new Vector2(24f, 24f) };
         UiThemeHelper.ApplyButtonTheme(zoomInBtn, fontSize: 12);
-        zoomInBtn.Pressed += () => _zoomIndex = Math.Max(0, _zoomIndex - 1);
+        zoomInBtn.Pressed += () =>
+        {
+            _zoomIndex = Math.Max(0, _zoomIndex - 1);
+            _redrawAccum = RedrawIntervalSeconds;
+        };
         headerRow.AddChild(zoomInBtn);
 
         var zoomOutBtn = new Button { Text = "-", CustomMinimumSize = new Vector2(24f, 24f) };
         UiThemeHelper.ApplyButtonTheme(zoomOutBtn, fontSize: 12);
-        zoomOutBtn.Pressed += () => _zoomIndex = Math.Min(ZoomRangesMeters.Length - 1, _zoomIndex + 1);
+        zoomOutBtn.Pressed += () =>
+        {
+            _zoomIndex = Math.Min(ZoomRangesMeters.Length - 1, _zoomIndex + 1);
+            _redrawAccum = RedrawIntervalSeconds;
+        };
         headerRow.AddChild(zoomOutBtn);
 
         _canvas = new RadarCanvas(this)

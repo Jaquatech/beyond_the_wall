@@ -25,7 +25,13 @@ public enum NordicSfxKind
     PotionGulp = 9,
     LevelUpHorn = 10,
     WaystoneTeleport = 11,
-    WarHornAmbush = 12
+    WarHornAmbush = 12,
+    ThunderStrike = 13,
+    FireExplosion = 14,
+    FrostShatter = 15,
+    FrostCast = 16,
+    SpectralWail = 17,
+    MeleeHitPunch = 18
 }
 
 /// <summary>
@@ -76,6 +82,7 @@ public partial class NordicAudioService : Node
     };
 
     private readonly Dictionary<NordicSfxKind, AudioStream> _clips = new();
+    private readonly Dictionary<NordicSfxKind, List<AudioStream>> _clipVariations = new();
     private readonly Dictionary<NordicSfxKind, ulong> _lastPlayMsec = new();
     private readonly List<AudioStreamPlayer> _players = new(ChannelPoolSize);
     private readonly Dictionary<NordicBgmTrack, AudioStreamPlayer?> _bgmPlayers = new();
@@ -87,6 +94,8 @@ public partial class NordicAudioService : Node
     private int _nextPlayerIdx;
     private bool _audioAvailable;
     private float _masterVolume = 0.76f;
+    private float _musicVolume = 1.0f;
+    private float _sfxVolume = 1.0f;
 
     /// <summary>True while a fullscreen story/cinematic overlay is playing its own theme score.</summary>
     public bool IsStoryMusicActive { get; set; }
@@ -104,6 +113,24 @@ public partial class NordicAudioService : Node
     {
         get => _masterVolume;
         set => _masterVolume = Mathf.Clamp(value, 0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Independent background music multiplier (<c>0.0 .. 1.0</c>), adjustable from the Sound settings tab.
+    /// </summary>
+    public float MusicVolume
+    {
+        get => _musicVolume;
+        set => _musicVolume = Mathf.Clamp(value, 0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Independent sound effects &amp; ambient foley multiplier (<c>0.0 .. 1.0</c>), adjustable from the Sound settings tab.
+    /// </summary>
+    public float SfxVolume
+    {
+        get => _sfxVolume;
+        set => _sfxVolume = Mathf.Clamp(value, 0f, 1.0f);
     }
 
     /// <summary>True when 44.1 kHz stereo PCM clips were generated (false in headless CLI test runs).</summary>
@@ -370,8 +397,8 @@ public partial class NordicAudioService : Node
         _townAmbienceBlend = Mathf.MoveToward(_townAmbienceBlend, targetTown, dt * 0.65f);
         _windAmbienceBlend = Mathf.MoveToward(_windAmbienceBlend, targetWind, dt * 0.65f);
 
-        ApplyLoopVolume(_townHearthPlayer, _townAmbienceBlend * _masterVolume * 0.17f);
-        ApplyLoopVolume(_arcticWindPlayer, _windAmbienceBlend * _masterVolume * 0.15f);
+        ApplyLoopVolume(_townHearthPlayer, _townAmbienceBlend * _masterVolume * _sfxVolume * 0.17f);
+        ApplyLoopVolume(_arcticWindPlayer, _windAmbienceBlend * _masterVolume * _sfxVolume * 0.15f);
 
         bool inBoss = !IsStoryMusicActive
             && inActiveWorld
@@ -390,7 +417,7 @@ public partial class NordicAudioService : Node
             _bgmBlends[track] = next;
             if (_bgmPlayers.TryGetValue(track, out AudioStreamPlayer? trackPlayer))
             {
-                ApplyLoopVolume(trackPlayer, next * _masterVolume * maxGain);
+                ApplyLoopVolume(trackPlayer, next * _masterVolume * _musicVolume * maxGain);
             }
         }
     }
@@ -423,12 +450,22 @@ public partial class NordicAudioService : Node
     public static void Play(NordicSfxKind kind, float volumeScale = 1.0f, float pitchJitter = 0.05f)
     {
         NordicAudioService? svc = Instance;
-        if (svc is null || !svc._audioAvailable || svc._masterVolume <= 0.01f)
+        if (svc is null || !svc._audioAvailable || svc._masterVolume <= 0.01f || svc._sfxVolume <= 0.01f)
         {
             return;
         }
 
-        if (!svc._clips.TryGetValue(kind, out AudioStream? stream))
+        AudioStream? stream = null;
+        if (svc._clipVariations.TryGetValue(kind, out List<AudioStream>? variants) && variants.Count > 0)
+        {
+            stream = variants[Random.Shared.Next(variants.Count)];
+        }
+        else if (svc._clips.TryGetValue(kind, out AudioStream? single))
+        {
+            stream = single;
+        }
+
+        if (stream is null)
         {
             return;
         }
@@ -439,6 +476,9 @@ public partial class NordicAudioService : Node
             or NordicSfxKind.WaystoneTeleport
             or NordicSfxKind.FrostWind
             ? 260UL
+            : kind is NordicSfxKind.SpectralWail ? 220UL
+            : kind is NordicSfxKind.MeleeHitPunch ? 135UL
+            : kind is NordicSfxKind.MeleeSwing ? 130UL
             : 75UL;
         if (svc._lastPlayMsec.TryGetValue(kind, out ulong lastMsec) && nowMsec >= lastMsec && (nowMsec - lastMsec) < minGapMsec)
         {
@@ -451,12 +491,13 @@ public partial class NordicAudioService : Node
 
         float kindGain = kind switch
         {
-            NordicSfxKind.ForgeAnvilClang => 0.48f,
+            NordicSfxKind.ForgeAnvilClang => 0.30f,
             NordicSfxKind.LevelUpHorn => 0.52f,
             NordicSfxKind.ForgeSalvageCrunch => 0.72f,
+            NordicSfxKind.MeleeHitPunch => 0.86f,
             _ => 1.0f
         };
-        float linear = Mathf.Clamp(svc._masterVolume * volumeScale * kindGain * 0.72f, 0.001f, 1.0f);
+        float linear = Mathf.Clamp(svc._masterVolume * svc._sfxVolume * volumeScale * kindGain * 0.72f, 0.001f, 1.0f);
         channel.Stream = stream;
         channel.VolumeDb = Mathf.LinearToDb(linear);
         channel.PitchScale = 1.0f + ((Random.Shared.NextSingle() * 2f - 1f) * pitchJitter);
@@ -484,6 +525,19 @@ public partial class NordicAudioService : Node
             }, stereoHaasMs: 4.5f);
         }
 
+        // 1b. Melee Hit Punch fallback: warm lowpass-noise body thump (no metallic partials)
+        {
+            float thumpLp = 0f;
+            _clips[NordicSfxKind.MeleeHitPunch] = BuildStereoClip(0.16f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                thumpLp += 0.12f * (raw - thumpLp);
+                float body = MathF.Sin(t * MathF.Tau * (45f + (50f * MathF.Exp(-t * 40f)))) * MathF.Exp(-t * 26f) * 0.85f;
+                float snap = thumpLp * MathF.Exp(-t * 60f) * 1.4f;
+                return MathF.Tanh((body + snap) * 1.2f) * 0.78f;
+            }, stereoHaasMs: 3.5f);
+        }
+
         // 2. Heavy Slam (Hammer of the Ancients): Deep tectonic sub-impact + boulder crunch + forged-iron resonance
         {
             float rumbleLp = 0f, gritLp = 0f;
@@ -502,21 +556,60 @@ public partial class NordicAudioService : Node
             }, stereoHaasMs: 7.0f);
         }
 
-        // 3. Arcane Zap (Spark Bolt / Chain Lightning): Thunderous crack + rich harmonic plasma hum (no harsh square wave!)
+        // 3. Lightning Bolt Crack (Spark Bolt): Broadband dielectric whip-snap + stereo plasma crackle + air thump
         {
-            float snapLp = 0f;
-            _clips[NordicSfxKind.ArcaneZap] = BuildStereoClip(0.30f, t =>
+            float snapLp = 0f, lowLp = 0f;
+            _clips[NordicSfxKind.ArcaneZap] = BuildStereoClip(0.36f, t =>
             {
                 float raw = (float)rng.NextDouble() * 2f - 1f;
-                snapLp = snapLp * 0.76f + raw * 0.24f;
-                float transient = (raw - snapLp) * MathF.Exp(-t * 42f) * 0.75f;
-                float body = snapLp * MathF.Exp(-t * 14f) * 0.55f;
-                float arcFreq = 220f + 380f * MathF.Exp(-t * 16f);
-                float arc = (MathF.Sin(t * MathF.Tau * arcFreq) * 0.42f +
-                             MathF.Sin(t * MathF.Tau * arcFreq * 1.498f) * 0.28f +
-                             MathF.Sin(t * MathF.Tau * arcFreq * 2.02f) * 0.16f) * MathF.Exp(-t * 11f);
-                return MathF.Tanh((transient + body + arc) * 1.25f) * 0.68f;
-            }, stereoHaasMs: 5.5f);
+                snapLp = snapLp * 0.70f + raw * 0.30f;
+                lowLp = lowLp * 0.96f + raw * 0.04f;
+                float crack = (raw - snapLp) * MathF.Exp(-t * 48f) * 1.15f;
+                float sputter = (raw - snapLp) * (t > 0.01f && ((int)(t * 140) % 3 == 0) ? 0.55f : 0.14f) * MathF.Exp(-t * 16f);
+                float thump = lowLp * (1f - MathF.Exp(-t * 160f)) * MathF.Exp(-t * 9.5f) * 1.95f;
+                return MathF.Tanh((crack + sputter + thump) * 1.30f) * 0.72f;
+            }, stereoHaasMs: 6.5f);
+        }
+
+        // 3b. Heavy Thunder Strike fallback
+        {
+            float rumbleLp = 0f, crackLp = 0f;
+            _clips[NordicSfxKind.ThunderStrike] = BuildStereoClip(0.95f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                crackLp = crackLp * 0.72f + raw * 0.28f;
+                rumbleLp = rumbleLp * 0.972f + raw * 0.028f;
+                float whip = (raw - crackLp) * (MathF.Exp(-t * 36f) + (t > 0.04f ? MathF.Exp(-(t - 0.04f) * 28f) * 0.7f : 0f));
+                float roll = rumbleLp * (1f - MathF.Exp(-t * 90f)) * MathF.Exp(-t * 3.4f) * 2.4f;
+                return MathF.Tanh((whip * 0.9f + roll) * 1.25f) * 0.78f;
+            }, stereoHaasMs: 11.0f);
+        }
+
+        // 3c. Fire Explosion fallback
+        {
+            float roarLp = 0f, subLp = 0f;
+            _clips[NordicSfxKind.FireExplosion] = BuildStereoClip(0.68f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                roarLp = roarLp * 0.88f + raw * 0.12f;
+                subLp = subLp * 0.975f + raw * 0.025f;
+                float blast = subLp * (1f - MathF.Exp(-t * 85f)) * MathF.Exp(-t * 4.5f) * 2.2f;
+                float flame = roarLp * (1f - MathF.Exp(-t * 32f)) * MathF.Exp(-t * 3.8f) * 1.1f;
+                return MathF.Tanh((blast + flame) * 1.3f) * 0.76f;
+            }, stereoHaasMs: 8.5f);
+        }
+
+        // 3d. Frost Shatter fallback
+        {
+            float gustLp = 0f;
+            _clips[NordicSfxKind.FrostShatter] = BuildStereoClip(0.48f, t =>
+            {
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                gustLp = gustLp * 0.84f + raw * 0.16f;
+                float crisp = (raw - gustLp) * MathF.Exp(-t * 28f) * 0.95f;
+                float shard = (MathF.Sin(t * MathF.Tau * 2460f) * 0.25f + MathF.Sin(t * MathF.Tau * 3680f) * 0.20f) * MathF.Exp(-t * 34f);
+                return MathF.Tanh((crisp + shard + gustLp * MathF.Exp(-t * 5.2f) * 0.8f) * 1.2f) * 0.70f;
+            }, stereoHaasMs: 7.0f);
         }
 
         // 4. Frost Wind (Blizzard / Frost Barrier / Story Transition): Soft arctic gust + subtle crystal shimmer
@@ -685,11 +778,17 @@ public partial class NordicAudioService : Node
             (NordicSfxKind.MeleeSwing, "sfx_melee_swing.wav"),
             (NordicSfxKind.HeavySlam, "sfx_heavy_slam.wav"),
             (NordicSfxKind.ArcaneZap, "sfx_arcane_zap.wav"),
+            (NordicSfxKind.ThunderStrike, "sfx_thunder_strike.wav"),
+            (NordicSfxKind.FireExplosion, "sfx_fire_explosion.wav"),
+            (NordicSfxKind.FrostShatter, "sfx_frost_shatter.wav"),
             (NordicSfxKind.FrostWind, "sfx_frost_wind.wav"),
             (NordicSfxKind.ForgeAnvilClang, "sfx_forge_anvil.wav"),
             (NordicSfxKind.WarHornAmbush, "sfx_war_horn.wav"),
             (NordicSfxKind.LevelUpHorn, "sfx_level_up_horn.wav"),
-            (NordicSfxKind.PotionGulp, "sfx_potion_gulp.wav")
+            (NordicSfxKind.PotionGulp, "sfx_potion_gulp.wav"),
+            (NordicSfxKind.FrostCast, "sfx_frost_cast.wav"),
+            (NordicSfxKind.SpectralWail, "sfx_spectral_wail.wav"),
+            (NordicSfxKind.MeleeHitPunch, "sfx_melee_hit.wav")
         };
 
         foreach ((NordicSfxKind kind, string file) in studioFiles)
@@ -698,6 +797,48 @@ public partial class NordicAudioService : Node
             if (TryLoadStudioSfxWav(resPath) is { } stream)
             {
                 _clips[kind] = stream;
+                if (!_clipVariations.TryGetValue(kind, out List<AudioStream>? list))
+                {
+                    list = new List<AudioStream>();
+                    _clipVariations[kind] = list;
+                }
+                list.Add(stream);
+            }
+        }
+
+        (NordicSfxKind kind, string file)[] extraVariants =
+        {
+            (NordicSfxKind.FrostWind, "sfx_frost_wind_2.wav"),
+            (NordicSfxKind.HeavySlam, "sfx_heavy_slam_2.wav"),
+            (NordicSfxKind.MeleeSwing, "sfx_melee_swing_2.wav"),
+            (NordicSfxKind.FrostCast, "sfx_frost_cast_2.wav"),
+            (NordicSfxKind.FrostShatter, "sfx_frost_shatter_2.wav"),
+            (NordicSfxKind.MeleeHitPunch, "sfx_melee_hit_2.wav")
+        };
+        foreach ((NordicSfxKind vKind, string vFile) in extraVariants)
+        {
+            if (TryLoadStudioSfxWav($"res://Assets/Audio/Sfx/{vFile}") is { } variantStream)
+            {
+                if (!_clipVariations.TryGetValue(vKind, out List<AudioStream>? vList))
+                {
+                    vList = new List<AudioStream>();
+                    _clipVariations[vKind] = vList;
+                }
+                vList.Add(variantStream);
+            }
+        }
+
+        string[] extraZapFiles = { "sfx_lightning_crack_2.wav", "sfx_lightning_crack_3.wav" };
+        foreach (string extraZap in extraZapFiles)
+        {
+            if (TryLoadStudioSfxWav($"res://Assets/Audio/Sfx/{extraZap}") is { } zapVariant)
+            {
+                if (!_clipVariations.TryGetValue(NordicSfxKind.ArcaneZap, out List<AudioStream>? zapList))
+                {
+                    zapList = new List<AudioStream>();
+                    _clipVariations[NordicSfxKind.ArcaneZap] = zapList;
+                }
+                zapList.Add(zapVariant);
             }
         }
     }

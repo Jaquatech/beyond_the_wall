@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.UI;
@@ -34,7 +35,7 @@ public partial class ActOneVictoryOverlay : Control
 
         int exploredPct = WorldMapService.GetExploredPercentage();
         int questsDone = character.CompletedQuestIds?.Count ?? 0;
-        int cachesOpened = character.OpenedCacheIds?.Count ?? 0;
+        int cachesOpened = LaplandWorldBuilder.CountOpenedFrontierCaches(character);
         int cairnsPurified = character.CompletedCairnIds?.Count ?? 0;
         int avgItemPwr = character.EquippedItems is { Count: > 0 }
             ? (int)MathF.Round((float)character.EquippedItems.Values.Average(i => i.EffectiveItemPower))
@@ -45,7 +46,7 @@ public partial class ActOneVictoryOverlay : Control
             $"[center][font_size=17][b][color=#f0dcad]{UiThemeHelper.EscapeBbcode(character.CharacterName)}  —  Level {character.Level} {UiThemeHelper.EscapeBbcode(classTitle)}[/color][/b][/font_size]\n" +
             "[color=#96948c]Proven Champion of Rovakylä & Breaker of the Iron-Antlered Warden[/color][/center]\n\n" +
             $"[color=#d8b455]• Quests Completed:[/color] [color=#e2ddd2]{questsDone} / {QuestCatalog.Quests.Count}[/color]    " +
-            $"[color=#d8b455]• Runic Caches Looted:[/color] [color=#e2ddd2]{cachesOpened} / 8[/color]    " +
+            $"[color=#d8b455]• Runic Caches Looted:[/color] [color=#e2ddd2]{cachesOpened} / {LaplandWorldBuilder.FrontierRunicCacheIds.Length}[/color]    " +
             $"[color=#d8b455]• Cursed Cairns:[/color] [color=#e2ddd2]{cairnsPurified} / 4[/color]\n" +
             $"[color=#d8b455]• Frontier Explored:[/color] [color=#e2ddd2]{exploredPct}%[/color]    " +
             $"[color=#d8b455]• Equipped Avg Item Power:[/color] [color=#5ee27a]{avgItemPwr}[/color]\n\n" +

@@ -1,6 +1,7 @@
 using System;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
+using BeyondTheWall.Gameplay.World;
 using Godot;
 
 namespace BeyondTheWall.UI;
@@ -266,7 +267,7 @@ public partial class QuestJournalPanel : Control
         int mapPct = WorldMapService.GetExploredPercentage();
         int doneQuests = character.CompletedQuestIds?.Count ?? 0;
         int totalQuests = QuestCatalog.Quests.Count;
-        int openedCaches = character.OpenedCacheIds?.Count ?? 0;
+        int openedCaches = LaplandWorldBuilder.CountOpenedFrontierCaches(character);
         int purifiedCairns = character.CompletedCairnIds?.Count ?? 0;
         string mountTag = character.ReindeerUnlocked ? "[color=#5ee27a]✓ Valkko Unlocked[/color]" : "[color=#96948c][Locked] Valkko Mount[/color]";
         string gateTag = character.GateTrialCompleted ? "[color=#5ee27a]✓ Gate Unsealed[/color]" : "[color=#ffd65c]⚔ Vorna Undefeated[/color]";
@@ -275,7 +276,7 @@ public partial class QuestJournalPanel : Control
             $"[b][color=#d8b455]ACT I FRONTIER CHRONICLE:[/color][/b]   " +
             $"[color=#e2ddd2]◆ Explored:[/color] [b][color=#7de8ff]{mapPct}%[/color][/b]   •   " +
             $"[color=#e2ddd2]❖ Quests:[/color] [b]{doneQuests}/{totalQuests}[/b]   •   " +
-            $"[color=#e2ddd2]◆ Runic Caches:[/color] [b]{openedCaches}/8[/b]   •   " +
+            $"[color=#e2ddd2]◆ Runic Caches:[/color] [b]{openedCaches}/{LaplandWorldBuilder.FrontierRunicCacheIds.Length}[/b]   •   " +
             $"[color=#e2ddd2]☠ Cursed Cairns:[/color] [b]{purifiedCairns}/4[/b]   •   " +
             $"{mountTag}   •   {gateTag}";
     }

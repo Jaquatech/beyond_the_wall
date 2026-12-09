@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Player;
@@ -19,6 +20,7 @@ public partial class QuestNpc3D : Node3D
     private Label3D? _questBeaconLabel;
     private MeshInstance3D? _beaconGem;
     private StandardMaterial3D? _beaconGemMat;
+    private readonly List<MeshInstance3D> _npcAnimMeshes = new();
     private float _bobTime;
 
     public NpcDefinition Definition { get; private set; } = QuestCatalog.Npcs[0];
@@ -70,6 +72,10 @@ public partial class QuestNpc3D : Node3D
         if (_bodyRig is not null)
         {
             _bodyRig.Position = new Vector3(0f, System.MathF.Sin(_bobTime * 1.65f) * 0.018f, 0f);
+            if (_npcAnimMeshes.Count > 0 && _bodyRig.Visible)
+            {
+                CharacterLimbAnimShader.UpdateMeshes(_npcAnimMeshes, 0f, 0f, _bobTime * 2.0f);
+            }
         }
 
         if (_questBeaconLabel is not null && _questBeaconLabel.Visible)
@@ -227,8 +233,16 @@ public partial class QuestNpc3D : Node3D
         };
 
         bool attachedSculptedNpc = false;
+        _npcAnimMeshes.Clear();
         if (GeneratedAssetLibrary.InstantiateAsset(npcGlbId, Vector3.One * 1.28f, "GeneratedNpcGlb") is { } npcGlb)
         {
+            _npcAnimMeshes.AddRange(CharacterLimbAnimShader.ApplyToCharacterNode(
+                npcGlb,
+                CharacterLimbAnimMode.Biped,
+                parentForward: Vector3.Back,
+                parentRight: Vector3.Left,
+                legAmp: 0.5f,
+                armAmp: 0.85f));
             _bodyRig.AddChild(npcGlb);
             _bodyRig.AddChild(new OmniLight3D
             {

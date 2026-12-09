@@ -400,7 +400,7 @@ public static class StatCalculator
             LightningResistance = ApplyResistanceDiminishingReturns(rawLight),
             RawColdResistance = rawCold,
             RawLightningResistance = rawLight,
-            CoreSkillDamageMultiplier = MathF.Max(1.0f, coreSkillDamage),
+            CoreSkillDamageMultiplier = 1.0f + (MathF.Max(0f, coreSkillDamage - 1.0f) / (1.0f + (MathF.Max(0f, coreSkillDamage - 1.0f) * 0.72f))),
             HasUkonVasaraMythic = hasUkonVasara
         };
 

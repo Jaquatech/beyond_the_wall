@@ -1386,6 +1386,10 @@ public partial class WorldMapPanel : Control
         {
             Rect2 fullRect = new(Vector2.Zero, Size);
             DrawRect(fullRect, new Color(0.045f, 0.05f, 0.065f, 1f), true);
+            if (Size.X < 64f || Size.Y < 64f)
+            {
+                return;
+            }
 
             if (ChallengeDungeonService.IsPlayerInsideDungeon &&
                 ChallengeDungeonService.ActiveArena is { } activeArena &&
@@ -1718,8 +1722,12 @@ public partial class WorldMapPanel : Control
                 Vector2 ts = font.GetStringSize(tip, HorizontalAlignment.Left, -1f, 12);
                 Vector2 boxSize = new(ts.X + 16f, 24f);
                 Vector2 boxPos = _mousePos + new Vector2(14f, -28f);
-                boxPos.X = Mathf.Clamp(boxPos.X, mapRect.Position.X + 4f, mapRect.End.X - boxSize.X - 4f);
-                boxPos.Y = Mathf.Clamp(boxPos.Y, mapRect.Position.Y + 4f, mapRect.End.Y - boxSize.Y - 4f);
+                float tipMinX = mapRect.Position.X + 4f;
+                float tipMaxX = MathF.Max(tipMinX, mapRect.End.X - boxSize.X - 4f);
+                float tipMinY = mapRect.Position.Y + 4f;
+                float tipMaxY = MathF.Max(tipMinY, mapRect.End.Y - boxSize.Y - 4f);
+                boxPos.X = Mathf.Clamp(boxPos.X, tipMinX, tipMaxX);
+                boxPos.Y = Mathf.Clamp(boxPos.Y, tipMinY, tipMaxY);
 
                 DrawRect(new Rect2(boxPos, boxSize), new Color(0.03f, 0.04f, 0.07f, 0.96f), true);
                 DrawRect(new Rect2(boxPos, boxSize), UiThemeHelper.CraftedCyan, false, 1.4f);
@@ -1973,9 +1981,13 @@ public partial class WorldMapPanel : Control
         {
             Vector2 ts = font.GetStringSize(text, HorizontalAlignment.Left, -1f, fontSize);
             Vector2 pillSize = new(ts.X + 10f, fontSize + 6f);
+            float minX = mapRect.Position.X + 5f;
+            float maxX = MathF.Max(minX, mapRect.End.X - pillSize.X - 5f);
+            float minY = mapRect.Position.Y + 5f;
+            float maxY = MathF.Max(minY, mapRect.End.Y - pillSize.Y - 5f);
             Vector2 topLeft = new(
-                Mathf.Clamp(centerPos.X - (pillSize.X * 0.5f), mapRect.Position.X + 5f, mapRect.End.X - pillSize.X - 5f),
-                Mathf.Clamp(centerPos.Y - (pillSize.Y * 0.5f), mapRect.Position.Y + 5f, mapRect.End.Y - pillSize.Y - 5f));
+                Mathf.Clamp(centerPos.X - (pillSize.X * 0.5f), minX, maxX),
+                Mathf.Clamp(centerPos.Y - (pillSize.Y * 0.5f), minY, maxY));
 
             Rect2 pillRect = new(topLeft, pillSize);
             DrawRect(pillRect, new Color(0.025f, 0.032f, 0.048f, 0.88f), true);

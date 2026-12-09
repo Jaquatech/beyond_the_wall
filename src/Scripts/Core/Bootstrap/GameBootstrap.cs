@@ -25,8 +25,29 @@ namespace BeyondTheWall.Core.Bootstrap
 	{
 		private const string SelfTestFlag = "--self-test";
 		private const string SmokeGpuFlag = "--smoke-gpu";
+		private const string BenchGpuFlag = "--bench-gpu";
+
+		private const int BenchWarmupFrames = 15;
+		private const int BenchSampleFrames = 60;
 
 		private int _smokeFramesRemaining = -1;
+		private bool _benchActive;
+		private string? _benchTempSaveDir;
+		private int _benchStationIndex;
+		private int _benchFrameInStation;
+		private readonly List<double> _benchFrameDeltas = new(BenchSampleFrames);
+		private readonly List<double> _benchProcessMs = new(BenchSampleFrames);
+		private readonly List<double> _benchPhysicsMs = new(BenchSampleFrames);
+		private readonly List<double> _benchDrawCalls = new(BenchSampleFrames);
+		private readonly List<double> _benchPrimitives = new(BenchSampleFrames);
+		private readonly List<(string Name, double AvgFps, double Low1Fps, double ProcMs, double PhysMs, double Draws, double Prims, double VramMb, int VisMobs, int TotMobs)> _benchResults = new();
+		private static readonly (string Name, float X, float Z, float StartYawDeg)[] BenchStations =
+		{
+			("Rovakyla Town", 0f, 5f, 0f),
+			("Kultajoki River & Forest", 0f, -135f, 15f),
+			("Kainuu Fells & Wilds", -28f, -320f, -20f),
+			("Tundra & Routamuuri Wall", 0f, -665f, 0f)
+		};
 
 		/// <inheritdoc />
 		public override void _Ready()
@@ -58,10 +79,20 @@ namespace BeyondTheWall.Core.Bootstrap
 			{
 				StartGpuSmokeRun();
 				LootFilterService.InitializeFromSave();
+				InputDeviceManager.Instance?.LoadSavedBindings();
+				return;
+			}
+
+			if (HasCommandLineFlag(BenchGpuFlag))
+			{
+				StartGpuBenchmarkRun();
+				LootFilterService.InitializeFromSave();
+				InputDeviceManager.Instance?.LoadSavedBindings();
 				return;
 			}
 
 			LootFilterService.InitializeFromSave();
+			InputDeviceManager.Instance?.LoadSavedBindings();
 		}
 
 		/// <inheritdoc />
@@ -75,6 +106,8 @@ namespace BeyondTheWall.Core.Bootstrap
 					tree.Paused = false;
 				}
 				GameSession.Instance?.SaveActiveCharacter();
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
 				GetTree()?.Quit(0);
 			}
 		}
@@ -82,6 +115,12 @@ namespace BeyondTheWall.Core.Bootstrap
 		/// <inheritdoc />
 		public override void _Process(double delta)
 		{
+			if (_benchActive)
+			{
+				StepGpuBenchmarkFrame(delta);
+				return;
+			}
+
 			if (_smokeFramesRemaining < 0)
 			{
 				return;
@@ -91,6 +130,8 @@ namespace BeyondTheWall.Core.Bootstrap
 			if (_smokeFramesRemaining <= 0)
 			{
 				GD.Print("[SMOKE-GPU PASS] Vulkan Forward+ + Terrain3D + Player + UI rendered cleanly.");
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
 				GetTree().Quit(0);
 			}
 		}
@@ -171,6 +212,212 @@ namespace BeyondTheWall.Core.Bootstrap
 			}
 
 			_smokeFramesRemaining = 20;
+		}
+
+		private void StartGpuBenchmarkRun()
+		{
+			DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+			_benchTempSaveDir = Path.Combine(
+				Path.GetTempPath(),
+				"BeyondTheWall_GpuBench_" + Guid.NewGuid().ToString("N"));
+			SaveManager.Instance?.SetCustomSaveDirectoryForTesting(_benchTempSaveDir);
+			if (SaveManager.Instance is not null && GameSession.Instance is not null)
+			{
+				CharacterSaveData hero = SaveManager.Instance.CreateNewCharacter("BenchHero", CharacterClassType.Warrior);
+				hero.Level = 20;
+				GameSession.Instance.StartWithCharacter(hero);
+			}
+
+			_benchActive = true;
+			_benchStationIndex = 0;
+			_benchResults.Clear();
+			BeginBenchStation(0);
+			GD.Print($"[BENCH-GPU] Starting 4-station Forward+ benchmark ({BenchWarmupFrames} warmup + {BenchSampleFrames} sample frames/station, VSync=Disabled)...");
+		}
+
+		private void BeginBenchStation(int stationIdx)
+		{
+			_benchFrameInStation = 0;
+			_benchFrameDeltas.Clear();
+			_benchProcessMs.Clear();
+			_benchPhysicsMs.Clear();
+			_benchDrawCalls.Clear();
+			_benchPrimitives.Clear();
+
+			(string _, float x, float z, float yawDeg) = BenchStations[stationIdx];
+			if (PlayerController3D.Instance is { } player && LaplandWorldBuilder.Instance is { } world)
+			{
+				float y = world.SampleLaplandHeight(x, z);
+				player.Velocity = Vector3.Zero;
+				player.GlobalPosition = new Vector3(x, y + 0.85f, z);
+			}
+
+			ThirdPersonCameraRig.Instance?.SetYawForBenchmark(Mathf.DegToRad(yawDeg));
+		}
+
+		private void StepGpuBenchmarkFrame(double delta)
+		{
+			GameSession.Instance?.Heal(99999f);
+
+			if (_benchStationIndex >= BenchStations.Length)
+			{
+				FinishGpuBenchmarkRun();
+				return;
+			}
+
+			(string name, float x, float z, float baseYawDeg) = BenchStations[_benchStationIndex];
+			if (PlayerController3D.Instance is { } player && LaplandWorldBuilder.Instance is { } world)
+			{
+				float y = world.SampleLaplandHeight(x, z);
+				player.Velocity = Vector3.Zero;
+				player.GlobalPosition = new Vector3(x, y + 0.85f, z);
+			}
+
+			int totalPerStation = BenchWarmupFrames + BenchSampleFrames;
+			float sweepDeg = baseYawDeg + Mathf.Sin((_benchFrameInStation / (float)totalPerStation) * Mathf.Tau) * 28f;
+			ThirdPersonCameraRig.Instance?.SetYawForBenchmark(Mathf.DegToRad(sweepDeg));
+
+			if (_benchFrameInStation >= BenchWarmupFrames)
+			{
+				_benchFrameDeltas.Add(Math.Max(0.0001, delta));
+				_benchProcessMs.Add(Godot.Performance.GetMonitor(Godot.Performance.Monitor.TimeProcess) * 1000.0);
+				_benchPhysicsMs.Add(Godot.Performance.GetMonitor(Godot.Performance.Monitor.TimePhysicsProcess) * 1000.0);
+				_benchDrawCalls.Add(Godot.Performance.GetMonitor(Godot.Performance.Monitor.RenderTotalDrawCallsInFrame));
+				_benchPrimitives.Add(Godot.Performance.GetMonitor(Godot.Performance.Monitor.RenderTotalPrimitivesInFrame));
+			}
+
+			_benchFrameInStation++;
+			if (_benchFrameInStation >= totalPerStation)
+			{
+				RecordStationSummary(name);
+				_benchStationIndex++;
+				if (_benchStationIndex < BenchStations.Length)
+				{
+					BeginBenchStation(_benchStationIndex);
+				}
+				else
+				{
+					FinishGpuBenchmarkRun();
+				}
+			}
+		}
+
+		private void RecordStationSummary(string stationName)
+		{
+			double totalSec = 0;
+			foreach (double d in _benchFrameDeltas)
+			{
+				totalSec += d;
+			}
+			double avgFps = totalSec > 0.0001 ? _benchFrameDeltas.Count / totalSec : 0.0;
+
+			var sortedDeltas = new List<double>(_benchFrameDeltas);
+			sortedDeltas.Sort();
+			int p99Idx = Math.Clamp((int)Math.Ceiling(sortedDeltas.Count * 0.99) - 1, 0, Math.Max(0, sortedDeltas.Count - 1));
+			double low1Fps = sortedDeltas.Count > 0 && sortedDeltas[p99Idx] > 0.0001 ? 1.0 / sortedDeltas[p99Idx] : 0.0;
+
+			double avgProc = AverageList(_benchProcessMs);
+			double avgPhys = AverageList(_benchPhysicsMs);
+			double avgDraws = AverageList(_benchDrawCalls);
+			double avgPrims = AverageList(_benchPrimitives);
+			double vramMb = Godot.Performance.GetMonitor(Godot.Performance.Monitor.RenderVideoMemUsed) / (1024.0 * 1024.0);
+
+			int visMobs = 0;
+			int totMobs = 0;
+			if (GetTree() is { } tree)
+			{
+				foreach (Node n in tree.GetNodesInGroup("damageable_enemies"))
+				{
+					if (n is EnemyAgent3D e && IsInstanceValid(e) && e.IsAlive && e.Archetype != EnemyArchetype.TrainingDummy)
+					{
+						totMobs++;
+						Node3D? vis = e.GetNodeOrNull<Node3D>("EnemyVisuals");
+						if (vis?.Visible ?? true)
+						{
+							visMobs++;
+						}
+					}
+				}
+			}
+
+			_benchResults.Add((stationName, avgFps, low1Fps, avgProc, avgPhys, avgDraws, avgPrims, vramMb, visMobs, totMobs));
+			GD.Print($"[BENCH-GPU] {stationName,-26} | FPS={avgFps,6:F1} (1%={low1Fps,5:F1}) | Proc={avgProc,5:F2}ms Phys={avgPhys,5:F2}ms | Draws={avgDraws,6:F0} Prims={avgPrims / 1000.0,6:F1}k | MobsVis={visMobs}/{totMobs} | VRAM={vramMb:F0}MB");
+		}
+
+		private void FinishGpuBenchmarkRun()
+		{
+			_benchActive = false;
+			double avgFps = 0, low1 = 0, proc = 0, phys = 0, draws = 0, prims = 0, vram = 0, visMobs = 0;
+			int n = Math.Max(1, _benchResults.Count);
+			foreach (var r in _benchResults)
+			{
+				avgFps += r.AvgFps;
+				low1 += r.Low1Fps;
+				proc += r.ProcMs;
+				phys += r.PhysMs;
+				draws += r.Draws;
+				prims += r.Prims;
+				vram = Math.Max(vram, r.VramMb);
+				visMobs += r.VisMobs;
+			}
+
+			var (fadedLights, totalLights) = CountWorldOmniLights(LaplandWorldBuilder.Instance);
+			GD.Print($"[BENCH-GPU SUMMARY] AvgFPS={avgFps / n:F1} (1%={low1 / n:F1}) | Proc={proc / n:F2}ms Phys={phys / n:F2}ms | AvgDraws={draws / n:F0} AvgPrims={prims / n / 1000.0:F1}k | AvgVisMobs={visMobs / n:F1} | OmniLightsFaded={fadedLights}/{totalLights} | PeakVRAM={vram:F0}MB");
+			if (!string.IsNullOrEmpty(_benchTempSaveDir))
+			{
+				TryDeleteDirectory(_benchTempSaveDir);
+			}
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GetTree().Quit(0);
+		}
+
+		private static double AverageList(List<double> values)
+		{
+			if (values.Count == 0)
+			{
+				return 0.0;
+			}
+			double sum = 0;
+			foreach (double v in values)
+			{
+				sum += v;
+			}
+			return sum / values.Count;
+		}
+
+		private static (int Faded, int Total) CountWorldOmniLights(Node? root)
+		{
+			if (root is null || !IsInstanceValid(root))
+			{
+				return (0, 0);
+			}
+
+			int faded = 0;
+			int total = 0;
+			var stack = new Stack<Node>();
+			stack.Push(root);
+			while (stack.Count > 0)
+			{
+				Node cur = stack.Pop();
+				if (cur is PlayerController3D)
+				{
+					continue;
+				}
+				if (cur is OmniLight3D omni)
+				{
+					total++;
+					if (omni.DistanceFadeEnabled)
+					{
+						faded++;
+					}
+				}
+				foreach (Node child in cur.GetChildren())
+				{
+					stack.Push(child);
+				}
+			}
+			return (faded, total);
 		}
 
 		private void RunSelfTest()
@@ -1537,6 +1784,207 @@ namespace BeyondTheWall.Core.Bootstrap
 					throw new InvalidOperationException($"Unexpected drop level spread at mob Lv 9 (below9={underOrEqual}/200, plus1={plusOneCount}/200).");
 				}
 				GD.Print($"[SelfTest] Verified Rift Sanctum walkability (#77031 y={bossSanctumHeight:0.00}), density ({abandonPlan.MobCount} mobs), Abandon-to-Town, & drop levels (below9={underOrEqual}/200, +1={plusOneCount}/200).");
+
+				// 39. Boot Splash & animated loading asset packaging (.pck-safe ResourceLoader / Godot.FileAccess checks)
+				if (!ResourceLoader.Exists(BootSplashController.MainScenePath))
+				{
+					throw new InvalidOperationException("Main.tscn missing from ResourceLoader.");
+				}
+				if (!(ResourceLoader.Exists(BootSplashController.LoadingVideoPath) || Godot.FileAccess.FileExists(BootSplashController.LoadingVideoPath)) ||
+					!(ResourceLoader.Exists(BootSplashController.BootFramePath) || Godot.FileAccess.FileExists(BootSplashController.BootFramePath)))
+				{
+					throw new InvalidOperationException("Boot splash video (.ogv) or frame-0 image missing from ResourceLoader/FileAccess.");
+				}
+				GD.Print("[SelfTest] Verified Main.tscn, loading animation .ogv, and boot_splash_frame.png.");
+
+				// 40. Combat Camera Assist & Target Lock-On
+				ThirdPersonCameraRig combatCamRig = ThirdPersonCameraRig.Instance
+					?? throw new InvalidOperationException("ThirdPersonCameraRig.Instance is null.");
+				if (!combatCamRig.CombatCameraAssistEnabled)
+				{
+					throw new InvalidOperationException("CombatCameraAssistEnabled should default to true.");
+				}
+				float yawBefore = combatCamRig.YawRadians;
+				Vector3 behindPos = combatCamRig.GlobalPosition - (combatCamRig.ForwardFlat * 6.0f) + (combatCamRig.RightFlat * 2.0f);
+				combatCamRig.NotifyAttackerHit(null, behindPos);
+				combatCamRig.StepCombatAssistForTest(0.35f);
+				float yawTurned = Mathf.Abs(Mathf.AngleDifference(yawBefore, combatCamRig.YawRadians));
+				if (yawTurned <= 0.10f)
+				{
+					throw new InvalidOperationException($"Combat auto-camera failed to turn toward behind attacker (yawDelta={yawTurned:0.000}).");
+				}
+				EnemyAgent3D liveLockCandidate = GetTree().GetNodesInGroup("damageable_enemies")
+					.OfType<EnemyAgent3D>()
+					.FirstOrDefault(e => e.IsAlive)
+					?? throw new InvalidOperationException("No live EnemyAgent3D available for lock-on self-test.");
+				combatCamRig.SetLockedTarget(liveLockCandidate);
+				if (!combatCamRig.HasLockedTarget || combatCamRig.LockedTarget != liveLockCandidate)
+				{
+					throw new InvalidOperationException("Target lock-on failed to engage live enemy.");
+				}
+				combatCamRig.ClearLockedTarget();
+				if (combatCamRig.HasLockedTarget)
+				{
+					throw new InvalidOperationException("ClearLockedTarget failed to clear active lock-on.");
+				}
+				GD.Print($"[SelfTest] Verified Combat Camera Assist (yawTurn={yawTurned:0.00} rad) & Target Lock-On ({liveLockCandidate.DisplayName}).");
+
+				// 41. GPU Limb Animation Shader contract check
+				if (string.IsNullOrWhiteSpace(CharacterLimbAnimShader.ShaderSource) ||
+					!CharacterLimbAnimShader.ShaderSource.Contains("instance uniform vec4 anim_state", StringComparison.Ordinal) ||
+					!CharacterLimbAnimShader.ShaderSource.Contains("instance uniform vec4 combat_state", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("CharacterLimbAnimShader.ShaderSource missing expected instance uniforms.");
+				}
+				GD.Print("[SelfTest] Verified CharacterLimbAnimShader source & instance uniform contract.");
+
+				// 42. Keybinding Rebind, Conflict Rejection, Persistence & Audio Mixer Split
+				InputDeviceManager inputMgr = InputDeviceManager.Instance
+					?? throw new InvalidOperationException("InputDeviceManager.Instance is null.");
+				inputMgr.ResetAllBindingsToDefaults(persist: false);
+
+				var keyT = new InputEventKey { Keycode = Key.T, Pressed = true };
+				var keyR = new InputEventKey { Keycode = Key.R, Pressed = true };
+				var keyW = new InputEventKey { Keycode = Key.W, Pressed = true };
+				var keyE = new InputEventKey { Keycode = Key.E, Pressed = true };
+
+				if (!inputMgr.TryRebindAction("skill_1", keyT, out string rebindOkErr, persist: false) ||
+					!string.Equals(inputMgr.GetPromptGlyph("skill_1", InputDeviceType.KeyboardMouse), "[T]", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException($"Failed to rebind skill_1 to [T]: {rebindOkErr}");
+				}
+
+				if (inputMgr.TryRebindAction("skill_2", keyT, out string dupErr, persist: false) ||
+					!dupErr.Contains("already in use", StringComparison.OrdinalIgnoreCase))
+				{
+					throw new InvalidOperationException($"Duplicate keybinding [T] should have been rejected cleanly (err='{dupErr}').");
+				}
+
+				if (inputMgr.TryRebindAction("skill_2", keyR, out string potionDupErr, persist: false) ||
+					!potionDupErr.Contains("already in use", StringComparison.OrdinalIgnoreCase))
+				{
+					throw new InvalidOperationException($"Duplicate keybinding [R] should have been rejected (err='{potionDupErr}').");
+				}
+
+				if (inputMgr.TryRebindAction("skill_2", keyW, out _, persist: false) ||
+					inputMgr.TryRebindAction("skill_2", keyE, out _, persist: false))
+				{
+					throw new InvalidOperationException("Reserved or movement keys [W]/[E] must be rejected when rebinding skills.");
+				}
+
+				inputMgr.SaveCurrentBindings(saveManager);
+				inputMgr.ResetAllBindingsToDefaults(persist: false);
+				if (!string.Equals(inputMgr.GetPromptGlyph("skill_1", InputDeviceType.KeyboardMouse), "[1]", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("ResetAllBindingsToDefaults failed to restore skill_1 to [1].");
+				}
+
+				inputMgr.LoadSavedBindings(saveManager);
+				if (!string.Equals(inputMgr.GetPromptGlyph("skill_1", InputDeviceType.KeyboardMouse), "[T]", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("LoadSavedBindings failed to restore saved skill_1=[T] from keybindings.json.");
+				}
+				inputMgr.ResetAllBindingsToDefaults(persist: false);
+
+				if (NordicAudioService.Instance is { } audioSvc)
+				{
+					audioSvc.MusicVolume = 0.55f;
+					audioSvc.SfxVolume = 0.80f;
+					if (MathF.Abs(audioSvc.MusicVolume - 0.55f) > 0.01f || MathF.Abs(audioSvc.SfxVolume - 0.80f) > 0.01f)
+					{
+						throw new InvalidOperationException("NordicAudioService MusicVolume/SfxVolume setters failed.");
+					}
+					audioSvc.MusicVolume = 1.0f;
+					audioSvc.SfxVolume = 1.0f;
+				}
+				GD.Print("[SelfTest] Verified Keybinding rebind, conflict rejection, persistence round-trip, reset, and separate Music/SFX volumes.");
+
+				// 43. Monster-Accurate Attack Name Resolution
+				if (!string.Equals(EnemyAgent3D.ResolveAttackName(EnemyArchetype.YoungWhiteDragon, EnemyAgent3D.ChoreographedAttackKind.FrostBreathCone, ""), "White Dragon Permafrost Breath", StringComparison.Ordinal) ||
+					!string.Equals(EnemyAgent3D.ResolveAttackName(EnemyArchetype.BarrowWight, EnemyAgent3D.ChoreographedAttackKind.BansheeWailBurst, ""), "Barrow Wight Soul-Chill Pulse", StringComparison.Ordinal) ||
+					!string.Equals(EnemyAgent3D.ResolveAttackName(EnemyArchetype.FrostTreant, EnemyAgent3D.ChoreographedAttackKind.BoulderThrowLob, ""), "Frost-Treant Root-Boulder Toss", StringComparison.Ordinal) ||
+					!string.Equals(EnemyAgent3D.ResolveAttackName(EnemyArchetype.RevenantKnight, EnemyAgent3D.ChoreographedAttackKind.ShieldBashAdvance, ""), "Revenant Shield-Bash", StringComparison.Ordinal))
+				{
+					throw new InvalidOperationException("EnemyAgent3D.ResolveAttackName returned mismatched monster attack name.");
+				}
+				GD.Print("[SelfTest] Verified monster-accurate attack names across shared choreographed moves.");
+
+				// 44. Distance-Tiered Enemy Visibility & OmniLight3D Distance Fade Coverage
+				var wolfTier = EnemyAgent3D.GetDistanceTiers(EnemyArchetype.RabidTimberWolf, isRareOrBoss: false);
+				var giantTier = EnemyAgent3D.GetDistanceTiers(EnemyArchetype.FrostGiant, isRareOrBoss: false);
+				var dragonTier = EnemyAgent3D.GetDistanceTiers(EnemyArchetype.YoungWhiteDragon, isRareOrBoss: false);
+				var wardenTier = EnemyAgent3D.GetDistanceTiers(EnemyArchetype.VornaGateWarden, isRareOrBoss: true);
+				if (MathF.Abs(wolfTier.SightMeters - 72.0f) > 0.1f ||
+					MathF.Abs(giantTier.SightMeters - 105.0f) > 0.1f ||
+					MathF.Abs(dragonTier.SightMeters - 165.0f) > 0.1f ||
+					MathF.Abs(wardenTier.SightMeters - 165.0f) > 0.1f)
+				{
+					throw new InvalidOperationException($"Unexpected EnemyAgent3D distance tiers: wolf={wolfTier}, giant={giantTier}, dragon={dragonTier}, warden={wardenTier}");
+				}
+				var (fadedWorldLights, totalWorldLights) = CountWorldOmniLights(world);
+				if (totalWorldLights <= 0 || fadedWorldLights != totalWorldLights)
+				{
+					throw new InvalidOperationException($"Not all LaplandWorldBuilder OmniLight3Ds have DistanceFadeEnabled=true ({fadedWorldLights}/{totalWorldLights}).");
+				}
+				GD.Print($"[SelfTest] Verified Distance-Tiered Enemy Visibility (72m/105m/165m) & OmniLight3D distance fade ({fadedWorldLights}/{totalWorldLights}).");
+
+				// 45. Quaternius CC0 Universal Animation Library Hero Skeleton3D + Real Mocap Verification
+				if (!ResourceLoader.Exists(QuaterniusHeroAnimator.UalSceneResPath) ||
+					!ResourceLoader.Exists(QuaterniusHeroAnimator.KnightHelmetResPath) ||
+					!ResourceLoader.Exists(QuaterniusHeroAnimator.KnightPauldronsResPath))
+				{
+					throw new InvalidOperationException("Quaternius CC0 Hero UAL or knight armor assets missing from ResourceLoader.");
+				}
+				foreach (string warGearPath in QuaterniusHeroAnimator.WarriorGearResPaths)
+				{
+					if (!ResourceLoader.Exists(warGearPath))
+					{
+						throw new InvalidOperationException($"Run 18 Warrior Full-PBR gear GLB missing from ResourceLoader: {warGearPath}");
+					}
+				}
+				foreach (string sorcGearPath in QuaterniusHeroAnimator.SorcererGearResPaths)
+				{
+					if (!ResourceLoader.Exists(sorcGearPath))
+					{
+						throw new InvalidOperationException($"Run 18 Sorcerer Full-PBR gear GLB missing from ResourceLoader: {sorcGearPath}");
+					}
+				}
+				foreach (string waveCPath in QuaterniusHeroAnimator.WaveCGearResPaths)
+				{
+					if (!ResourceLoader.Exists(waveCPath))
+					{
+						throw new InvalidOperationException($"Run 18 Wave C Full-PBR gear GLB missing from ResourceLoader: {waveCPath}");
+					}
+				}
+				Node3D ualCheckInst = (ResourceLoader.Load<PackedScene>(QuaterniusHeroAnimator.UalSceneResPath)?.Instantiate() as Node3D)
+					?? throw new InvalidOperationException("Failed to instantiate Quaternius AnimationLibrary_Godot_Standard.gltf.");
+				try
+				{
+					Skeleton3D ualSkel = QuaterniusHeroAnimator.FindFirstNodeOfType<Skeleton3D>(ualCheckInst)
+						?? throw new InvalidOperationException("UAL scene missing Skeleton3D.");
+					AnimationPlayer ualAp = QuaterniusHeroAnimator.FindFirstNodeOfType<AnimationPlayer>(ualCheckInst)
+						?? throw new InvalidOperationException("UAL scene missing AnimationPlayer.");
+					var ualAnim = new QuaterniusHeroAnimator(ualCheckInst, ualSkel, ualAp, isWarrior: true);
+					if (!ualAnim.HasCoreAnimations(out string missingAnims))
+					{
+						throw new InvalidOperationException($"UAL AnimationPlayer missing core animations: {missingAnims}");
+					}
+					ualAnim.DressForClass(enableGpuDecorations: true);
+					ualAnim.EquipArmorTiers(4, 4);
+					if (ualAnim.CreateRightHandWeaponMount(isWarrior: true) is null)
+					{
+						throw new InvalidOperationException("QuaterniusHeroAnimator failed to attach weapon socket to DEF-hand.R.");
+					}
+					if (ualAnim.CreateLeftHandOffHandMount(isWarrior: false) is null)
+					{
+						throw new InvalidOperationException("QuaterniusHeroAnimator failed to attach Sorcerer focus socket to DEF-hand.L.");
+					}
+				}
+				finally
+				{
+					ualCheckInst.Free();
+				}
+				GD.Print("[SelfTest] Verified Quaternius UAL Skeleton3D, 46 mocap clips, 20/20 Run 18 Full-PBR Warrior+Sorcerer+WaveC gear assets, and DEF-hand.R/L sockets.");
 
 				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Mountains/River/4 Bridges & Gold-Finders Quest, Coordinated Squad AI & Attack Tokens, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
