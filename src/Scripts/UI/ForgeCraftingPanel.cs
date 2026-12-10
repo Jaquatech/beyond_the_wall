@@ -937,9 +937,9 @@ public partial class ForgeCraftingPanel : Control
             return;
         }
 
-        _temperSectionTitleLabel.Text = "SELECT WHICH MOD TO TEMPER ONTO THIS ITEM (0 / 1 USED — PERMANENT CHOICE)";
+        _temperSectionTitleLabel.Text = $"SELECT TEMPER MOD FOR {target.Slot.ToString().ToUpperInvariant()} (0 / 1 USED — PERMANENT)";
 
-        IReadOnlyList<CraftingRecipeOption> recipes = CraftingService.GetAllRecipes();
+        IReadOnlyList<CraftingRecipeOption> recipes = CraftingService.GetRecipesForSlot(target.Slot);
         if (_selectedRecipeIndex < 0 || _selectedRecipeIndex >= recipes.Count)
         {
             _selectedRecipeIndex = 0;

@@ -862,7 +862,9 @@ public partial class HudOverlay : Control
         NpcDefinition? turnInNpc = QuestCatalog.GetNpc(tracked.TurnInNpcId);
         var sb = new System.Text.StringBuilder();
 
-        string sagaTag = tracked.IsMainSaga ? "[color=#ffd257]★ MAIN SAGA[/color]" : $"[color=#9ec4ea]Lv {tracked.RecommendedLevel} Quest[/color]";
+        string sagaTag = tracked.IsMainSaga
+            ? $"[color=#ffd257]★ MAIN SAGA • Lv {tracked.RecommendedLevel}[/color]"
+            : $"[color=#9ec4ea]Lv {tracked.RecommendedLevel} Quest[/color]";
         sb.AppendLine($"[b][color=#f0dcad]{UiThemeHelper.EscapeBbcode(tracked.Title)}[/color][/b]  {sagaTag}");
 
         if (ready)
@@ -910,7 +912,10 @@ public partial class HudOverlay : Control
                 sb.AppendLine("[color=#8e8c84]Other Active Quests ([lb]J[rb] to switch):[/color]");
             }
             bool otherReady = QuestService.AreAllObjectivesComplete(character, other);
-            string tag = otherReady ? "[color=#5ee27a](Ready!)[/color]" : $"[color=#8e8c84](Lv {other.RecommendedLevel})[/color]";
+            NpcDefinition? otherTurnIn = otherReady ? QuestCatalog.GetNpc(other.TurnInNpcId) : null;
+            string tag = otherReady
+                ? $"[color=#5ee27a](Ready → {UiThemeHelper.EscapeBbcode(otherTurnIn?.DisplayName ?? "Villager")})[/color]"
+                : $"[color=#8e8c84](Lv {other.RecommendedLevel})[/color]";
             sb.AppendLine($"[color=#b8b3a6]◦ {UiThemeHelper.EscapeBbcode(other.Title)}[/color] {tag}");
             otherCount++;
         }

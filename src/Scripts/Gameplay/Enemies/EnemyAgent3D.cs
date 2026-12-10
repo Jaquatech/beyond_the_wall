@@ -1272,7 +1272,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 _physicalMitigation = 0.36f;
                 _coldMitigation = 0.42f;
                 _hpBarWidth = 5.2f;
-                _canRespawn = false;
+                _canRespawn = true;
+                RespawnSeconds = 120.0f;
                 break;
 
             case EnemyArchetype.TrainingDummy:
@@ -5261,6 +5262,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _rareSpellCooldown = 1.4f;
         _rareCloseBurstCooldown = 4.2f;
         _rareSpellCycle = 0;
+        _bossStage = 1;
+        _stageTransitionTimer = 0f;
+        _stage2VanguardSpawned = false;
+        _vornaCinematicKind = VornaCinematicKind.None;
+        _vornaCinematicElapsed = 0f;
+        _vornaCinematicDuration = 0f;
+        _vornaCinematicBeatMask = 0;
+        if (Archetype == EnemyArchetype.VornaGateWarden && _visualRoot is not null && _stage1BaseVisualScale != Vector3.Zero)
+        {
+            _baseVisualScale = _stage1BaseVisualScale;
+            _visualRoot.Scale = _stage1BaseVisualScale;
+        }
         CurrentHealth = MaxHealth;
         GlobalPosition = _homePosition;
         Velocity = Vector3.Zero;
@@ -6883,7 +6896,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         {
             Name = "NameTag",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            NoDepthTest = false,
+            NoDepthTest = true,
+            RenderPriority = 12,
             FontSize = Archetype == EnemyArchetype.VornaGateWarden ? 44 : (Archetype == EnemyArchetype.TrainingDummy ? 20 : 23),
             OutlineSize = 6,
             PixelSize = Archetype == EnemyArchetype.VornaGateWarden ? 0.010f : (Archetype == EnemyArchetype.TrainingDummy ? 0.0052f : 0.0064f),
@@ -6893,7 +6907,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _hudAnchor.AddChild(_nameLabel);
         RefreshNameplateThreatDisplay(GameSession.Instance?.ActiveCharacter?.Level ?? 1);
 
-        // Camera-facing 3D health bar backing + fill (+Z faces the camera, occluded cleanly by hills & trees!).
+        // Camera-facing 3D health bar backing + fill (NoDepthTest so enemies stay readable in dense forests).
         MeshInstance3D bgBar = new MeshInstance3D
         {
             Name = "HpBack",
@@ -6901,7 +6915,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                NoDepthTest = false,
+                NoDepthTest = true,
+                RenderPriority = 10,
                 AlbedoColor = new Color(0.08f, 0.08f, 0.10f, 0.88f),
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha
             },
@@ -6931,7 +6946,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                NoDepthTest = false,
+                NoDepthTest = true,
+                RenderPriority = 11,
                 AlbedoColor = fillColor
             },
             Position = new Vector3(0f, 0f, 0.015f),

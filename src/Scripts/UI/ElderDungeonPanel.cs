@@ -65,6 +65,10 @@ public partial class ElderDungeonPanel : Control
             _selectedLevel = Math.Clamp(heroLv, ChallengeDungeonService.MinDungeonLevel, ChallengeDungeonService.MaxDungeonLevel);
             _previewPlan = ChallengeDungeonService.GeneratePreviewPlan(_selectedLevel);
         }
+        else if (ChallengeDungeonService.LastCompletedRecord is { } lastRec && _previewPlan.Seed == lastRec.Seed)
+        {
+            _previewPlan = ChallengeDungeonService.GeneratePreviewPlan(_selectedLevel, avoidBiome: _previewPlan.Biome);
+        }
 
         _statusMessage = string.Empty;
         Refresh();
@@ -433,7 +437,12 @@ public partial class ElderDungeonPanel : Control
     private void OnOpenPortalPressed()
     {
         _previewPlan ??= ChallengeDungeonService.GeneratePreviewPlan(_selectedLevel);
+        ChallengeBiomeKind prevBiome = _previewPlan.Biome;
         bool ok = ChallengeDungeonService.TryOpenChallengePortal(_previewPlan, out string msg);
+        if (ok)
+        {
+            _previewPlan = ChallengeDungeonService.GeneratePreviewPlan(_selectedLevel, avoidBiome: prevBiome);
+        }
         _statusMessage = msg;
         _statusColor = ok ? UiThemeHelper.SuccessGreen : UiThemeHelper.DangerRed;
         Refresh();

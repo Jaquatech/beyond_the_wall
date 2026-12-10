@@ -410,6 +410,36 @@ public static class CraftingService
     public static IReadOnlyList<CraftingRecipeOption> GetAllRecipes() => AllRecipes;
 
     /// <summary>
+    /// Returns true if <paramref name="recipe"/> is appropriate for tempering onto <paramref name="slot"/>.
+    /// </summary>
+    public static bool IsRecipeAllowedForSlot(CraftingRecipeOption recipe, EquipmentSlot slot) => slot switch
+    {
+        EquipmentSlot.MainHand => recipe.StatId is "attack_power" or "crit_chance" or "crit_damage" or "core_skill_damage" or "strength" or "intelligence" or "dexterity",
+        EquipmentSlot.OffHand => recipe.StatId is "attack_power" or "armor" or "max_health" or "crit_chance" or "core_skill_damage" or "willpower" or "intelligence" or "strength",
+        EquipmentSlot.Helm or EquipmentSlot.Chest or EquipmentSlot.Pants => recipe.StatId is "max_health" or "armor" or "cold_resist" or "lightning_resist" or "willpower" or "strength" or "intelligence",
+        EquipmentSlot.Gloves => recipe.StatId is "attack_power" or "crit_chance" or "crit_damage" or "core_skill_damage" or "dexterity" or "strength" or "intelligence",
+        EquipmentSlot.Boots => recipe.StatId is "move_speed" or "armor" or "max_health" or "cold_resist" or "lightning_resist" or "dexterity",
+        EquipmentSlot.Amulet or EquipmentSlot.Ring1 or EquipmentSlot.Ring2 or EquipmentSlot.Relic => recipe.StatId is "crit_chance" or "crit_damage" or "core_skill_damage" or "cold_resist" or "lightning_resist" or "max_health" or "strength" or "intelligence" or "willpower" or "dexterity",
+        _ => true
+    };
+
+    /// <summary>
+    /// Returns only the tempering recipes tailored to <paramref name="slot"/>.
+    /// </summary>
+    public static IReadOnlyList<CraftingRecipeOption> GetRecipesForSlot(EquipmentSlot slot)
+    {
+        var list = new List<CraftingRecipeOption>();
+        foreach (CraftingRecipeOption recipe in AllRecipes)
+        {
+            if (IsRecipeAllowedForSlot(recipe, slot))
+            {
+                list.Add(recipe);
+            }
+        }
+        return list.Count > 0 ? list : AllRecipes;
+    }
+
+    /// <summary>
     /// Returns all Smithing Diagrams (starter + quest-unlocked) in Act I.
     /// </summary>
     public static IReadOnlyList<SmithingDiagramDefinition> GetAllDiagrams() => AllDiagrams;

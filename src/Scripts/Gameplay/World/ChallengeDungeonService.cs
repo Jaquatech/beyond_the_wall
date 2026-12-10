@@ -235,10 +235,24 @@ public static class ChallengeDungeonService
 
         Node parent = (Node?)LaplandWorldBuilder.Instance ?? session.GetTree().CurrentScene;
         ChallengeDungeonArena3D arena = ChallengeDungeonArena3D.Create(plan);
-        parent.AddChild(arena);
-
         _activePlan = plan;
         _activeArena = arena;
+        try
+        {
+            parent.AddChild(arena);
+        }
+        catch (Exception ex)
+        {
+            GD.PushError($"[ChallengeDungeon] Failed to build Challenge Rift arena: {ex}");
+            ClosePortalAndCleanupArena();
+            if (session.ActiveCharacter is not null)
+            {
+                session.ActiveCharacter.Gold += plan.GoldCost;
+            }
+            message = "Failed to materialize Challenge Rift (Gold refunded).";
+            return false;
+        }
+
         _isPortalOpen = true;
         _isPlayerInside = false;
         _isVictoryReturnReady = false;

@@ -31,6 +31,7 @@ namespace BeyondTheWall.Core.Bootstrap
 		private const int BenchSampleFrames = 60;
 
 		private int _smokeFramesRemaining = -1;
+		private int _smokePhase;
 		private bool _benchActive;
 		private string? _benchTempSaveDir;
 		private int _benchStationIndex;
@@ -119,6 +120,8 @@ namespace BeyondTheWall.Core.Bootstrap
 				return;
 			}
 
+			DisplaySettingsService.ApplyDisplaySettings(GetViewport(), cfg.DisplayMode, cfg.ResolutionWidth, cfg.ResolutionHeight);
+
 			if (LaplandWorldBuilder.Instance is { } world)
 			{
 				if (Enum.TryParse<LaplandDetailPreset>(cfg.DetailPreset, ignoreCase: true, out LaplandDetailPreset detail))
@@ -182,7 +185,28 @@ namespace BeyondTheWall.Core.Bootstrap
 			_smokeFramesRemaining--;
 			if (_smokeFramesRemaining <= 0)
 			{
-				GD.Print("[SMOKE-GPU PASS] Vulkan Forward+ + Terrain3D + Player + UI rendered cleanly.");
+				if (_smokePhase == 0)
+				{
+					ChallengeDungeonPlan smokeRiftPlan = ChallengeDungeonService.GeneratePreviewPlan(5, forcedSeed: 424242);
+					if (!ChallengeDungeonService.TryOpenChallengePortal(smokeRiftPlan, out string openErr))
+					{
+						GD.PushError($"[SMOKE-GPU FAIL] TryOpenChallengePortal failed: {openErr}");
+						GetTree().Quit(1);
+						return;
+					}
+					if (!ChallengeDungeonService.TryEnterActivePortal(out string enterErr))
+					{
+						GD.PushError($"[SMOKE-GPU FAIL] TryEnterActivePortal failed: {enterErr}");
+						GetTree().Quit(1);
+						return;
+					}
+					_smokePhase = 1;
+					_smokeFramesRemaining = 15;
+					return;
+				}
+
+				ChallengeDungeonService.AbandonRiftAndReturnToTown(out _);
+				GD.Print("[SMOKE-GPU PASS] Vulkan Forward+ + Terrain3D + Challenge Rift + Player + UI rendered cleanly.");
 				GC.Collect();
 				GC.WaitForPendingFinalizers();
 				GetTree().Quit(0);
@@ -261,10 +285,13 @@ namespace BeyondTheWall.Core.Bootstrap
 			if (SaveManager.Instance is not null && GameSession.Instance is not null)
 			{
 				CharacterSaveData hero = SaveManager.Instance.CreateNewCharacter("Väinö", CharacterClassType.Warrior);
+				hero.Level = 6;
+				hero.Gold = 5000;
 				GameSession.Instance.StartWithCharacter(hero);
 			}
 
-			_smokeFramesRemaining = 20;
+			_smokePhase = 0;
+			_smokeFramesRemaining = 12;
 		}
 
 		private void StartGpuBenchmarkRun()

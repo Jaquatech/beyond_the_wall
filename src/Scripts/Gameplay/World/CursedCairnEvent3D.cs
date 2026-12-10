@@ -22,6 +22,7 @@ public partial class CursedCairnEvent3D : Node3D
     public const float SurvivalDurationSeconds = 60.0f;
     public const int RequiredWavesForChest = 6;
     private const float AbandonRadiusMeters = 56.0f;
+    private const float RepeatCooldownSeconds = 75.0f;
 
     private enum CairnState
     {
@@ -75,6 +76,8 @@ public partial class CursedCairnEvent3D : Node3D
 
     private CairnState _state = CairnState.SealedReady;
     private float _remainingSeconds;
+    private float _repeatCooldownRemaining;
+    private int _sessionClearCount;
     private float _postTrialBannerTimer;
     private string? _postTrialMessage;
     private bool _postTrialMasterySuccess;
@@ -97,7 +100,7 @@ public partial class CursedCairnEvent3D : Node3D
         }
     }
 
-    public bool CanTrigger => _state == CairnState.SealedReady && !IsPurifiedForActiveHero;
+    public bool CanTrigger => _state == CairnState.SealedReady;
 
     public static CursedCairnEvent3D Create(string cairnId, string title, int areaLevel, Vector3 worldPos, float yaw = 0f)
     {
@@ -187,6 +190,16 @@ public partial class CursedCairnEvent3D : Node3D
                     NextWavePreview: _postTrialMessage ?? "",
                     MasteryReached: _postTrialMasterySuccess,
                     PostTrialMessage: _postTrialMessage);
+            }
+        }
+
+        if (_state == CairnState.Purified && _repeatCooldownRemaining > 0f)
+        {
+            _repeatCooldownRemaining = MathF.Max(0f, _repeatCooldownRemaining - dt);
+            if (_repeatCooldownRemaining <= 0f)
+            {
+                _state = CairnState.SealedReady;
+                SyncVisuals();
             }
         }
 
@@ -355,8 +368,8 @@ public partial class CursedCairnEvent3D : Node3D
 
     private void SyncStateFromSave()
     {
-        _state = IsPurifiedForActiveHero ? CairnState.Purified : CairnState.SealedReady;
-        EnsureMasteryChestIfPurified(PlayerController3D.Instance);
+        _state = CairnState.SealedReady;
+        _repeatCooldownRemaining = 0f;
         SyncVisuals();
     }
 
@@ -408,6 +421,8 @@ public partial class CursedCairnEvent3D : Node3D
 
         // MASTERY ACHIEVED (6+ Waves Cleared in 60s)!
         _state = CairnState.Purified;
+        _repeatCooldownRemaining = RepeatCooldownSeconds;
+        _sessionClearCount++;
         int bonusWaves = Math.Max(0, _wavesCleared - RequiredWavesForChest);
 
         if (session is not null && character is not null)
@@ -436,6 +451,11 @@ public partial class CursedCairnEvent3D : Node3D
                 character.CraftingMaterials.GetValueOrDefault(CraftingService.MaterialThunderFlint, 0) + flint;
 
             Node dropParent = GetParent() ?? this;
+            if (_spawnedMasteryChest is not null && IsInstanceValid(_spawnedMasteryChest) && _spawnedMasteryChest.IsOpenedForActiveHero)
+            {
+                _spawnedMasteryChest.QueueFree();
+                _spawnedMasteryChest = null;
+            }
             EnsureMasteryChestIfPurified(player);
             Vector3 chestPos = _spawnedMasteryChest?.GlobalPosition ?? (GlobalPosition + new Vector3(0f, 0f, 2.55f));
             LootPickup3D.SpawnPotionDrop(dropParent, chestPos + new Vector3(-0.95f, 0.3f, 0.65f), 2);
@@ -504,8 +524,11 @@ public partial class CursedCairnEvent3D : Node3D
             }
         }
 
+        string chestCacheId = _sessionClearCount <= 1
+            ? $"cache_mastery_{CairnId}"
+            : $"cache_mastery_{CairnId}_r{_sessionClearCount}_{Random.Shared.Next(1000, 9999)}";
         _spawnedMasteryChest = RunicCache3D.Create(
-            $"cache_mastery_{CairnId}",
+            chestCacheId,
             $"{DisplayTitle} Mastery Chest",
             AreaLevel + 2,
             bestPos,

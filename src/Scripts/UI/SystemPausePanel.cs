@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BeyondTheWall.Core.Audio;
+using BeyondTheWall.Core.Bootstrap;
 using BeyondTheWall.Core.Input;
 using BeyondTheWall.Core.Models;
 using BeyondTheWall.Core.Save;
@@ -74,6 +75,11 @@ public partial class SystemPausePanel : Control
     private Button _forgeMenuButton = null!;
     private Button _lootFilterButton = null!;
     private Button? _abandonRiftButton;
+
+    private Button _displayWindowedButton = null!;
+    private Button _displayBorderlessButton = null!;
+    private Button _displayFullscreenButton = null!;
+    private OptionButton _resolutionOption = null!;
 
     private Button _combatCamAssistButton = null!;
     private Button _lightAutoButton = null!;
@@ -287,6 +293,7 @@ public partial class SystemPausePanel : Control
             UiThemeHelper.ApplyButtonTheme(_lootFilterButton, isPrimary: filterCfg.Enabled, fontSize: 14);
         }
 
+        RefreshDisplayControls();
         RefreshLightingButtons();
         RefreshCombatAssistButton();
         RefreshControlsRows();
@@ -396,6 +403,33 @@ public partial class SystemPausePanel : Control
         if (_tabControlsButton is not null)
         {
             UiThemeHelper.ApplyButtonTheme(_tabControlsButton, isPrimary: _activeTab == SettingsTab.Controls, fontSize: 13);
+        }
+    }
+
+    private void RefreshDisplayControls()
+    {
+        string mode = DisplaySettingsService.ActiveDisplayMode;
+        if (_displayWindowedButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_displayWindowedButton, isPrimary: string.Equals(mode, "Windowed", StringComparison.Ordinal), fontSize: 12);
+        }
+        if (_displayBorderlessButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_displayBorderlessButton, isPrimary: string.Equals(mode, "Borderless", StringComparison.Ordinal), fontSize: 12);
+        }
+        if (_displayFullscreenButton is not null)
+        {
+            UiThemeHelper.ApplyButtonTheme(_displayFullscreenButton, isPrimary: string.Equals(mode, "Fullscreen", StringComparison.Ordinal), fontSize: 12);
+        }
+        if (_resolutionOption is not null)
+        {
+            int idx = DisplaySettingsService.FindClosestResolutionIndex(
+                DisplaySettingsService.ActiveWidth,
+                DisplaySettingsService.ActiveHeight);
+            if (_resolutionOption.Selected != idx)
+            {
+                _resolutionOption.Select(idx);
+            }
         }
     }
 
@@ -528,7 +562,7 @@ public partial class SystemPausePanel : Control
         rootVBox.AddChild(tabBar);
 
         _tabMainButton = CreateTabButton("❖ Menu", SettingsTab.Main);
-        _tabCameraButton = CreateTabButton("◎ Camera & World", SettingsTab.Camera);
+        _tabCameraButton = CreateTabButton("◎ Display & World", SettingsTab.Camera);
         _tabSoundButton = CreateTabButton("♪ Sound", SettingsTab.Sound);
         _tabControlsButton = CreateTabButton("⌨ Controls", SettingsTab.Controls);
         tabBar.AddChild(_tabMainButton);
@@ -679,6 +713,41 @@ public partial class SystemPausePanel : Control
         camVBox.AddThemeConstantOverride("separation", 10);
         cameraCard.AddChild(camVBox);
 
+        camVBox.AddChild(UiThemeHelper.CreateStyledLabel("Display Mode & Resolution", UiThemeHelper.PaleGoldText, 14));
+
+        var displayModeRow = new HBoxContainer();
+        displayModeRow.AddThemeConstantOverride("separation", 8);
+        camVBox.AddChild(displayModeRow);
+
+        _displayWindowedButton = CreateDisplayModeButton("Windowed", "Windowed");
+        _displayBorderlessButton = CreateDisplayModeButton("Borderless", "Borderless");
+        _displayFullscreenButton = CreateDisplayModeButton("Fullscreen", "Fullscreen");
+        displayModeRow.AddChild(_displayWindowedButton);
+        displayModeRow.AddChild(_displayBorderlessButton);
+        displayModeRow.AddChild(_displayFullscreenButton);
+
+        var resRow = new HBoxContainer();
+        resRow.AddThemeConstantOverride("separation", 10);
+        camVBox.AddChild(resRow);
+
+        Label resLabel = UiThemeHelper.CreateStyledLabel("Resolution", UiThemeHelper.ParchmentText, 13);
+        resLabel.VerticalAlignment = VerticalAlignment.Center;
+        resRow.AddChild(resLabel);
+
+        _resolutionOption = new OptionButton
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 34f)
+        };
+        foreach (DisplaySettingsService.ResolutionPreset preset in DisplaySettingsService.StandardResolutions)
+        {
+            _resolutionOption.AddItem(preset.Label);
+        }
+        UiThemeHelper.ApplyButtonTheme(_resolutionOption, fontSize: 12);
+        _resolutionOption.ItemSelected += OnResolutionSelected;
+        resRow.AddChild(_resolutionOption);
+
+        camVBox.AddChild(UiThemeHelper.CreateDivider());
         camVBox.AddChild(UiThemeHelper.CreateStyledLabel("Camera Angle Presets", UiThemeHelper.PaleGoldText, 14));
 
         var presetsRow = new HBoxContainer();
@@ -953,7 +1022,7 @@ public partial class SystemPausePanel : Control
         }
 
         Label fixedHint = UiThemeHelper.CreateStyledLabel(
-            "Fixed Keys: [WASD] Move • [E] Interact • [Tab]/[MMB] Lock Target • [F] Forge • [B] Stash • [V] Portal • [J] Quests • [Esc] Menu",
+            "Fixed Keys: [WASD] Move • [E] Interact • [Tab] Lock Target • [F] Forge • [B] Stash • [V] Portal • [J] Quests • [Esc] Menu",
             UiThemeHelper.MutedText,
             11,
             wrap: true);
@@ -1062,6 +1131,46 @@ public partial class SystemPausePanel : Control
         return button;
     }
 
+    private Button CreateDisplayModeButton(string label, string mode)
+    {
+        var button = new Button
+        {
+            Text = label,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 34f)
+        };
+        UiThemeHelper.ApplyButtonTheme(button, fontSize: 12);
+        button.Pressed += () =>
+        {
+            DisplaySettingsService.ApplyDisplaySettings(
+                GetViewport(),
+                mode,
+                DisplaySettingsService.ActiveWidth,
+                DisplaySettingsService.ActiveHeight);
+            RefreshDisplayControls();
+            PersistUserSettings();
+        };
+        return button;
+    }
+
+    private void OnResolutionSelected(long index)
+    {
+        int idx = (int)index;
+        if (idx < 0 || idx >= DisplaySettingsService.StandardResolutions.Length)
+        {
+            return;
+        }
+
+        DisplaySettingsService.ResolutionPreset preset = DisplaySettingsService.StandardResolutions[idx];
+        DisplaySettingsService.ApplyDisplaySettings(
+            GetViewport(),
+            DisplaySettingsService.ActiveDisplayMode,
+            preset.Width,
+            preset.Height);
+        RefreshDisplayControls();
+        PersistUserSettings();
+    }
+
     private Button CreateLightingButton(string label, LaplandLightingMode mode)
     {
         var button = new Button
@@ -1127,6 +1236,9 @@ public partial class SystemPausePanel : Control
     {
         var cfg = new UserSettingsConfig
         {
+            DisplayMode = DisplaySettingsService.ActiveDisplayMode,
+            ResolutionWidth = DisplaySettingsService.ActiveWidth,
+            ResolutionHeight = DisplaySettingsService.ActiveHeight,
             DetailPreset = (LaplandWorldBuilder.Instance?.ActiveDetailPreset ?? LaplandDetailPreset.Balanced).ToString(),
             LightingMode = (LaplandWorldBuilder.Instance?.LightingMode ?? LaplandLightingMode.AutoCycle).ToString(),
             UsvaMistIntensity = LaplandWorldBuilder.Instance?.UsvaMistIntensity ?? 1.25f,

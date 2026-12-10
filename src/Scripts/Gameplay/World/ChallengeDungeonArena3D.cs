@@ -720,6 +720,13 @@ public partial class ChallengeDungeonArena3D : Node3D
         {
             if (IsInstanceValid(e))
             {
+                if (e.IsInGroup("damageable_enemies"))
+                {
+                    e.RemoveFromGroup("damageable_enemies");
+                }
+                e.Visible = false;
+                e.SetProcess(false);
+                e.SetPhysicsProcess(false);
                 e.QueueFree();
             }
         }
@@ -737,6 +744,7 @@ public partial class ChallengeDungeonArena3D : Node3D
         _victoryCache = null;
         _exitPortalNode = null;
         _victoryStrongboxNode = null;
+        GetParent()?.RemoveChild(this);
         QueueFree();
     }
 

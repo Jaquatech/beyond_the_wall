@@ -49,24 +49,26 @@ internal sealed partial class StoryCinematicBackdrop : Control
 
     internal static void DrawCinemaVignette(Control canvas, Vector2 sz)
     {
-        // Top & bottom cinema letterbox gradient vignette so movie subtitles pop cleanly over the painting or video
-        const int steps = 20;
+        // Seamless vertex-colored cinema letterbox gradients (zero overlapping strips / seam lines)
+        Color clear = new(0.015f, 0.02f, 0.035f, 0f);
+        Color bottomMid = new(0.015f, 0.02f, 0.035f, 0.28f);
+        Color bottomDark = new(0.015f, 0.02f, 0.035f, 0.90f);
+        Color topDark = new(0.015f, 0.02f, 0.035f, 0.72f);
+
         float bottomBandH = sz.Y * 0.34f;
-        for (int i = 0; i < steps; i++)
-        {
-            float t0 = i / (float)steps;
-            float alpha = t0 * t0 * 0.90f;
-            float y = sz.Y - bottomBandH + (t0 * bottomBandH);
-            canvas.DrawRect(new Rect2(0f, y, sz.X, (bottomBandH / steps) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
-        }
+        float bottomTopY = sz.Y - bottomBandH;
+        float bottomMidY = sz.Y - (bottomBandH * 0.45f);
+        canvas.DrawPolygon(
+            new[] { new Vector2(0f, bottomTopY), new Vector2(sz.X, bottomTopY), new Vector2(sz.X, bottomMidY), new Vector2(0f, bottomMidY) },
+            new[] { clear, clear, bottomMid, bottomMid });
+        canvas.DrawPolygon(
+            new[] { new Vector2(0f, bottomMidY), new Vector2(sz.X, bottomMidY), new Vector2(sz.X, sz.Y), new Vector2(0f, sz.Y) },
+            new[] { bottomMid, bottomMid, bottomDark, bottomDark });
 
         float topBandH = sz.Y * 0.14f;
-        for (int i = 0; i < 10; i++)
-        {
-            float alpha = (1f - (i / 10f)) * 0.72f;
-            float y = (i / 10f) * topBandH;
-            canvas.DrawRect(new Rect2(0f, y, sz.X, (topBandH / 10f) + 1.5f), new Color(0.015f, 0.02f, 0.035f, alpha), true);
-        }
+        canvas.DrawPolygon(
+            new[] { Vector2.Zero, new Vector2(sz.X, 0f), new Vector2(sz.X, topBandH), new Vector2(0f, topBandH) },
+            new[] { topDark, topDark, clear, clear });
     }
 
     private static Texture2D? GetOrLoadPainting(StoryIllustrationKind kind)

@@ -1,5 +1,6 @@
 using System;
 using BeyondTheWall.Core.Contracts;
+using BeyondTheWall.Core.Input;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Enemies;
 using Godot;
@@ -340,7 +341,8 @@ namespace BeyondTheWall.Gameplay.Player
                 }
             }
 
-            if (@event is InputEventMouseButton mmbEvent && mmbEvent.ButtonIndex == MouseButton.Middle)
+            bool mmbBoundToSkill = InputDeviceManager.Instance?.IsMouseButtonBoundToAnyAction(MouseButton.Middle) == true;
+            if (!mmbBoundToSkill && @event is InputEventMouseButton mmbEvent && mmbEvent.ButtonIndex == MouseButton.Middle)
             {
                 if (mmbEvent.Pressed)
                 {
@@ -358,12 +360,12 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             if (@event is InputEventMouseMotion mouseMotion &&
-                (Input.IsMouseButtonPressed(MouseButton.Middle)
+                ((!mmbBoundToSkill && Input.IsMouseButtonPressed(MouseButton.Middle))
                     || (_rmbDownInWorld && Input.IsMouseButtonPressed(MouseButton.Right))))
             {
                 float motionLen = mouseMotion.Relative.Length();
                 _rmbDragPixels += motionLen;
-                if (Input.IsMouseButtonPressed(MouseButton.Middle))
+                if (!mmbBoundToSkill && Input.IsMouseButtonPressed(MouseButton.Middle))
                 {
                     _mmbDragPixels += motionLen;
                 }
@@ -491,11 +493,12 @@ namespace BeyondTheWall.Gameplay.Player
                 }
             }
 
+            bool mmbBoundToSkillNow = InputDeviceManager.Instance?.IsMouseButtonBoundToAnyAction(MouseButton.Middle) == true;
             bool isManuallyOrbiting = !IsModalOpen() && (
                 usedManualOrbitInput ||
-                Input.IsMouseButtonPressed(MouseButton.Middle) ||
+                (!mmbBoundToSkillNow && Input.IsMouseButtonPressed(MouseButton.Middle)) ||
                 (_rmbDownInWorld && Input.IsMouseButtonPressed(MouseButton.Right)) ||
-                (_mmbDownInWorld && Input.IsMouseButtonPressed(MouseButton.Middle)));
+                (!mmbBoundToSkillNow && _mmbDownInWorld && Input.IsMouseButtonPressed(MouseButton.Middle)));
 
             bool isPlayerMoving = !IsModalOpen() && (PlayerController3D.Instance?.IsPlayerActivelyMoving == true);
 

@@ -5,6 +5,9 @@ namespace BeyondTheWall.Core.Models;
 /// </summary>
 public sealed class UserSettingsConfig
 {
+    public string DisplayMode { get; set; } = "Windowed";
+    public int ResolutionWidth { get; set; } = 1920;
+    public int ResolutionHeight { get; set; } = 1080;
     public string DetailPreset { get; set; } = "Balanced";
     public string LightingMode { get; set; } = "AutoCycle";
     public float UsvaMistIntensity { get; set; } = 1.25f;

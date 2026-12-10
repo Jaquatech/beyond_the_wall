@@ -203,7 +203,6 @@ namespace BeyondTheWall.Core.Input
 
         private static readonly Dictionary<MouseButton, string> ReservedMouseButtons = new()
         {
-            [MouseButton.Middle] = "Target Lock-On",
             [MouseButton.WheelUp] = "Camera Zoom",
             [MouseButton.WheelDown] = "Camera Zoom",
             [MouseButton.WheelLeft] = "Camera Zoom",
@@ -211,6 +210,21 @@ namespace BeyondTheWall.Core.Input
         };
 
         private readonly Dictionary<string, KeybindingEntry> _activeBindings = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Returns true if <paramref name="button"/> is currently bound to any rebindable action.
+        /// </summary>
+        public bool IsMouseButtonBoundToAnyAction(MouseButton button)
+        {
+            foreach (KeybindingEntry entry in _activeBindings.Values)
+            {
+                if (string.Equals(entry.Kind, "Mouse", StringComparison.OrdinalIgnoreCase) && entry.Code == (long)button)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// <summary>
         /// Gets the active singleton instance of <see cref="InputDeviceManager"/> once entered into the scene tree.

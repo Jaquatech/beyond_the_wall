@@ -80,12 +80,12 @@ public partial class QuestNpc3D : Node3D
 
         if (_questBeaconLabel is not null && _questBeaconLabel.Visible)
         {
-            _questBeaconLabel.Position = new Vector3(0f, 3.82f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
+            _questBeaconLabel.Position = new Vector3(0f, 4.45f + System.MathF.Sin(_bobTime * 3.0f) * 0.16f, 0f);
         }
 
         if (_beaconGem is not null && _beaconGem.Visible)
         {
-            _beaconGem.Position = new Vector3(0f, 3.32f + System.MathF.Sin(_bobTime * 3.0f) * 0.11f, 0f);
+            _beaconGem.Position = new Vector3(0f, 3.55f + System.MathF.Sin(_bobTime * 3.0f) * 0.14f, 0f);
             _beaconGem.RotateY(dt * 1.8f);
         }
 
@@ -491,19 +491,21 @@ public partial class QuestNpc3D : Node3D
         };
         AddChild(_nameLabel);
 
-        // Bobbing Golden Quest Gem + ! / ? Marker
+        // Bobbing Golden Quest Gem + Large ! / ? Marker
         _beaconGemMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(1.0f, 0.82f, 0.20f),
             EmissionEnabled = true,
             Emission = new Color(1.0f, 0.75f, 0.15f),
-            EmissionEnergyMultiplier = 2.6f
+            EmissionEnergyMultiplier = 2.6f,
+            NoDepthTest = true,
+            RenderPriority = 14
         };
 
         _beaconGem = new MeshInstance3D
         {
-            Mesh = new PrismMesh { Size = new Vector3(0.26f, 0.34f, 0.26f) },
-            Position = new Vector3(0f, 3.32f, 0f),
+            Mesh = new PrismMesh { Size = new Vector3(0.42f, 0.56f, 0.42f) },
+            Position = new Vector3(0f, 3.55f, 0f),
             MaterialOverride = _beaconGemMat
         };
         AddChild(_beaconGem);
@@ -511,11 +513,13 @@ public partial class QuestNpc3D : Node3D
         _questBeaconLabel = new Label3D
         {
             Text = "!",
-            Position = new Vector3(0f, 3.82f, 0f),
+            Position = new Vector3(0f, 4.45f, 0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
-            FontSize = 54,
-            OutlineSize = 12,
+            RenderPriority = 15,
+            FontSize = 112,
+            OutlineSize = 20,
+            PixelSize = 0.0115f,
             Modulate = new Color(1.0f, 0.86f, 0.22f),
             OutlineModulate = new Color(0.06f, 0.04f, 0.02f)
         };
