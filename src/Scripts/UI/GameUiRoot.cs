@@ -148,6 +148,17 @@ public partial class GameUiRoot : CanvasLayer
     }
 
     /// <inheritdoc />
+    public override void _Input(InputEvent @event)
+    {
+        if (_focusLostPaused &&
+            (@event is InputEventKey { Pressed: true } || @event is InputEventMouseButton { Pressed: true }))
+        {
+            _focusLostPaused = false;
+            SyncModalAndMouseState();
+        }
+    }
+
+    /// <inheritdoc />
     public override void _UnhandledInput(InputEvent @event)
     {
         if (_bootSplash.Visible || _titleOverlay.Visible || _deathRecapOverlay.Visible || GameSession.Instance?.ActiveCharacter is null)
@@ -226,6 +237,13 @@ public partial class GameUiRoot : CanvasLayer
                 return;
             }
 
+            if (keyEvent.Keycode == Key.L && GameSession.Instance?.IsUiModalOpen != true)
+            {
+                _hudOverlay.ToggleLootFilter();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (keyEvent.Keycode == Key.F)
             {
                 ToggleForgePanel();
@@ -261,6 +279,30 @@ public partial class GameUiRoot : CanvasLayer
                     if (world.IsPlayerNearTownStash(player.GlobalPosition))
                     {
                         ToggleTownStashPanel();
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
+                    if (world.IsPlayerNearHealingWell(player.GlobalPosition))
+                    {
+                        if (GameSession.Instance is { } wellSession)
+                        {
+                            int added = wellSession.AddPotions(GameSession.MaxHealthPotions);
+                            wellSession.Heal(wellSession.Stats.MaxHealth);
+                            wellSession.RestoreResource(wellSession.Stats.MaxResource);
+                            BeyondTheWall.Core.Audio.NordicAudioService.Play(BeyondTheWall.Core.Audio.NordicSfxKind.PotionGulp);
+                            BeyondTheWall.Gameplay.Combat.CombatVfxFactory.SpawnAuraPulse(
+                                player.GetParent() ?? player,
+                                player,
+                                player.GlobalPosition,
+                                2.3f,
+                                new Color(0.28f, 0.96f, 0.68f),
+                                0.55f,
+                                1);
+                            wellSession.PostNotification(added > 0
+                                ? $"✦ Rovakylä Healing Well — Refilled +{added} Potion(s) (10/10) & restored full Life!"
+                                : "✦ Rovakylä Healing Well — Life & Resource fully restored (Belt 10/10).");
+                        }
                         GetViewport().SetInputAsHandled();
                         return;
                     }
@@ -360,17 +402,6 @@ public partial class GameUiRoot : CanvasLayer
             ToggleManualPause();
             GetViewport().SetInputAsHandled();
             return;
-        }
-
-        // Keep OS mouse cursor completely free (Visible) at all times so Windows never traps the mouse!
-        if (@event is InputEventMouseButton { Pressed: true } mouseBtn &&
-            (mouseBtn.ButtonIndex == MouseButton.Left || mouseBtn.ButtonIndex == MouseButton.Right) &&
-            !HasAnyModalPanelOpen() &&
-            !_manualPauseActive &&
-            !_focusLostPaused &&
-            !_isHeadless)
-        {
-            GetWindow()?.GrabFocus();
         }
     }
 
@@ -722,6 +753,7 @@ public partial class GameUiRoot : CanvasLayer
         _manualPauseActive = false;
         CloseAllModalsInternal();
         SyncModalAndMouseState();
+        GetViewport()?.GuiReleaseFocus();
         if (!_titleOverlay.Visible && !_focusLostPaused)
         {
             FocusGameWindow();
@@ -1018,8 +1050,12 @@ public partial class GameUiRoot : CanvasLayer
             return;
         }
 
-        DisplayServer.WindowMoveToForeground();
-        GetWindow()?.GrabFocus();
+        GetViewport()?.GuiReleaseFocus();
+        if (!OS.HasFeature("macos"))
+        {
+            DisplayServer.WindowMoveToForeground();
+            GetWindow()?.GrabFocus();
+        }
     }
 
     private static bool HasCommandLineFlag(string flag)

@@ -18,7 +18,10 @@ public enum StoryIllustrationKind
     KainuuWatchtower = 8,
     KontioBearWoods = 9,
     KultajokiGoldCamp = 10,
-    KultajokiBanditAmbush = 11
+    KultajokiBanditAmbush = 11,
+    PillagerStockade = 12,
+    PillagerAmbush = 13,
+    PillagerCourtyard = 14
 }
 
 /// <summary>
@@ -223,6 +226,28 @@ public static class NordicStoryCatalog
                     "III. SLUICE-BOX ARBITRATION",
                     "Heikki cares less about coined gold than the crates of silver ore, bog-iron, amber, and frost-quartz stacked by his tent.\n\nCross the eastern Kultajoki Bridge, evict Esko's claim-jumpers, and every crate of raw smithing mineral in the camp is yours.",
                     StoryIllustrationKind.KultajokiGoldCamp)
+            }
+        },
+        new()
+        {
+            StoryId = "story_pillager_camps",
+            Title = "PILLAGERS ON BOTH FLANKS",
+            Subtitle = "Frontier Side Tale  •  Länsikallio & Itäkorpi Bandit Camps",
+            AssociatedQuestId = "q_pillagers_both_flanks",
+            Slides = new List<NordicStorySlide>
+            {
+                new(
+                    "I. SMOKE ON THE SOUTHERN TRAILS",
+                    "While Rovakylä watches the Routamuuri in the north, opportunist pillagers have hammered together timber stockades on both southern flanks.\n\nWatchfire smoke now rises over the pine ridges on either side of the village before first frost.",
+                    StoryIllustrationKind.PillagerStockade),
+                new(
+                    "II. OUTLAWS ON BOTH FLANKS",
+                    "Kettu-Kalle's cutthroats hold Länsikallio to the southwest, and Rauta-Reijo's raiders lurk in Itäkorpi to the southeast.\n\nThey ambush supply sleds along the snowy trails and haul stolen bog-iron back behind spiked palisades.",
+                    StoryIllustrationKind.PillagerAmbush),
+                new(
+                    "III. WIZARDS INSIDE THE GATE",
+                    "Their frost-cultist wizards refuse to leave the inner courtyards—you will have to storm past the timber gates to break them.\n\nClear both stockades to reopen the southern woods, reclaim their forges, and unlock two new Waystone portals.",
+                    StoryIllustrationKind.PillagerCourtyard)
             }
         }
     };

@@ -74,8 +74,14 @@ namespace BeyondTheWall.Gameplay.Player
             float Scale,
             Vector3 LocalPos,
             Vector3 LocalRotDeg);
-        private MeshInstance3D? _auraShell;
-        private StandardMaterial3D? _auraMaterial;
+        private Node3D? _auraShell;
+        private ShaderMaterial? _auraDomeShaderMat;
+        private ShaderMaterial? _auraShardShaderMat;
+        private StandardMaterial3D? _auraFallbackMat;
+        private Node3D? _auraOrbitPivot;
+        private GpuParticles3D? _auraParticles;
+        private ParticleProcessMaterial? _auraParticleProcess;
+        private OmniLight3D? _auraLight;
 
         // Articulated 3D Lapland Reindeer ("Valkko") mount nodes
         private Node3D? _reindeerRoot;
@@ -521,16 +527,34 @@ namespace BeyondTheWall.Gameplay.Player
         /// </summary>
         public void SetAuraActive(bool active, Color color)
         {
-            if (_auraShell == null || _auraMaterial == null)
+            if (_auraShell == null)
             {
                 return;
             }
 
             _auraShell.Visible = active;
+            if (_auraParticles != null)
+            {
+                _auraParticles.Emitting = active;
+            }
+
             if (active)
             {
-                _auraMaterial.AlbedoColor = new Color(color.R, color.G, color.B, 0.22f);
-                _auraMaterial.Emission = color;
+                _auraDomeShaderMat?.SetShaderParameter("u_color", color);
+                _auraShardShaderMat?.SetShaderParameter("u_rim_color", color);
+                if (_auraFallbackMat != null)
+                {
+                    _auraFallbackMat.AlbedoColor = new Color(color.R, color.G, color.B, 0.22f);
+                    _auraFallbackMat.Emission = color;
+                }
+                if (_auraLight != null)
+                {
+                    _auraLight.LightColor = color;
+                }
+                if (_auraParticleProcess != null)
+                {
+                    _auraParticleProcess.Color = new Color(color.R, color.G, color.B, 0.55f);
+                }
             }
         }
 
@@ -545,6 +569,11 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             _idleBreathPhase += delta * 2.4f;
+            if (_auraShell?.Visible == true && _auraOrbitPivot != null)
+            {
+                _auraOrbitPivot.RotateY(delta * 1.35f);
+                _auraOrbitPivot.Position = new Vector3(0f, MathF.Sin(_idleBreathPhase * 1.1f) * 0.06f, 0f);
+            }
             if (_weaponOrbitPivot != null && (_weaponMotePrimary?.Visible == true || _weaponMoteSecondary?.Visible == true))
             {
                 _weaponOrbitPivot.Rotation = new Vector3(0f, _idleBreathPhase * 1.65f, Mathf.Sin(_idleBreathPhase) * 0.22f);
@@ -1571,24 +1600,115 @@ namespace BeyondTheWall.Gameplay.Player
 
         private void BuildAuraShell(Node3D root)
         {
-            _auraMaterial = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.45f, 0.85f, 1.0f, 0.22f),
-                EmissionEnabled = true,
-                Emission = new Color(0.45f, 0.85f, 1.0f),
-                EmissionEnergyMultiplier = 2.0f,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-            };
-
-            _auraShell = new MeshInstance3D
+            Color defaultColor = new(0.42f, 0.88f, 1.0f);
+            _auraShell = new Node3D
             {
                 Name = "BuffAuraShell",
-                Mesh = new CapsuleMesh { Radius = 0.62f, Height = 1.95f },
                 Position = new Vector3(0f, 1.02f, 0f),
-                MaterialOverride = _auraMaterial,
                 Visible = false
             };
+
+            _auraDomeShaderMat = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.CreateRunicBarrierMaterial(defaultColor, 2.4f);
+            Material domeMat;
+            if (_auraDomeShaderMat != null)
+            {
+                domeMat = _auraDomeShaderMat;
+                _auraFallbackMat = null;
+            }
+            else
+            {
+                _auraFallbackMat = new StandardMaterial3D
+                {
+                    AlbedoColor = new Color(defaultColor.R, defaultColor.G, defaultColor.B, 0.18f),
+                    EmissionEnabled = true,
+                    Emission = defaultColor,
+                    EmissionEnergyMultiplier = 1.8f,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled
+                };
+                domeMat = _auraFallbackMat;
+            }
+
+            var domeMesh = new MeshInstance3D
+            {
+                Name = "RunicWardDome",
+                Mesh = new SphereMesh { Radius = 0.92f, Height = 2.08f, RadialSegments = 32, Rings = 20 },
+                MaterialOverride = domeMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            _auraShell.AddChild(domeMesh);
+
+            _auraOrbitPivot = new Node3D { Name = "OrbitingWardShards" };
+            _auraShardShaderMat = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.CreateCrystallineFrostMaterial(defaultColor, 3.2f);
+            Material shardMat = (Material?)_auraShardShaderMat ?? domeMat;
+            var shardMeshRes = new PrismMesh { Size = new Vector3(0.11f, 0.34f, 0.07f) };
+            for (int i = 0; i < 6; i++)
+            {
+                float angle = i * (Mathf.Tau / 6f);
+                float radius = (i % 2 == 0) ? 0.90f : 0.98f;
+                float yOff = (i % 3) switch { 0 => -0.22f, 1 => 0.12f, _ => 0.42f };
+                var shard = new MeshInstance3D
+                {
+                    Name = $"WardShard_{i}",
+                    Mesh = shardMeshRes,
+                    MaterialOverride = shardMat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Position = new Vector3(MathF.Cos(angle) * radius, yOff, MathF.Sin(angle) * radius),
+                    Rotation = new Vector3(Mathf.DegToRad(20f), -angle + Mathf.Pi * 0.5f, Mathf.DegToRad((i % 2 == 0) ? 14f : -14f))
+                };
+                _auraOrbitPivot.AddChild(shard);
+            }
+            _auraShell.AddChild(_auraOrbitPivot);
+
+            _auraParticleProcess = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+                EmissionRingRadius = 0.85f,
+                EmissionRingInnerRadius = 0.68f,
+                EmissionRingHeight = 1.15f,
+                EmissionRingAxis = Vector3.Up,
+                Direction = Vector3.Up,
+                Spread = 18f,
+                InitialVelocityMin = 0.15f,
+                InitialVelocityMax = 0.45f,
+                Gravity = new Vector3(0f, 0.55f, 0f),
+                ScaleMin = 0.55f,
+                ScaleMax = 1.15f,
+                Color = new Color(defaultColor.R, defaultColor.G, defaultColor.B, 0.55f),
+                ColorRamp = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.FrostMistRamp,
+                ScaleCurve = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.BurstShrinkCurve
+            };
+            _auraParticles = new GpuParticles3D
+            {
+                Name = "WardMistParticles",
+                Amount = 22,
+                Lifetime = 1.15f,
+                Emitting = false,
+                LocalCoords = true,
+                ProcessMaterial = _auraParticleProcess,
+                DrawPass1 = new QuadMesh
+                {
+                    Size = new Vector2(0.24f, 0.24f),
+                    Material = BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.CreateAdditiveSpriteMaterial(
+                        BeyondTheWall.Gameplay.Combat.ElementalVfxShaders.SoftGlowTex)
+                },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            _auraShell.AddChild(_auraParticles);
+
+            _auraLight = new OmniLight3D
+            {
+                Name = "WardAuraLight",
+                LightColor = defaultColor,
+                LightEnergy = 1.4f,
+                OmniRange = 3.4f,
+                ShadowEnabled = false,
+                Position = new Vector3(0f, 0.1f, 0f)
+            };
+            _auraShell.AddChild(_auraLight);
+
             root.AddChild(_auraShell);
         }
 

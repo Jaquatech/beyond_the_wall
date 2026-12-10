@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Input;
 using BeyondTheWall.Core.Models;
+using BeyondTheWall.Core.Save;
 using BeyondTheWall.Core.RPG;
 using BeyondTheWall.Gameplay.Player;
 using BeyondTheWall.Gameplay.World;
@@ -703,6 +704,7 @@ public partial class SystemPausePanel : Control
                 rig.CombatCameraAssistEnabled = !rig.CombatCameraAssistEnabled;
             }
             RefreshCombatAssistButton();
+            PersistUserSettings();
         };
         assistRow.AddChild(_combatCamAssistButton);
 
@@ -792,6 +794,7 @@ public partial class SystemPausePanel : Control
             float m = (float)val;
             LaplandWorldBuilder.Instance?.SetUsvaMistIntensity(m);
             _usvaMistValueLabel.Text = $"{Mathf.RoundToInt(m * 100f)}%";
+            PersistUserSettings();
         };
         camVBox.AddChild(_usvaMistSlider);
     }
@@ -825,6 +828,7 @@ public partial class SystemPausePanel : Control
                 {
                     audio.MasterVolume = val;
                 }
+                PersistUserSettings();
             });
 
         (_musicVolumeSlider, _musicVolumeValueLabel) = CreateVolumeSliderRow(
@@ -837,6 +841,7 @@ public partial class SystemPausePanel : Control
                 {
                     audio.MusicVolume = val;
                 }
+                PersistUserSettings();
             });
 
         (_sfxVolumeSlider, _sfxVolumeValueLabel) = CreateVolumeSliderRow(
@@ -849,6 +854,7 @@ public partial class SystemPausePanel : Control
                 {
                     audio.SfxVolume = val;
                 }
+                PersistUserSettings();
             });
 
         soundVBox.AddChild(UiThemeHelper.CreateDivider());
@@ -1069,6 +1075,7 @@ public partial class SystemPausePanel : Control
         {
             LaplandWorldBuilder.Instance?.SetLightingMode(mode);
             RefreshLightingButtons();
+            PersistUserSettings();
         };
         return button;
     }
@@ -1086,6 +1093,7 @@ public partial class SystemPausePanel : Control
         {
             LaplandWorldBuilder.Instance?.ApplyDistanceDetailPreset(preset);
             RefreshLightingButtons();
+            PersistUserSettings();
         };
         return button;
     }
@@ -1112,6 +1120,23 @@ public partial class SystemPausePanel : Control
         }
 
         _sensitivityValueLabel.Text = $"{mult:0.00}x";
+        PersistUserSettings();
+    }
+
+    private static void PersistUserSettings()
+    {
+        var cfg = new UserSettingsConfig
+        {
+            DetailPreset = (LaplandWorldBuilder.Instance?.ActiveDetailPreset ?? LaplandDetailPreset.Balanced).ToString(),
+            LightingMode = (LaplandWorldBuilder.Instance?.LightingMode ?? LaplandLightingMode.AutoCycle).ToString(),
+            UsvaMistIntensity = LaplandWorldBuilder.Instance?.UsvaMistIntensity ?? 1.25f,
+            CombatCameraAssistEnabled = ThirdPersonCameraRig.Instance?.CombatCameraAssistEnabled ?? true,
+            MouseSensitivityMultiplier = ThirdPersonCameraRig.Instance?.MouseSensitivityMultiplier ?? 1.0f,
+            MasterVolume = NordicAudioService.Instance?.MasterVolume ?? 0.76f,
+            MusicVolume = NordicAudioService.Instance?.MusicVolume ?? 1.0f,
+            SfxVolume = NordicAudioService.Instance?.SfxVolume ?? 1.0f,
+        };
+        SaveManager.Instance?.SaveUserSettings(cfg);
     }
 
     private void OnAbandonRiftPressed()

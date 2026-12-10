@@ -95,6 +95,9 @@ internal sealed partial class StoryCinematicBackdrop : Control
             StoryIllustrationKind.KontioBearWoods => "res://Assets/Storyboards/story_kontio_bear_woods.jpg",
             StoryIllustrationKind.KultajokiGoldCamp => "res://Assets/Storyboards/story_kultajoki_gold_camp.jpg",
             StoryIllustrationKind.KultajokiBanditAmbush => "res://Assets/Storyboards/story_kultajoki_bandit_ambush.jpg",
+            StoryIllustrationKind.PillagerStockade => "res://Assets/Storyboards/story_pillager_stockade.jpg",
+            StoryIllustrationKind.PillagerAmbush => "res://Assets/Storyboards/story_pillager_ambush.jpg",
+            StoryIllustrationKind.PillagerCourtyard => "res://Assets/Storyboards/story_pillager_courtyard.jpg",
             _ => "res://Assets/Storyboards/story_rovakyla_village.jpg"
         };
 
@@ -786,6 +789,9 @@ public partial class StoryScreenOverlay : Control
             StoryIllustrationKind.KontioBearWoods => "story_kontio_bear_woods",
             StoryIllustrationKind.KultajokiGoldCamp => "story_kultajoki_gold_camp",
             StoryIllustrationKind.KultajokiBanditAmbush => "story_kultajoki_bandit_ambush",
+            StoryIllustrationKind.PillagerStockade => "story_pillager_stockade",
+            StoryIllustrationKind.PillagerAmbush => "story_pillager_ambush",
+            StoryIllustrationKind.PillagerCourtyard => "story_pillager_courtyard",
             _ => "story_rovakyla_village"
         };
         string illuPath = $"res://Assets/Cinematics/{illuStem}.ogv";

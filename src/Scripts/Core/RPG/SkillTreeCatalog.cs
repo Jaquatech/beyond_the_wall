@@ -476,19 +476,19 @@ public static class SkillTreeCatalog
             // Sorcerer Active & Passive Nodes
             "sorc_spark_bolt" => new[]
             {
-                $"Bolt Damage: {MathF.Round((0.78f + extra * 0.12f) * 100f):0}% Lightning Damage",
-                $"Mana Restored on Hit: +{8 + extra * 2} Mana",
+                $"Bolt Damage: {MathF.Round((0.92f + extra * 0.14f) * 100f):0}% Lightning Damage",
+                $"Mana Restored on Hit: +{10 + extra * 2} Mana",
                 $"Passive Stat: +{r * 2} Attack Power"
             },
             "sorc_chain_lightning" => new[]
             {
-                $"Primary / Arc Damage: {MathF.Round((1.38f + extra * 0.20f) * 100f):0}% / {MathF.Round((1.20f + extra * 0.18f) * 100f):0}% Lightning",
+                $"Primary / Arc Damage: {MathF.Round((1.55f + extra * 0.22f) * 100f):0}% / {MathF.Round((1.25f + extra * 0.18f) * 100f):0}% Lightning",
                 $"Max Chain Targets: Up to {4 + extra} enemies  •  Cost: 25 Mana",
                 $"Passive Stat: +{r * 5}% Core Skill Damage"
             },
             "sorc_vakivoima_flow" => new[]
             {
-                $"+{r * 12} Intelligence  •  +{r * 15} Max Mana",
+                $"+{r * 12} Intelligence  •  +{r * 15} Max Mana  •  +{r * 6}% Attack Power",
                 $"+{r * 1.6f:0.0} Mana Regeneration / sec"
             },
             "sorc_frost_mist_teleport" => new[]
@@ -512,11 +512,11 @@ public static class SkillTreeCatalog
             {
                 $"Storm Pulse (every 0.5s): {MathF.Round((0.64f + extra * 0.12f) * 100f):0}% Cold Damage",
                 $"Storm Duration: {4.0f + extra * 0.5f:0.0}s  •  Radius: {5.2f + extra * 0.4f:0.0}m",
-                $"Passive Stat: +{r * 4}% Cold Resist & +{r * 2}% Cooldown Reduction"
+                $"Passive Stat: +{r * 3}% Attack Power, +{r * 4}% Cold Resist & +{r * 2}% Cooldown Reduction"
             },
             "sorc_pohjola_ward" => new[]
             {
-                $"+{r * 55} Maximum Life  •  +{r * 1.0f:0.0}/s Health Regen",
+                $"+{r * 55} Maximum Life  •  +{r * 30} Armor  •  +{r * 1.0f:0.0}/s Health Regen",
                 $"+{r * 6}% Cold Resist & +{r * 6}% Lightning Resist"
             },
             "sorc_ukkos_resonance" => new[]

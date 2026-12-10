@@ -63,7 +63,22 @@ namespace BeyondTheWall.Core.Bootstrap
 
 			bool isSelfTest = HasCommandLineFlag(SelfTestFlag);
 			bool isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
-			if (!isSelfTest && !isHeadless)
+			if (RenderingServer.GetRenderingDevice() is not null && OS.HasFeature("macos"))
+			{
+				Godot.Input.UseAccumulatedInput = false;
+				Engine.MaxFps = 60;
+				RenderingServer.DirectionalShadowAtlasSetSize(2048, true);
+				Viewport? vp = GetViewport();
+				if (vp is not null)
+				{
+					vp.Msaa3D = Viewport.Msaa.Disabled;
+					vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
+					vp.Scaling3DScale = 0.60f;
+					GD.Print("[Bootstrap] Applied macOS Retina 3D scaling (0.60x), 60 FPS cap, 2048 shadows, FXAA & UseAccumulatedInput=false.");
+				}
+			}
+
+			if (!isSelfTest && !isHeadless && !OS.HasFeature("macos"))
 			{
 				DisplayServer.WindowMoveToForeground();
 				GetWindow()?.GrabFocus();
@@ -93,6 +108,44 @@ namespace BeyondTheWall.Core.Bootstrap
 
 			LootFilterService.InitializeFromSave();
 			InputDeviceManager.Instance?.LoadSavedBindings();
+			ApplySavedUserSettings();
+		}
+
+		private void ApplySavedUserSettings()
+		{
+			UserSettingsConfig? cfg = SaveManager.Instance?.LoadUserSettings();
+			if (cfg is null)
+			{
+				return;
+			}
+
+			if (LaplandWorldBuilder.Instance is { } world)
+			{
+				if (Enum.TryParse<LaplandDetailPreset>(cfg.DetailPreset, ignoreCase: true, out LaplandDetailPreset detail))
+				{
+					world.ApplyDistanceDetailPreset(detail);
+				}
+
+				if (Enum.TryParse<LaplandLightingMode>(cfg.LightingMode, ignoreCase: true, out LaplandLightingMode lightMode))
+				{
+					world.SetLightingMode(lightMode);
+				}
+
+				world.SetUsvaMistIntensity(Mathf.Clamp(cfg.UsvaMistIntensity, 0f, 1.5f));
+			}
+
+			if (ThirdPersonCameraRig.Instance is { } rig)
+			{
+				rig.CombatCameraAssistEnabled = cfg.CombatCameraAssistEnabled;
+				rig.MouseSensitivityMultiplier = Mathf.Clamp(cfg.MouseSensitivityMultiplier, 0.25f, 2.5f);
+			}
+
+			if (NordicAudioService.Instance is { } audio)
+			{
+				audio.MasterVolume = Mathf.Clamp(cfg.MasterVolume, 0f, 1f);
+				audio.MusicVolume = Mathf.Clamp(cfg.MusicVolume, 0f, 1f);
+				audio.SfxVolume = Mathf.Clamp(cfg.SfxVolume, 0f, 1f);
+			}
 		}
 
 		/// <inheritdoc />
@@ -1157,17 +1210,21 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				wizardTest.QueueFree();
 
-				// 27. Verify Widened 960m Map & 3 Witcher-Style Occupied Outpost Camps (34–38 Raiders + Boss, Defeat Reset & Liberation!)
-				if (WorldMapService.WorldWidth < 900f || world.OccupiedStrongholds.Count != 3)
+				// 27. Verify Widened 960m Map & 6 Witcher-Style Occupied Outpost Camps (18–60 Raiders + Boss, Defeat Reset & Liberation!)
+				if (WorldMapService.WorldWidth < 900f || world.OccupiedStrongholds.Count != 6)
 				{
-					throw new InvalidOperationException($"Expected widened >=900m map and 3 OccupiedStrongholds (width={WorldMapService.WorldWidth}, camps={world.OccupiedStrongholds.Count}).");
+					throw new InvalidOperationException($"Expected widened >=900m map and 6 OccupiedStrongholds (width={WorldMapService.WorldWidth}, camps={world.OccupiedStrongholds.Count}).");
 				}
 				foreach (OccupiedStronghold3D camp in world.OccupiedStrongholds)
 				{
 					float distFromTown = new Vector2(camp.GlobalPosition.X, camp.GlobalPosition.Z).Length();
-					if (distFromTown < 350f || camp.InitialTotalEnemyCount < 35 || camp.AliveTotalEnemyCount != camp.InitialTotalEnemyCount)
+					if (distFromTown < 260f || camp.InitialTotalEnemyCount < 19 || camp.AliveTotalEnemyCount != camp.InitialTotalEnemyCount)
 					{
 						throw new InvalidOperationException($"Stronghold '{camp.StrongholdId}' invalid setup (dist={distFromTown:0}m, count={camp.AliveTotalEnemyCount}/{camp.InitialTotalEnemyCount}).");
+					}
+					if (camp.StrongholdId == "stronghold_kemitunturi_warfort" && camp.InitialTotalEnemyCount != 61)
+					{
+						throw new InvalidOperationException($"Expected Kemi-Tunturi Warfort to have 61 enemies (60 raiders + boss), got {camp.InitialTotalEnemyCount}.");
 					}
 				}
 
@@ -1986,7 +2043,7 @@ namespace BeyondTheWall.Core.Bootstrap
 				}
 				GD.Print("[SelfTest] Verified Quaternius UAL Skeleton3D, 46 mocap clips, 20/20 Run 18 Full-PBR Warrior+Sorcerer+WaveC gear assets, and DEF-hand.R/L sockets.");
 
-				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 3 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Mountains/River/4 Bridges & Gold-Finders Quest, Coordinated Squad AI & Attack Tokens, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
+				GD.Print($"[SelfTest] Verified {enemies.Count} enemies, 6 Occupied Strongholds, 440m Elder Challenge Rifts + Victory Strongbox, Expanded 2x Rovakyla Hub & Bag Drop, Mountains/River/4 Bridges & Gold-Finders Quest, Coordinated Squad AI & Attack Tokens, Diminishing Mitigation & EHP/DPS Deltas, Pack Flanking & Lead Prediction, Loot & Temper EV Simulator, choreographed combat, 10-Tab Class Stash, 20-Item Carry Limit, Quest Diagrams, Reindeer mount, Fog-of-War, and Routamuuri Gate.");
 				GD.Print("[SELF-TEST PASS] All Phase 0 + Phase 1 systems verified.");
 				GetTree().Quit(0);
 			}

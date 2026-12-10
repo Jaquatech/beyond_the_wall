@@ -360,7 +360,7 @@ public static class StatCalculator
         // Derived attribute scaling
         float primaryAttribute = isWarrior ? strength : intelligence;
         attackPower = (attackPower + primaryAttribute * 0.8f) * (1f + attackPowerPercent);
-        armor += strength * 0.5f;
+        armor += isWarrior ? (strength * 0.5f) : (strength * 0.5f) + (intelligence * 0.30f);
         maxHealth += willpower * 2.5f;
         healthRegen += (willpower * 0.08f) + (strength * 0.03f);
         critChance += dexterity * 0.002f;
@@ -563,7 +563,9 @@ public static class StatCalculator
                 AppendSkillSource(character, "war_fury_of_fells", r => $"+{r * 4}% mult", sources);
                 AppendSkillSource(character, "war_fell_leap", r => $"+{r * 3}% mult", sources);
                 AppendSkillSource(character, "war_wrath_of_kaleva", r => $"+{r * 5}% mult", sources);
+                AppendSkillSource(character, "sorc_vakivoima_flow", r => $"+{r * 6}% mult", sources);
                 AppendSkillSource(character, "sorc_forked_arcs", r => $"+{r * 4}% mult", sources);
+                AppendSkillSource(character, "sorc_blizzard", r => $"+{r * 3}% mult", sources);
                 AppendSkillSource(character, "sorc_tempest_of_ukko", r => $"+{r * 5}% mult", sources);
 
                 effects.Add($"Scales all weapon swings, slams, and spell damage directly.");
@@ -588,9 +590,14 @@ public static class StatCalculator
                     sources);
                 AppendAffixSources(character, "armor", v => $"+{v:0}", sources);
                 sources.Add(new($"{stats.Strength:0} Strength (×0.5)", $"+{stats.Strength * 0.5f:0.0}"));
+                if (!isWarrior)
+                {
+                    sources.Add(new($"{stats.Intelligence:0} Intelligence (Arcane Ward ×0.3)", $"+{stats.Intelligence * 0.30f:0.0}"));
+                }
                 AppendSkillSource(character, "war_granite_skin", r => $"+{r * 25}", sources);
                 AppendSkillSource(character, "war_sisu_endurance", r => $"+{r * 45}", sources);
                 AppendSkillSource(character, "sorc_permafrost_barrier", r => $"+{r * 25}", sources);
+                AppendSkillSource(character, "sorc_pohjola_ward", r => $"+{r * 30}", sources);
 
                 float evenMit = ComputePhysicalMitigation(stats.Armor, level, level);
                 float bossMit = ComputePhysicalMitigation(stats.Armor, level, level + 4);
@@ -1068,6 +1075,7 @@ public static class StatCalculator
                 intelligence += rank * 12f;
                 bonusMaxResource += rank * 15f;
                 resourceRegen += rank * 1.6f;
+                attackPowerPercent += rank * 0.06f;
                 break;
             case "sorc_frost_mist_teleport":
                 moveSpeed += rank * 0.02f;
@@ -1084,9 +1092,11 @@ public static class StatCalculator
             case "sorc_blizzard":
                 coldResist += rank * 0.04f;
                 cooldownReduction += rank * 0.02f;
+                attackPowerPercent += rank * 0.03f;
                 break;
             case "sorc_pohjola_ward":
                 maxHealth += rank * 55f;
+                armor += rank * 30f;
                 coldResist += rank * 0.06f;
                 lightningResist += rank * 0.06f;
                 healthRegen += rank * 1.0f;

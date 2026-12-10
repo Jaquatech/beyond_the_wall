@@ -58,6 +58,9 @@ public partial class LaplandWorldBuilder : Node3D
     private static readonly Vector2 KemijokiCampCenter = new(355f, -195f);
     private static readonly Vector2 TornioCampCenter = new(-360f, -345f);
     private static readonly Vector2 PohjanmaaCampCenter = new(350f, -515f);
+    private static readonly Vector2 KemiTunturiCampCenter = new(-340f, -565f);
+    private static readonly Vector2 LansikallioCampCenter = new(-295f, -95f);
+    private static readonly Vector2 ItakorpiCampCenter = new(295f, -85f);
     private static readonly Vector2 GoldDigCenter = new(228f, -238f);
     private static readonly Vector2 VainamoCampCenter = new(32f, -352f);
     private static readonly Vector2 CrucibleCenter = new(0f, CrucibleCenterZ);
@@ -99,7 +102,14 @@ public partial class LaplandWorldBuilder : Node3D
         (BearWoodsCenter, new Vector2(-248f, -324f)),
         (new Vector2(-248f, -324f), new Vector2(-333f, -345f)),
         (SeitaCircleCenter, new Vector2(232f, -496f)),
-        (new Vector2(232f, -496f), new Vector2(323f, -515f))
+        (new Vector2(232f, -496f), new Vector2(323f, -515f)),
+        // Approach trails for Kemi-Tunturi Warfort (NW), Länsikallio Bandit Stockade (SW), and Itäkorpi Pillager Camp (SE)
+        (MireBoardwalkCenter, new Vector2(-235f, -512f)),
+        (new Vector2(-235f, -512f), new Vector2(-312f, -565f)),
+        (new Vector2(-95f, -135f), new Vector2(-195f, -112f)),
+        (new Vector2(-195f, -112f), new Vector2(-268f, -95f)),
+        (BirchGroveCenter, new Vector2(205f, -90f)),
+        (new Vector2(205f, -90f), new Vector2(268f, -85f))
     };
 
     private Node3D? _gateLeftPivot;
@@ -183,6 +193,9 @@ public partial class LaplandWorldBuilder : Node3D
     /// <summary>World position of the Rovakylä Blacksmith Forge &amp; Anvil.</summary>
     public Vector3 ForgeWorldPosition { get; private set; }
 
+    /// <summary>World position of the Rovakylä Healing Well (refills potions &amp; restores full life).</summary>
+    public Vector3 HealingWellWorldPosition { get; private set; }
+
     /// <summary>World position of the Rovakylä Class-Shared Town Storage Strongbox.</summary>
     public Vector3 StashWorldPosition { get; private set; }
 
@@ -209,6 +222,7 @@ public partial class LaplandWorldBuilder : Node3D
     {
         TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 5f) + 0.1f, 5f);
         ForgeWorldPosition = new Vector3(15.5f, SampleLaplandHeight(15.5f, -6.2f), -6.2f);
+        HealingWellWorldPosition = new Vector3(-10.5f, SampleLaplandHeight(-10.5f, 13.5f), 13.5f);
         StashWorldPosition = new Vector3(-8.5f, SampleLaplandHeight(-8.5f, -5.5f), -5.5f);
         PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -21.5f), -21.5f);
         ElderPortalWorldPosition = new Vector3(-21.5f, SampleLaplandHeight(-21.5f, -15.5f), -15.5f);
@@ -246,6 +260,7 @@ public partial class LaplandWorldBuilder : Node3D
         Instance = this;
         TownSpawnPoint = new Vector3(0f, SampleLaplandHeight(0f, 5f) + 0.1f, 5f);
         ForgeWorldPosition = new Vector3(15.5f, SampleLaplandHeight(15.5f, -6.2f), -6.2f);
+        HealingWellWorldPosition = new Vector3(-10.5f, SampleLaplandHeight(-10.5f, 13.5f), 13.5f);
         StashWorldPosition = new Vector3(-8.5f, SampleLaplandHeight(-8.5f, -5.5f), -5.5f);
         PortalWorldPosition = new Vector3(0.0f, SampleLaplandHeight(0.0f, -21.5f), -21.5f);
         ElderPortalWorldPosition = new Vector3(-21.5f, SampleLaplandHeight(-21.5f, -15.5f), -15.5f);
@@ -672,6 +687,17 @@ public partial class LaplandWorldBuilder : Node3D
     }
 
     /// <summary>
+    /// Returns true if the player is standing near the Rovakylä Healing Well.
+    /// </summary>
+    public bool IsPlayerNearHealingWell(Vector3 playerPos, float radius = 4.6f)
+    {
+        float dx = playerPos.X - HealingWellWorldPosition.X;
+        float dz = playerPos.Z - HealingWellWorldPosition.Z;
+        return MathF.Sqrt((dx * dx) + (dz * dz)) <= radius
+            && MathF.Abs(playerPos.Y - HealingWellWorldPosition.Y) <= 3.2f;
+    }
+
+    /// <summary>
     /// Returns true when the hero is inside an active Challenge Dungeon and standing beside the spawned Golden Return Portal.
     /// </summary>
     public bool IsPlayerNearVictoryExitPortal(Vector3 playerPos, float radius = 5.5f)
@@ -722,6 +748,9 @@ public partial class LaplandWorldBuilder : Node3D
             "sign_camp_kemijoki" => "stronghold_kemijoki_mill",
             "sign_camp_tornio" => "stronghold_tornio_wharf",
             "sign_camp_pohjanmaa" => "stronghold_pohjanmaa_mine",
+            "sign_camp_kemitunturi" => "stronghold_kemitunturi_warfort",
+            "sign_camp_lansikallio" => "stronghold_lansikallio_bandits",
+            "sign_camp_itakorpi" => "stronghold_itakorpi_pillagers",
             _ => null
         };
         if (reqCamp is null)
@@ -1151,6 +1180,10 @@ public partial class LaplandWorldBuilder : Node3D
         {
             return "Northern Snow Tundra & Routamuuri (Lv 16–20)";
         }
+        if (pos2D.DistanceTo(KemiTunturiCampCenter) < 48f)
+        {
+            return "Kemi-Tunturi Permafrost Warfort (Lv 17–20)";
+        }
         if (pos2D.DistanceTo(PohjanmaaCampCenter) < 48f)
         {
             return "Pohjanmaa Iron-Mine Stronghold (Lv 15–18)";
@@ -1162,6 +1195,14 @@ public partial class LaplandWorldBuilder : Node3D
         if (pos2D.DistanceTo(KemijokiCampCenter) < 48f)
         {
             return "Kemijoki Timber-Mill Camp (Lv 7–9)";
+        }
+        if (pos2D.DistanceTo(LansikallioCampCenter) < 44f)
+        {
+            return "Länsikallio Bandit Stockade (Lv 3–5)";
+        }
+        if (pos2D.DistanceTo(ItakorpiCampCenter) < 44f)
+        {
+            return "Itäkorpi Pillager Camp (Lv 3–5)";
         }
         if (pos2D.DistanceTo(MireBoardwalkCenter) < 62f)
         {
@@ -1333,6 +1374,24 @@ public partial class LaplandWorldBuilder : Node3D
         if (pohjanmaaDist < 56f)
         {
             rawHeight = Mathf.Lerp(rawHeight, 9.2f, 1.0f - SmoothStep(25.5f, 55.0f, pohjanmaaDist));
+        }
+
+        float kemitunturiDist = new Vector2(x, z).DistanceTo(KemiTunturiCampCenter);
+        if (kemitunturiDist < 56f)
+        {
+            rawHeight = Mathf.Lerp(rawHeight, 10.0f, 1.0f - SmoothStep(25.5f, 55.0f, kemitunturiDist));
+        }
+
+        float lansikallioDist = new Vector2(x, z).DistanceTo(LansikallioCampCenter);
+        if (lansikallioDist < 52f)
+        {
+            rawHeight = Mathf.Lerp(rawHeight, 4.6f, 1.0f - SmoothStep(24.0f, 51.0f, lansikallioDist));
+        }
+
+        float itakorpiDist = new Vector2(x, z).DistanceTo(ItakorpiCampCenter);
+        if (itakorpiDist < 52f)
+        {
+            rawHeight = Mathf.Lerp(rawHeight, 4.8f, 1.0f - SmoothStep(24.0f, 51.0f, itakorpiDist));
         }
 
         // POI 2b: Kultajoki Gold-Panning Dig terrace around (+228, -238) on the northern river bluff.
@@ -1991,8 +2050,10 @@ public partial class LaplandWorldBuilder : Node3D
         // Rovakylä Village & Outpost Camp dark wet charcoal-slate cobble courtyards (firelight contrasts warmly!).
         float townDist = pos2D.DistanceTo(VillageCenter);
         float outpostDist = MathF.Min(
-            pos2D.DistanceTo(KemijokiCampCenter),
-            MathF.Min(pos2D.DistanceTo(TornioCampCenter), pos2D.DistanceTo(PohjanmaaCampCenter)));
+            MathF.Min(pos2D.DistanceTo(KemijokiCampCenter), pos2D.DistanceTo(TornioCampCenter)),
+            MathF.Min(
+                MathF.Min(pos2D.DistanceTo(PohjanmaaCampCenter), pos2D.DistanceTo(KemiTunturiCampCenter)),
+                MathF.Min(pos2D.DistanceTo(LansikallioCampCenter), pos2D.DistanceTo(ItakorpiCampCenter))));
         if (townDist < 44f)
         {
             float townPlazaBlend = 1.0f - SmoothStep(26f, 44f, townDist);
@@ -2449,6 +2510,29 @@ public partial class LaplandWorldBuilder : Node3D
         float wellY = SampleLaplandHeight(-10.5f, 13.5f);
         Node3D well = new Node3D { Name = "RovakylaVillageWell", Position = new Vector3(-10.5f, wellY, 13.5f) };
         campRoot.AddChild(well);
+        well.AddChild(new OmniLight3D
+        {
+            Name = "HealingWellGlow",
+            Position = new Vector3(0f, 1.55f, 0f),
+            LightColor = new Color(0.28f, 0.92f, 0.72f),
+            LightEnergy = 1.6f,
+            OmniRange = 7.5f,
+            ShadowEnabled = false,
+            DistanceFadeEnabled = true,
+            DistanceFadeBegin = 42f,
+            DistanceFadeLength = 12f
+        });
+        well.AddChild(new Label3D
+        {
+            Name = "HealingWellLabel",
+            Text = "✦ Healing Well",
+            Position = new Vector3(0f, 3.05f, 0f),
+            FontSize = 36,
+            PixelSize = 0.0055f,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Modulate = new Color(0.45f, 0.98f, 0.76f),
+            OutlineSize = 6
+        });
         if (RenderingServer.GetRenderingDevice() != null &&
             GeneratedAssetLibrary.InstantiateAsset(GeneratedAssetLibrary.RovakylaVillageWell, Vector3.One * 1.05f, "VillageWellGlb") is { } wellGlb)
         {
@@ -3464,6 +3548,9 @@ public partial class LaplandWorldBuilder : Node3D
             ("sign_camp_kemijoki", 324.0f, -187.0f, -1.35f, "Kemijoki Outpost Signpost", "Lv 7–9  •  Liberated Eastern Mill Outpost", "res://Assets/Storyboards/story_kainuu_watchtower.jpg", "Kemijoki Timber-Mill Camp (Lv 7–9)\nBlacksmith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(1.0f, 0.78f, 0.38f), false),
             ("sign_camp_tornio", -329.0f, -337.0f, 1.35f, "Tornio Wharf Signpost", "Lv 11–13  •  Liberated Western Wharf Outpost", "res://Assets/Storyboards/story_frozen_inarinlampi.jpg", "Tornio Fjord-Wharf Camp (Lv 11–13)\nBlacksmith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.68f, 0.92f, 1.0f), false),
             ("sign_camp_pohjanmaa", 319.0f, -507.0f, -1.35f, "Pohjanmaa Mine Signpost", "Lv 15–18  •  Liberated Northern Mine Outpost", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Pohjanmaa Iron-Mine Stronghold (Lv 15–18)\nMaster-Smith, Shop & Strongbox Outpost\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.76f, 0.90f, 1.0f), false),
+            ("sign_camp_kemitunturi", -309.0f, -557.0f, 1.35f, "Kemi-Tunturi Warfort Signpost", "Lv 17–20  •  Liberated NW Permafrost Warfort", "res://Assets/Storyboards/story_permafrost_excavation.jpg", "Kemi-Tunturi Permafrost Warfort (Lv 17–20)\n60-Raider Endgame Siege • Master-Smith & Strongbox\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.76f, 0.90f, 1.0f), false),
+            ("sign_camp_lansikallio", -264.0f, -91.0f, 1.25f, "Länsikallio Stockade Signpost", "Lv 3–5  •  Liberated SW Bandit Stockade", "res://Assets/Storyboards/story_pillager_stockade.jpg", "Länsikallio Bandit Stockade (Lv 3–5)\nSouthern Outlaw Outpost • Forge & Shop\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.92f, 0.84f, 0.58f), false),
+            ("sign_camp_itakorpi", 264.0f, -81.0f, -1.25f, "Itäkorpi Camp Signpost", "Lv 3–5  •  Liberated SE Pillager Camp", "res://Assets/Storyboards/story_pillager_courtyard.jpg", "Itäkorpi Pillager Camp (Lv 3–5)\nSoutheastern Raider Camp • Forge & Shop\n[Liberate Camp to Unlock Waystone Portal]", new Color(0.92f, 0.84f, 0.58f), false),
             ("sign_gate_crucible", 5.2f, -650.0f, -0.32f, "Gate Crucible Signpost", "Lv 16–20  •  Vorna's Northern Arena", "res://Assets/Storyboards/story_routamuuri_wall.jpg", "Gate Crucible Arena\nVorna, Iron-Antlered Warden [Lv 20]\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.42f, 0.36f), false),
             ("sign_kultajoki_gold", 226.5f, -172.0f, -0.45f, "Kultajoki Gold-Dig Signpost", "Lv 4–7  •  Prospector Sluice & River Bridge", "res://Assets/Storyboards/story_kultajoki_gold_camp.jpg", "Kultajoki Gold-Panning Dig (Lv 4–7)\nRiver Bridge & Sluice Claims North\n[Press E — Waystone Map & Portal]", new Color(1.0f, 0.84f, 0.30f), false)
         };
@@ -4736,11 +4823,11 @@ public partial class LaplandWorldBuilder : Node3D
 
         // Dense Lapland boreal valley & lower-slope forest (3,600 GPU / 1,450 headless) + 420 flank spruces + 1,000 understory shrubs.
         // Enforces paljakka treeline elevation cutoff so high windswept fells remain open, bare, and snow-covered.
-        const float TreelineStartY = 11.5f;
-        const float TreelineMaxY = 14.8f;
+        const float TreelineStartY = 15.0f;
+        const float TreelineMaxY = 19.5f;
         bool useGpuGlbForest = RenderingServer.GetRenderingDevice() != null;
-        int mainTreeTarget = useGpuGlbForest ? 3600 : 1450;
-        int mainTreeAttempts = useGpuGlbForest ? 22000 : 8000;
+        int mainTreeTarget = useGpuGlbForest ? 2400 : 1450;
+        int mainTreeAttempts = useGpuGlbForest ? 26000 : 8000;
         int ridgeTarget = useGpuGlbForest ? 420 : 210;
         int ridgeAttempts = useGpuGlbForest ? 3600 : 1400;
 
@@ -4896,12 +4983,12 @@ public partial class LaplandWorldBuilder : Node3D
                 continue;
             }
             float sy = SampleLaplandHeight(sx, sz);
-            if (sy >= 13.5f)
+            if (sy >= 18.5f)
             {
                 continue;
             }
             float tallScale = Mathf.Lerp(1.38f, 1.98f, (float)rng.NextDouble());
-            tallScale *= Mathf.Lerp(1.0f, 0.76f, SmoothStep(10.0f, 13.5f, sy));
+            tallScale *= Mathf.Lerp(1.0f, 0.76f, SmoothStep(13.5f, 18.5f, sy));
             if (useGpuGlbForest && ridgeSpruceXforms is not null && forestTrunksBody is not null)
             {
                 float glbScale = tallScale * 0.95f;
@@ -4927,9 +5014,9 @@ public partial class LaplandWorldBuilder : Node3D
 
         if (useGpuGlbForest)
         {
-            // Sub-alpine Snow-Bent Dwarf Spruces (640) framing the treeline belt below bare summits + Arctic Junipers (360) in lower valleys.
+            // Sub-alpine Snow-Bent Dwarf Spruces (480) framing the treeline belt below bare summits + Arctic Junipers (240) in lower valleys.
             int dwarfPlaced = 0;
-            for (int attempt = 0; attempt < 3400 && dwarfPlaced < 640; attempt++)
+            for (int attempt = 0; attempt < 5000 && dwarfPlaced < 480; attempt++)
             {
                 float ux = Mathf.Lerp(-440f, 440f, (float)rng.NextDouble());
                 float uz = Mathf.Lerp(-680f, 52f, (float)rng.NextDouble());
@@ -4943,7 +5030,7 @@ public partial class LaplandWorldBuilder : Node3D
                     continue;
                 }
                 float uy = SampleLaplandHeight(ux, uz);
-                if (uy >= 16.0f)
+                if (uy >= 20.5f)
                 {
                     continue;
                 }
@@ -4961,7 +5048,7 @@ public partial class LaplandWorldBuilder : Node3D
             }
 
             int juniperPlaced = 0;
-            for (int attempt = 0; attempt < 2200 && juniperPlaced < 360; attempt++)
+            for (int attempt = 0; attempt < 2200 && juniperPlaced < 240; attempt++)
             {
                 float jx = Mathf.Lerp(-440f, 440f, (float)rng.NextDouble());
                 float jz = Mathf.Lerp(-660f, 52f, (float)rng.NextDouble());
@@ -4987,35 +5074,47 @@ public partial class LaplandWorldBuilder : Node3D
                 juniperPlaced++;
             }
 
+            bool isMac = OS.HasFeature("macos");
+            float mainCell = 90f;
+            float mainVis = isMac ? 165f : 210f;
+            float birchVis = isMac ? 155f : 195f;
+            float snagVis = isMac ? 140f : 175f;
+            float ridgeVis = isMac ? 300f : 380f;
+
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.LaplandCandleSpruce, candleSpruceXforms!, "ForestCandleSpruceBatched",
-                cellSizeMeters: 130f, visibilityRangeEnd: 340f, visibilityRangeMargin: 35f))
+                cellSizeMeters: mainCell, visibilityRangeEnd: mainVis, visibilityRangeMargin: 28f))
             {
+                ApplyForestDepthFade(batch);
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.GnarledScotsPineTree, scotsPineXforms!, "ForestScotsPineBatched",
-                cellSizeMeters: 130f, visibilityRangeEnd: 340f, visibilityRangeMargin: 35f))
+                cellSizeMeters: mainCell, visibilityRangeEnd: mainVis, visibilityRangeMargin: 28f))
             {
+                ApplyForestDepthFade(batch);
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.RuskaGoldenBirchTree, ruskaBirchXforms!, "ForestRuskaBirchBatched",
-                cellSizeMeters: 130f, visibilityRangeEnd: 320f, visibilityRangeMargin: 35f))
+                cellSizeMeters: mainCell, visibilityRangeEnd: birchVis, visibilityRangeMargin: 28f))
             {
+                ApplyForestDepthFade(batch);
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.DeadMireSnagTree, deadSnagXforms!, "ForestDeadMireBatched",
-                cellSizeMeters: 130f, visibilityRangeEnd: 280f, visibilityRangeMargin: 30f))
+                cellSizeMeters: mainCell, visibilityRangeEnd: snagVis, visibilityRangeMargin: 24f))
             {
+                ApplyForestDepthFade(batch);
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
                 GeneratedAssetLibrary.LaplandCandleSpruce, ridgeSpruceXforms!, "ForestRidgeSpruceBatched",
                 GeometryInstance3D.ShadowCastingSetting.Off,
-                cellSizeMeters: 145f, visibilityRangeEnd: 460f, visibilityRangeMargin: 40f))
+                cellSizeMeters: 120f, visibilityRangeEnd: ridgeVis, visibilityRangeMargin: 35f))
             {
+                ApplyForestDepthFade(batch);
                 natureRoot.AddChild(batch);
             }
             foreach (MultiMeshInstance3D batch in GeneratedAssetLibrary.CreateBatchedMultiMeshInstances(
@@ -5214,6 +5313,9 @@ void fragment() {
                 p2.DistanceTo(KemijokiCampCenter) < 26f ||
                 p2.DistanceTo(TornioCampCenter) < 26f ||
                 p2.DistanceTo(PohjanmaaCampCenter) < 26f ||
+                p2.DistanceTo(KemiTunturiCampCenter) < 26f ||
+                p2.DistanceTo(LansikallioCampCenter) < 26f ||
+                p2.DistanceTo(ItakorpiCampCenter) < 26f ||
                 p2.DistanceTo(FrozenTarnCenter) < 28f ||
                 p2.DistanceTo(GoldDigCenter) < 22f ||
                 IsInRiverChannel(gx, gz, 13.0f) ||
@@ -7039,6 +7141,69 @@ void fog() {
             "npc_pohjanmaa_merchant");
         campsRoot.AddChild(pohjanmaa);
         _occupiedStrongholds.Add(pohjanmaa);
+
+        // 4. Far-Northwest Kemi-Tunturi Permafrost Warfort (-340, -565) — 60 Cultists/Trolls/Banshees + Frost Giant War-Chief!
+        var kemitunturi = OccupiedStronghold3D.Create(
+            "stronghold_kemitunturi_warfort",
+            "Kemi-Tunturi Permafrost Warfort",
+            "sign_camp_kemitunturi",
+            areaLevel: 18,
+            new Vector3(KemiTunturiCampCenter.X, SampleLaplandHeight(KemiTunturiCampCenter.X, KemiTunturiCampCenter.Y), KemiTunturiCampCenter.Y),
+            gateDirX: 1f,
+            raiderCount: 60,
+            EnemyArchetype.LouhiCultist,
+            EnemyArchetype.FrostTroll,
+            EnemyArchetype.Banshee,
+            EnemyArchetype.FrostGiant,
+            "Pakkanen-Jarl, Frostbound War-Chief",
+            ChampionAffixKind.Frostbound,
+            ChampionAffixKind.Stormcharged,
+            "npc_kemitunturi_smith",
+            "npc_kemitunturi_merchant");
+        campsRoot.AddChild(kemitunturi);
+        _occupiedStrongholds.Add(kemitunturi);
+
+        // 5. Southwest Starter Länsikallio Bandit Stockade (-295, -95) — 18 Highwaymen/Wolves/Cultists + Pillager Boss!
+        var lansikallio = OccupiedStronghold3D.Create(
+            "stronghold_lansikallio_bandits",
+            "Länsikallio Bandit Stockade",
+            "sign_camp_lansikallio",
+            areaLevel: 4,
+            new Vector3(LansikallioCampCenter.X, SampleLaplandHeight(LansikallioCampCenter.X, LansikallioCampCenter.Y), LansikallioCampCenter.Y),
+            gateDirX: 1f,
+            raiderCount: 18,
+            EnemyArchetype.OutlawHighwayman,
+            EnemyArchetype.RabidTimberWolf,
+            EnemyArchetype.LouhiCultist,
+            EnemyArchetype.OutlawHighwayman,
+            "Kettu-Kalle, West-Crag Pillager",
+            ChampionAffixKind.Swiftstalker,
+            ChampionAffixKind.Bloodthirsty,
+            "npc_lansikallio_smith",
+            "npc_lansikallio_merchant");
+        campsRoot.AddChild(lansikallio);
+        _occupiedStrongholds.Add(lansikallio);
+
+        // 6. Southeast Starter Itäkorpi Pillager Camp (+295, -85) — 18 Highwaymen/Vikings/Wolves + Raider Boss!
+        var itakorpi = OccupiedStronghold3D.Create(
+            "stronghold_itakorpi_pillagers",
+            "Itäkorpi Pillager Camp",
+            "sign_camp_itakorpi",
+            areaLevel: 4,
+            new Vector3(ItakorpiCampCenter.X, SampleLaplandHeight(ItakorpiCampCenter.X, ItakorpiCampCenter.Y), ItakorpiCampCenter.Y),
+            gateDirX: -1f,
+            raiderCount: 18,
+            EnemyArchetype.OutlawHighwayman,
+            EnemyArchetype.VikingRaider,
+            EnemyArchetype.RabidTimberWolf,
+            EnemyArchetype.VikingRaider,
+            "Rauta-Reijo, East-Wood Raider",
+            ChampionAffixKind.BogIronPlated,
+            ChampionAffixKind.Bloodthirsty,
+            "npc_itakorpi_smith",
+            "npc_itakorpi_merchant");
+        campsRoot.AddChild(itakorpi);
+        _occupiedStrongholds.Add(itakorpi);
     }
 
     private void SpawnFrontierEnemies()
@@ -7051,15 +7216,13 @@ void fog() {
         SpawnEnemyAt(enemiesRoot, EnemyArchetype.TrainingDummy, 1, -15.5f, -3.2f, canRespawn: true);
 
         // --- Region 1 & 2: Rovakylä Outskirts & Eastern Ruska Birch Grove (Lv 1–4) ---
-        SpawnEnemyPack(enemiesRoot, new Vector2(22f, -68f), 8.0f, seed: 101,
+        SpawnEnemyPack(enemiesRoot, new Vector2(24f, -72f), 8.0f, seed: 101,
             (EnemyArchetype.RabidTimberWolf, 1),
-            (EnemyArchetype.RabidTimberWolf, 2),
-            (EnemyArchetype.RabidTimberWolf, 2));
+            (EnemyArchetype.RabidTimberWolf, 1));
 
-        SpawnEnemyPack(enemiesRoot, new Vector2(-48f, -72f), 9.0f, seed: 102,
-            (EnemyArchetype.RabidTimberWolf, 2),
-            (EnemyArchetype.RabidTimberWolf, 2),
-            (EnemyArchetype.RabidTimberWolf, 3));
+        SpawnEnemyPack(enemiesRoot, new Vector2(-52f, -78f), 9.0f, seed: 102,
+            (EnemyArchetype.RabidTimberWolf, 1),
+            (EnemyArchetype.RabidTimberWolf, 2));
 
         SpawnEnemyPack(enemiesRoot, JoulupukkiSleighSiteCenter + new Vector2(-5f, -6f), 8.5f, seed: 105,
             (EnemyArchetype.OutlawHighwayman, 2),
@@ -7175,15 +7338,13 @@ void fog() {
         SpawnEnemyAt(enemiesRoot, EnemyArchetype.VornaGateWarden, 20, 0f, CrucibleCenterZ, canRespawn: false);
 
         // Additional Frontier Patrol Packs across valleys, woods, and trails so 50m exploration feels lively!
-        SpawnEnemyPack(enemiesRoot, new Vector2(62f, -52f), 9.5f, seed: 601,
+        SpawnEnemyPack(enemiesRoot, new Vector2(68f, -56f), 9.5f, seed: 601,
             (EnemyArchetype.RabidTimberWolf, 1),
-            (EnemyArchetype.RabidTimberWolf, 2),
             (EnemyArchetype.RabidTimberWolf, 2));
 
-        SpawnEnemyPack(enemiesRoot, new Vector2(-18f, -112f), 10.0f, seed: 602,
+        SpawnEnemyPack(enemiesRoot, new Vector2(-18f, -118f), 10.0f, seed: 602,
             (EnemyArchetype.RabidTimberWolf, 2),
-            (EnemyArchetype.OutlawHighwayman, 3),
-            (EnemyArchetype.OutlawHighwayman, 3));
+            (EnemyArchetype.OutlawHighwayman, 2));
 
         SpawnEnemyPack(enemiesRoot, new Vector2(54f, -138f), 10.5f, seed: 603,
             (EnemyArchetype.RabidTimberWolf, 3),
@@ -7432,6 +7593,9 @@ void fog() {
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.AbominableYeti, 13, 38f, -474f, "Tunturi-Mörkö, Horned Yeti Tyrant", ChampionAffixKind.Frostbound, ChampionAffixKind.Bloodthirsty);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.IceDevil, 17, -96f, -622f, "Louhi's Glacial Arch-Fiend", ChampionAffixKind.Frostbound, ChampionAffixKind.Stormcharged);
         SpawnRareOverlord(enemiesRoot, EnemyArchetype.YoungWhiteDragon, 19, 102f, -636f, "Halla-Lohikäärme, Routamuuri Wyrm", ChampionAffixKind.Frostbound, ChampionAffixKind.BogIronPlated);
+
+        // Deterministic off-road wilderness packs & roaming backcountry Rares across Lapland
+        SpawnOffRoadWildernessPacks(enemiesRoot);
     }
 
     private void SpawnRareOverlord(
@@ -7460,6 +7624,172 @@ void fog() {
             secondaryAffix: secondaryAffix,
             rareTitle: rareTitle);
         parent.AddChild(rare);
+    }
+
+    private void SpawnOffRoadWildernessPacks(Node3D enemiesRoot)
+    {
+        Random rng = new(4242);
+        System.Collections.Generic.List<Vector2> placedCenters = new();
+        int roamingRaresSpawned = 0;
+
+        string[] rareTitles =
+        {
+            "Korpi-Karhu, Deepwood Alpha",
+            "Kaira-Peikko, Fell-Ridge Crusher",
+            "Pohjan-Piru, Frostbound Stalker",
+            "Routa-Jätti, Tundra Breaker"
+        };
+
+        EnemyArchetype[] southernRoster =
+        {
+            EnemyArchetype.RabidTimberWolf,
+            EnemyArchetype.OutlawHighwayman,
+            EnemyArchetype.KontioBear,
+            EnemyArchetype.VikingRaider
+        };
+        EnemyArchetype[] midFellsRoster =
+        {
+            EnemyArchetype.WinterWolf,
+            EnemyArchetype.AhmaWolverine,
+            EnemyArchetype.OutlawHighwayman,
+            EnemyArchetype.LouhiCultist,
+            EnemyArchetype.Owlbear,
+            EnemyArchetype.DraugrBerserker
+        };
+        EnemyArchetype[] mireUpperRoster =
+        {
+            EnemyArchetype.FrostTreant,
+            EnemyArchetype.BarrowWight,
+            EnemyArchetype.Banshee,
+            EnemyArchetype.LouhiCultist,
+            EnemyArchetype.FrostTroll,
+            EnemyArchetype.RevenantKnight,
+            EnemyArchetype.IceMephit
+        };
+        EnemyArchetype[] seitaBackcountryRoster =
+        {
+            EnemyArchetype.IceDevil,
+            EnemyArchetype.AbominableYeti,
+            EnemyArchetype.FrostTroll,
+            EnemyArchetype.Banshee,
+            EnemyArchetype.LouhiCultist,
+            EnemyArchetype.RevenantKnight,
+            EnemyArchetype.Remorhaz
+        };
+        EnemyArchetype[] tundraRoster =
+        {
+            EnemyArchetype.FrostGiant,
+            EnemyArchetype.IceDevil,
+            EnemyArchetype.Remorhaz,
+            EnemyArchetype.AbominableYeti,
+            EnemyArchetype.RimeSwornGeneral,
+            EnemyArchetype.YoungWhiteDragon,
+            EnemyArchetype.Banshee
+        };
+
+        for (float gx = -405f; gx <= 405f && placedCenters.Count < 52; gx += 82f)
+        {
+            for (float gz = -650f; gz <= -95f && placedCenters.Count < 52; gz += 76f)
+            {
+                float cx = Mathf.Clamp(gx + (((float)rng.NextDouble() * 2f) - 1f) * 24f, -440f, 440f);
+                float cz = Mathf.Clamp(gz + (((float)rng.NextDouble() * 2f) - 1f) * 24f, -660f, -85f);
+
+                if (IsInProtectedClearZone(cx, cz) ||
+                    GetNearestFootpathDistance(cx, cz) < 26.0f ||
+                    IsInRiverChannel(cx, cz, 22.0f) ||
+                    new Vector2(cx, cz).DistanceTo(new Vector2(0f, -685f)) < 52.0f)
+                {
+                    continue;
+                }
+
+                float h0 = SampleLaplandHeight(cx, cz);
+                if (MathF.Abs(SampleLaplandHeight(cx + 4.5f, cz) - h0) > 3.2f ||
+                    MathF.Abs(SampleLaplandHeight(cx - 4.5f, cz) - h0) > 3.2f ||
+                    MathF.Abs(SampleLaplandHeight(cx, cz + 4.5f) - h0) > 3.2f ||
+                    MathF.Abs(SampleLaplandHeight(cx, cz - 4.5f) - h0) > 3.2f)
+                {
+                    continue;
+                }
+
+                Vector2 candidate = new(cx, cz);
+                bool tooClose = false;
+                for (int i = 0; i < placedCenters.Count; i++)
+                {
+                    if (placedCenters[i].DistanceTo(candidate) < 48.0f)
+                    {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose)
+                {
+                    continue;
+                }
+
+                placedCenters.Add(candidate);
+
+                EnemyArchetype[] roster;
+                int minLv;
+                int maxLv;
+                if (cz > -185f)
+                {
+                    roster = southernRoster;
+                    minLv = 2;
+                    maxLv = 5;
+                }
+                else if (cz > -320f)
+                {
+                    roster = midFellsRoster;
+                    minLv = 6;
+                    maxLv = 9;
+                }
+                else if (cz > -455f)
+                {
+                    roster = mireUpperRoster;
+                    minLv = 10;
+                    maxLv = 13;
+                }
+                else if (cz > -565f)
+                {
+                    roster = seitaBackcountryRoster;
+                    minLv = 14;
+                    maxLv = 16;
+                }
+                else
+                {
+                    roster = tundraRoster;
+                    minLv = 17;
+                    maxLv = 19;
+                }
+
+                int packSize = rng.Next(3, 5);
+                var members = new (EnemyArchetype Type, int Level)[packSize];
+                for (int m = 0; m < packSize; m++)
+                {
+                    EnemyArchetype arch = roster[rng.Next(roster.Length)];
+                    int lv = rng.Next(minLv, maxLv + 1);
+                    members[m] = (arch, lv);
+                }
+
+                SpawnEnemyPack(enemiesRoot, candidate, 11.5f, seed: 5000 + placedCenters.Count, members);
+
+                if (cz <= -240f && placedCenters.Count % 10 == 0 && roamingRaresSpawned < rareTitles.Length)
+                {
+                    EnemyArchetype rareArch = roster[0];
+                    int rareLv = maxLv;
+                    SpawnRareOverlord(
+                        enemiesRoot,
+                        rareArch,
+                        rareLv,
+                        cx,
+                        cz,
+                        rareTitles[roamingRaresSpawned],
+                        ChampionAffixKind.Frostbound,
+                        roamingRaresSpawned % 2 == 0 ? ChampionAffixKind.Stormcharged : ChampionAffixKind.Bloodthirsty);
+                    roamingRaresSpawned++;
+                }
+            }
+        }
     }
 
     private void SpawnEnemyPack(
@@ -7519,6 +7849,41 @@ void fog() {
         parent.AddChild(enemy);
     }
 
+    private static void ApplyForestDepthFade(MultiMeshInstance3D batch, float minFadeDist = 7.5f, float maxFadeDist = 19.0f)
+    {
+        if (batch.MaterialOverride is StandardMaterial3D ovMat)
+        {
+            var copy = (StandardMaterial3D)ovMat.Duplicate();
+            copy.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither;
+            copy.DistanceFadeMinDistance = minFadeDist;
+            copy.DistanceFadeMaxDistance = maxFadeDist;
+            copy.BacklightEnabled = true;
+            copy.Backlight = new Color(0.18f, 0.24f, 0.28f);
+            batch.MaterialOverride = copy;
+            return;
+        }
+
+        Mesh? mesh = batch.Multimesh?.Mesh;
+        if (mesh is null)
+        {
+            return;
+        }
+
+        int surfCount = mesh.GetSurfaceCount();
+        for (int i = 0; i < surfCount; i++)
+        {
+            if (mesh.SurfaceGetMaterial(i) is StandardMaterial3D surfMat &&
+                surfMat.DistanceFadeMode == BaseMaterial3D.DistanceFadeModeEnum.Disabled)
+            {
+                surfMat.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither;
+                surfMat.DistanceFadeMinDistance = minFadeDist;
+                surfMat.DistanceFadeMaxDistance = maxFadeDist;
+                surfMat.BacklightEnabled = true;
+                surfMat.Backlight = new Color(0.18f, 0.24f, 0.28f);
+            }
+        }
+    }
+
     private static bool IsInProtectedClearZone(float x, float z)
     {
         Vector2 pos = new(x, z);
@@ -7527,7 +7892,7 @@ void fog() {
         {
             return true;
         }
-        if (MathF.Abs(x) < 16.5f && z is > -51.5f and < -32.0f)
+        if (MathF.Abs(x) < 34.0f && z is > -86.0f and < -32.0f)
         {
             return true;
         }
@@ -7582,7 +7947,16 @@ void fog() {
         }
         if (pos.DistanceTo(KemijokiCampCenter) < 31.0f ||
             pos.DistanceTo(TornioCampCenter) < 31.0f ||
-            pos.DistanceTo(PohjanmaaCampCenter) < 31.0f)
+            pos.DistanceTo(PohjanmaaCampCenter) < 31.0f ||
+            pos.DistanceTo(KemiTunturiCampCenter) < 31.0f ||
+            pos.DistanceTo(LansikallioCampCenter) < 31.0f ||
+            pos.DistanceTo(ItakorpiCampCenter) < 31.0f ||
+            pos.DistanceTo(KemijokiCampCenter + new Vector2(-28f, 0f)) < 22.0f ||
+            pos.DistanceTo(TornioCampCenter + new Vector2(28f, 0f)) < 22.0f ||
+            pos.DistanceTo(PohjanmaaCampCenter + new Vector2(-28f, 0f)) < 22.0f ||
+            pos.DistanceTo(KemiTunturiCampCenter + new Vector2(28f, 0f)) < 22.0f ||
+            pos.DistanceTo(LansikallioCampCenter + new Vector2(28f, 0f)) < 22.0f ||
+            pos.DistanceTo(ItakorpiCampCenter + new Vector2(-28f, 0f)) < 22.0f)
         {
             return true;
         }

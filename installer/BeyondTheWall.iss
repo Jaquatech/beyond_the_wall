@@ -2,7 +2,9 @@
 ; Build via: .\scripts\dev.ps1 installer-win
 
 #define MyAppName "Beyond the Wall"
-#define MyAppVersion "0.1.0-alpha"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.0"
+#endif
 #define MyAppPublisher "Jaquatech"
 #define MyAppExeName "BeyondTheWall.exe"
 #define BuildSourceDir "..\releases\win64"
@@ -23,7 +25,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=out
-OutputBaseFilename=BeyondTheWall_Setup
+OutputBaseFilename=BeyondTheWall_Setup_v{#MyAppVersion}
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern

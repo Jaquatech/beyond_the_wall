@@ -134,6 +134,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
     private float _attackTimer;
     private float _aggroRadius = 14f;
     private float _leashRadius = 28f;
+    private bool _hasStrongholdCasterTether;
+    private Vector3 _fortCenter;
+    private Vector3 _fortGatePos;
+    private float _fortInnerRadius = 19.5f;
+    private float _fortMaxOutsideGateDist = 10.0f;
     private float _targetCenterHeight = 1.1f;
     private float _physicalMitigation;
     private float _coldMitigation;
@@ -389,6 +394,22 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         };
         enemy.Configure(archetype, level, spawnPosition, canRespawn);
         return enemy;
+    }
+
+    /// <summary>
+    /// Tethers a stronghold caster/wizard so it stays inside the fort or at most <paramref name="maxOutsideGateDist"/> meters outside the gate door.
+    /// </summary>
+    public void SetStrongholdCasterTether(
+        Vector3 fortCenter,
+        Vector3 gateDoorPos,
+        float fortInnerRadius = 19.5f,
+        float maxOutsideGateDist = 10.0f)
+    {
+        _hasStrongholdCasterTether = true;
+        _fortCenter = fortCenter;
+        _fortGatePos = gateDoorPos;
+        _fortInnerRadius = MathF.Max(8.0f, fortInnerRadius);
+        _fortMaxOutsideGateDist = MathF.Max(2.0f, maxOutsideGateDist);
     }
 
     /// <summary>
@@ -875,6 +896,19 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         Vector3 posBeforeMove = GlobalPosition;
         MoveAndSlide();
 
+        if (_hasStrongholdCasterTether &&
+            FlatDistance(GlobalPosition, _fortCenter) > _fortInnerRadius &&
+            FlatDistance(GlobalPosition, _fortGatePos) > _fortMaxOutsideGateDist)
+        {
+            Vector3 fromGate = GlobalPosition - _fortGatePos;
+            fromGate.Y = 0f;
+            if (fromGate.LengthSquared() > 0.0001f)
+            {
+                Vector3 clamped = _fortGatePos + (fromGate.Normalized() * _fortMaxOutsideGateDist);
+                GlobalPosition = new Vector3(clamped.X, GlobalPosition.Y, clamped.Z);
+            }
+        }
+
         // Terrain floor safety clamp so enemies never slip beneath sampled Lapland ground.
         if (LaplandWorldBuilder.Instance is not null)
         {
@@ -1078,12 +1112,19 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
     private static float ComputeEnemyHpScale(int level)
     {
+        if (level <= 1) return 0.54f;
+        if (level == 2) return 0.72f;
+        if (level == 3) return 0.95f;
         int g = Math.Max(0, level - 1);
-        return 1.25f + (g * 0.34f) + (MathF.Pow(Math.Max(0, level - 4), 1.68f) * 0.19f);
+        float raw = 1.25f + (g * 0.34f) + (MathF.Pow(Math.Max(0, level - 4), 1.68f) * 0.19f);
+        return level <= 10 ? raw * 0.70f : raw * 0.85f;
     }
 
     private static float ComputeEnemyAttackScale(int level)
     {
+        if (level <= 1) return 0.78f;
+        if (level == 2) return 1.05f;
+        if (level == 3) return 1.45f;
         int g = Math.Max(0, level - 1);
         return 1.15f + (g * 0.36f) + (MathF.Pow(Math.Max(0, level - 3), 1.72f) * 0.21f);
     }
@@ -1750,9 +1791,24 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (!hasValidPlayer)
         {
+            if (IsInGroup("vorna_stage2_vanguard"))
+            {
+                QueueFree();
+                return Vector3.Zero;
+            }
             _isAggroed = false;
             ClearActiveTelegraph();
-            if (Archetype == EnemyArchetype.VornaGateWarden || _isStrongholdBoss)
+            if (Archetype == EnemyArchetype.VornaGateWarden)
+            {
+                CurrentHealth = MaxHealth;
+                UpdateHealthBarVisual();
+                ResetVornaEncounter();
+                GlobalPosition = _homePosition;
+                Velocity = Vector3.Zero;
+                UpdateBossHud(engaged: false);
+                return Vector3.Zero;
+            }
+            if (_isStrongholdBoss)
             {
                 UpdateBossHud(engaged: false);
             }
@@ -1817,6 +1873,33 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 return Vector3.Zero;
             }
             if (_activeAttackStage == ChoreographedAttackStage.None && HandleVornaBossPhases(dt, player, distToPlayer))
+            {
+                FaceTarget(playerPos, dt);
+                return Vector3.Zero;
+            }
+        }
+        else if (ThirdPersonCameraRig.Instance?.IsBossCinematicActive == true)
+        {
+            CancelChoreographedAttack();
+            ClearActiveTelegraph();
+            FaceTarget(playerPos, dt);
+            return Vector3.Zero;
+        }
+
+        // Stronghold wizards/casters stay inside the fort (max 10m outside the fort door) so players must push inside.
+        if (_hasStrongholdCasterTether)
+        {
+            bool mobOutsideFort = FlatDistance(GlobalPosition, _fortCenter) > _fortInnerRadius;
+            float mobDistFromGate = FlatDistance(GlobalPosition, _fortGatePos);
+            if (mobOutsideFort && mobDistFromGate > _fortMaxOutsideGateDist)
+            {
+                CancelChoreographedAttack();
+                return ReturnToHome(dt);
+            }
+
+            bool playerOutsideFort = FlatDistance(playerPos, _fortCenter) > _fortInnerRadius + 1.5f;
+            bool playerBeyondGateTether = FlatDistance(playerPos, _fortGatePos) > _fortMaxOutsideGateDist;
+            if (playerOutsideFort && playerBeyondGateTether && mobOutsideFort && mobDistFromGate >= _fortMaxOutsideGateDist - 1.5f)
             {
                 FaceTarget(playerPos, dt);
                 return Vector3.Zero;
@@ -3879,8 +3962,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         if (_activeAttackStage == ChoreographedAttackStage.ActiveMotion)
         {
             _visualRoot.Position = new Vector3(0f, 0.12f, 0.24f);
+            bool isLargeBossStrike = _isStrongholdBoss || Archetype is EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden or EnemyArchetype.YoungWhiteDragon or EnemyArchetype.AbominableYeti or EnemyArchetype.FrostTreant or EnemyArchetype.Remorhaz;
             _visualRoot.Rotation = new Vector3(0.28f, 0.14f, 0f);
-            _visualRoot.Scale = new Vector3(_baseVisualScale.X * 1.04f, _baseVisualScale.Y * 0.96f, _baseVisualScale.Z * 1.06f);
+            _visualRoot.Scale = isLargeBossStrike
+                ? _baseVisualScale
+                : new Vector3(_baseVisualScale.X * 1.04f, _baseVisualScale.Y * 0.96f, _baseVisualScale.Z * 1.06f);
             return;
         }
 
@@ -3989,7 +4075,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 pitch = Mathf.Clamp(horizSpeed * 0.022f, 0.05f, 0.14f);
                 roll = MathF.Sin(_stridePhase) * (isColossus ? 0.105f : 0.09f);
                 yaw = MathF.Cos(_stridePhase) * (isColossus ? 0.12f : 0.11f);
-                stretchY = 1.0f + (MathF.Abs(MathF.Sin(_stridePhase)) * 0.03f);
+                stretchY = (isColossus || _isStrongholdBoss) ? 1.0f : (1.0f + (MathF.Abs(MathF.Sin(_stridePhase)) * 0.03f));
             }
 
             _visualRoot.Position = new Vector3(0f, bob, -recoilT * 0.12f);
@@ -4014,10 +4100,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         }
 
         // Rhythmic idle breathing & recoil when standing ready
+        bool isLargeBossIdle = _isStrongholdBoss || Archetype is EnemyArchetype.FrostGiant or EnemyArchetype.VornaGateWarden or EnemyArchetype.YoungWhiteDragon or EnemyArchetype.AbominableYeti or EnemyArchetype.FrostTreant or EnemyArchetype.Remorhaz;
         float breath = MathF.Sin((_animTime * 2.4f) + _idlePhaseOffset);
         _visualRoot.Position = new Vector3(0f, 0f, -recoilT * 0.12f);
         _visualRoot.Rotation = new Vector3((breath * 0.025f) - (recoilT * 0.24f), 0f, breath * 0.015f);
-        _visualRoot.Scale = new Vector3(_baseVisualScale.X, _baseVisualScale.Y * (1.0f + (breath * 0.026f)), _baseVisualScale.Z);
+        _visualRoot.Scale = new Vector3(_baseVisualScale.X, _baseVisualScale.Y * (1.0f + (breath * (isLargeBossIdle ? 0.006f : 0.026f))), _baseVisualScale.Z);
     }
 
     private void SpawnWindupGlint(Color color)
@@ -4333,8 +4420,21 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         bool wasStage2 = _bossStage >= 2;
         _bossStage = 1;
+        _triggeredHalfHpNova = false;
         _hasPlayedVornaIntro = false;
         _stage2VanguardSpawned = false;
+
+        if (GetTree() is SceneTree tree)
+        {
+            foreach (Node node in tree.GetNodesInGroup("vorna_stage2_vanguard"))
+            {
+                if (IsInstanceValid(node))
+                {
+                    node.QueueFree();
+                }
+            }
+        }
+
         if (wasStage2)
         {
             _baseVisualScale = _stage1BaseVisualScale;
@@ -4342,6 +4442,26 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             _moveSpeed = 6.8f;
             _attackCooldown = 0.88f;
             _attackDamage = 195f;
+            if (_wardAuraRing is not null && IsInstanceValid(_wardAuraRing))
+            {
+                _wardAuraRing.Visible = false;
+            }
+            if (_frostAuraRing is not null && IsInstanceValid(_frostAuraRing))
+            {
+                foreach (Node auraChild in _frostAuraRing.GetChildren())
+                {
+                    if (auraChild is MeshInstance3D auraMesh && auraMesh.MaterialOverride is StandardMaterial3D auraMat)
+                    {
+                        auraMat.AlbedoColor = new Color(0.28f, 0.88f, 1.0f, 0.55f);
+                    }
+                    else if (auraChild is OmniLight3D auraLight)
+                    {
+                        auraLight.LightColor = new Color(0.32f, 0.88f, 1.0f);
+                        auraLight.LightEnergy = 4.5f;
+                        auraLight.OmniRange = 16.0f;
+                    }
+                }
+            }
             RefreshNameplateThreatDisplay(_lastKnownPlayerLevel > 0 ? _lastKnownPlayerLevel : EnemyLevel);
         }
     }
@@ -4352,7 +4472,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _stage1BaseVisualScale = _baseVisualScale;
         _vornaCinematicKind = VornaCinematicKind.IntroRoar;
         _vornaCinematicElapsed = 0f;
-        _vornaCinematicDuration = 2.55f;
+        _vornaCinematicDuration = 3.60f;
         _vornaCinematicBeatMask = 0;
         ClearActiveTelegraph();
         UpdateBossHud(engaged: true);
@@ -4362,11 +4482,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         toPlayer = toPlayer.LengthSquared() > 0.0001f ? toPlayer.Normalized() : Vector3.Back;
         Vector3 rightFlat = new(toPlayer.Z, 0f, -toPlayer.X);
 
-        // Wide, elevated arena sweep showing the entire Gate Crucible, twin Colossus statues, Routamuuri Wall, and Vorna.
+        // Low-angle upward wide shot from a distance framing full Vorna (feet to iron antlers) against the Routamuuri Wall and twin Colossus statues.
         ThirdPersonCameraRig.Instance?.StartBossCinematic(
-            GlobalPosition + (toPlayer * 22.0f) + (rightFlat * 6.5f) + (Vector3.Up * 9.5f),
-            GlobalPosition + (toPlayer * 25.5f) - (rightFlat * 5.0f) + (Vector3.Up * 13.5f),
-            GlobalPosition + (toPlayer * 2.5f) + (Vector3.Up * 3.0f),
+            GlobalPosition + (toPlayer * 26.0f) + (rightFlat * 7.5f) + (Vector3.Up * 2.0f),
+            GlobalPosition + (toPlayer * 31.0f) - (rightFlat * 6.5f) + (Vector3.Up * 3.4f),
+            GlobalPosition + (Vector3.Up * 7.8f),
             _vornaCinematicDuration);
         HudOverlay.Instance?.ShowBossCinematicBanner(
             "VORNA, THE IRON-ANTLERED WARDEN",
@@ -4383,7 +4503,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _stage1BaseVisualScale = _baseVisualScale;
         _vornaCinematicKind = VornaCinematicKind.Stage2Awakening;
         _vornaCinematicElapsed = 0f;
-        _vornaCinematicDuration = 2.85f;
+        _vornaCinematicDuration = 3.55f;
         _vornaCinematicBeatMask = 0;
         _stage2VanguardSpawned = false;
         ClearActiveTelegraph();
@@ -4408,11 +4528,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         toPlayer = toPlayer.LengthSquared() > 0.0001f ? toPlayer.Normalized() : Vector3.Back;
         Vector3 rightFlat = new(toPlayer.Z, 0f, -toPlayer.X);
 
-        // High, wide panoramic sweep framing the arena snow-freeze blast, triple sky-lightning, and Vanguard summon.
+        // Low-angle upward panoramic sweep from a distance framing Vorna's 1.14x growth, snow-freeze blast, triple sky-lightning, and Vanguard summon.
         ThirdPersonCameraRig.Instance?.StartBossCinematic(
-            GlobalPosition + (toPlayer * 20.5f) - (rightFlat * 6.0f) + (Vector3.Up * 8.5f),
-            GlobalPosition + (toPlayer * 24.5f) + (rightFlat * 5.5f) + (Vector3.Up * 12.8f),
-            GlobalPosition + (Vector3.Up * 3.2f),
+            GlobalPosition + (toPlayer * 25.0f) - (rightFlat * 7.0f) + (Vector3.Up * 1.9f),
+            GlobalPosition + (toPlayer * 30.5f) + (rightFlat * 6.5f) + (Vector3.Up * 3.6f),
+            GlobalPosition + (Vector3.Up * 8.6f),
             _vornaCinematicDuration);
         HudOverlay.Instance?.ShowBossCinematicBanner(
             "STAGE II — WRATH OF ROUTAMUURI",
@@ -4444,7 +4564,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (_vornaCinematicKind == VornaCinematicKind.IntroRoar)
         {
-            if (Beat(1, 0.65f))
+            if (Beat(1, 0.95f))
             {
                 NordicAudioService.Play(NordicSfxKind.HeavySlam, 1.0f);
                 NordicAudioService.Play(NordicSfxKind.FrostWind, 0.95f);
@@ -4457,7 +4577,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 HudOverlay.Instance?.TriggerHitVignette(0.42f, isCold: true);
                 ThirdPersonCameraRig.Instance?.TriggerScreenShake(0.30f, 0.40f);
             }
-            if (Beat(2, 1.38f))
+            if (Beat(2, 2.05f))
             {
                 CombatVfxFactory.SpawnLightningStrike(host, GlobalPosition + new Vector3(-1.8f, 0f, 0f), 18.0f, new Color(0.42f, 0.92f, 1.0f), 0.42f);
                 CombatVfxFactory.SpawnLightningStrike(host, GlobalPosition + new Vector3(1.8f, 0f, 0f), 18.0f, new Color(0.42f, 0.92f, 1.0f), 0.42f);
@@ -4482,7 +4602,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 HudOverlay.Instance?.TriggerHitVignette(0.85f, isCold: true);
                 ThirdPersonCameraRig.Instance?.TriggerScreenShake(0.28f, 0.35f);
             }
-            if (Beat(1, 0.75f))
+            if (Beat(1, 0.90f))
             {
                 CombatVfxFactory.SpawnLightningStrike(host, GlobalPosition, 20.0f, new Color(1.0f, 0.26f, 0.50f), 0.50f);
                 NordicAudioService.Play(NordicSfxKind.ThunderStrike, 1.0f);
@@ -4491,21 +4611,21 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 ThirdPersonCameraRig.Instance?.TriggerScreenShake(0.40f, 0.44f);
                 FloatingText3D.SpawnStatusCallout(host, TargetCenterGlobal + new Vector3(0f, 1.8f, 0f), "☠ STAGE II: WRATH OF ROUTAMUURI!", new Color(1.0f, 0.30f, 0.45f));
             }
-            if (Beat(2, 1.08f))
+            if (Beat(2, 1.45f))
             {
                 CombatVfxFactory.SpawnLightningStrike(host, GlobalPosition + new Vector3(-4.6f, 0f, 2.2f), 19.0f, new Color(0.55f, 0.88f, 1.0f), 0.42f);
                 CombatVfxFactory.SpawnFrostShardBurst(host, GlobalPosition + new Vector3(-4.6f, 0.4f, 2.2f), 3.0f);
                 NordicAudioService.Play(NordicSfxKind.ArcaneZap, 0.90f);
                 ThirdPersonCameraRig.Instance?.TriggerScreenShake(0.26f, 0.28f);
             }
-            if (Beat(3, 1.38f))
+            if (Beat(3, 1.95f))
             {
                 CombatVfxFactory.SpawnLightningStrike(host, GlobalPosition + new Vector3(4.6f, 0f, 2.2f), 19.0f, new Color(1.0f, 0.28f, 0.54f), 0.42f);
                 CombatVfxFactory.SpawnFrostShardBurst(host, GlobalPosition + new Vector3(4.6f, 0.4f, 2.2f), 3.0f);
                 NordicAudioService.Play(NordicSfxKind.ThunderStrike, 0.90f);
                 ThirdPersonCameraRig.Instance?.TriggerScreenShake(0.28f, 0.30f);
             }
-            if (Beat(4, 1.75f))
+            if (Beat(4, 2.65f))
             {
                 NordicAudioService.Play(NordicSfxKind.WarHornAmbush, 1.0f);
                 NordicAudioService.Play(NordicSfxKind.HeavySlam, 1.0f);
@@ -4537,7 +4657,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         _vornaCinematicKind = VornaCinematicKind.None;
         _vornaCinematicElapsed = 0f;
-        _attackTimer = 0.45f;
+        _attackTimer = 1.15f;
+        player?.GrantBriefInvulnerability(1.2f);
         ThirdPersonCameraRig.Instance?.StopBossCinematic();
         HudOverlay.Instance?.HideBossCinematicBanner();
         if (_visualRoot is not null && IsInstanceValid(_visualRoot))
@@ -4583,8 +4704,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
         _stage2VanguardSpawned = true;
         (EnemyArchetype Arch, Vector3 Offset)[] vanguard =
         {
-            (EnemyArchetype.RimeSwornGeneral, new Vector3(-7.5f, 0f, 4.5f)),
-            (EnemyArchetype.IceDevil, new Vector3(7.5f, 0f, 4.5f))
+            (EnemyArchetype.RimeSwornGeneral, new Vector3(-13.0f, 0f, 1.5f)),
+            (EnemyArchetype.IceDevil, new Vector3(13.0f, 0f, 1.5f))
         };
         foreach ((EnemyArchetype arch, Vector3 off) in vanguard)
         {
@@ -4596,6 +4717,8 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             CombatVfxFactory.SpawnLightningStrike(spawnHost, spawnPos, 16.0f, new Color(0.55f, 0.88f, 1.0f), 0.36f);
             CombatVfxFactory.SpawnFrostShardBurst(spawnHost, spawnPos, 3.2f);
             EnemyAgent3D ally = Create(arch, 18, spawnPos, canRespawn: false);
+            ally.AddToGroup("vorna_stage2_vanguard");
+            ally._attackTimer = 2.1f;
             spawnHost.AddChild(ally);
             ally.AlertFromSquad(this);
         }
@@ -4618,28 +4741,28 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
 
         if (_vornaCinematicKind == VornaCinematicKind.IntroRoar)
         {
-            if (t < 0.40f)
+            if (t < 0.55f)
             {
-                float p = t / 0.40f;
+                float p = t / 0.55f;
                 pitch = Mathf.Lerp(0f, 0.20f, p);
                 lift = Mathf.Lerp(0f, -0.14f, p);
             }
-            else if (t < 0.85f)
+            else if (t < 1.15f)
             {
-                float p = (t - 0.40f) / 0.45f;
+                float p = (t - 0.55f) / 0.60f;
                 pitch = Mathf.Lerp(0.20f, -0.30f, p);
                 lift = Mathf.Lerp(-0.14f, 0.20f, p);
             }
-            else if (t < 1.30f)
+            else if (t < 1.70f)
             {
-                float p = (t - 0.85f) / 0.45f;
+                float p = (t - 1.15f) / 0.55f;
                 pitch = Mathf.Lerp(-0.30f, 0.26f, p);
                 lift = Mathf.Lerp(0.20f, -0.06f, p);
                 push = Mathf.Lerp(0f, 0.22f, p);
             }
-            else if (t < 2.45f)
+            else if (t < 2.95f)
             {
-                float p = (t - 1.30f) / 1.15f;
+                float p = (t - 1.70f) / 1.25f;
                 pitch = -0.34f + (0.03f * MathF.Sin(t * 22f));
                 roll = 0.03f * MathF.Sin(t * 17f);
                 lift = 0.16f + (0.03f * MathF.Sin(t * 20f));
@@ -4647,7 +4770,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             }
             else
             {
-                float p = Mathf.Clamp((t - 2.45f) / 0.65f, 0f, 1f);
+                float p = Mathf.Clamp((t - 2.95f) / 0.65f, 0f, 1f);
                 pitch = Mathf.Lerp(-0.34f, 0f, p);
                 lift = Mathf.Lerp(0.16f, 0f, p);
             }
@@ -4661,18 +4784,18 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
                 roll = 0.07f * MathF.Sin(t * 24f);
                 lift = -0.10f * p;
             }
-            else if (t < 2.05f)
+            else if (t < 2.10f)
             {
-                float p = (t - 0.95f) / 1.10f;
+                float p = (t - 0.95f) / 1.15f;
                 float e = p * p * (3f - (2f * p));
                 pitch = Mathf.Lerp(0.16f, -0.38f, e) + (0.03f * MathF.Sin(t * 26f));
                 roll = 0.04f * MathF.Sin(t * 19f);
                 lift = Mathf.Lerp(-0.10f, 0.28f, e);
                 scaleMul = Mathf.Lerp(1.0f, 1.14f, e);
             }
-            else if (t < 2.65f)
+            else if (t < 2.85f)
             {
-                float p = (t - 2.05f) / 0.60f;
+                float p = (t - 2.10f) / 0.75f;
                 pitch = Mathf.Lerp(-0.38f, 0.30f, p);
                 lift = Mathf.Lerp(0.28f, -0.04f, p);
                 push = Mathf.Lerp(0f, 0.24f, p);
@@ -4680,7 +4803,7 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             }
             else
             {
-                float p = Mathf.Clamp((t - 2.65f) / 0.75f, 0f, 1f);
+                float p = Mathf.Clamp((t - 2.85f) / 0.70f, 0f, 1f);
                 pitch = Mathf.Lerp(0.30f, 0f, p);
                 lift = Mathf.Lerp(-0.04f, 0f, p);
                 push = Mathf.Lerp(0.24f, 0f, p);
@@ -6280,11 +6403,11 @@ public partial class EnemyAgent3D : CharacterBody3D, IDamageable
             {
                 float ct = _vornaCinematicElapsed;
                 bool riseOrRoar = _vornaCinematicKind == VornaCinematicKind.IntroRoar
-                    ? (ct >= 0.40f && ct < 2.45f)
-                    : (ct >= 0.95f && ct < 2.05f);
+                    ? (ct >= 0.55f && ct < 2.95f)
+                    : (ct >= 0.95f && ct < 2.10f);
                 bool slamBeat = _vornaCinematicKind == VornaCinematicKind.IntroRoar
-                    ? (ct >= 0.85f && ct < 1.30f)
-                    : (ct >= 2.05f && ct < 2.65f);
+                    ? (ct >= 1.15f && ct < 1.70f)
+                    : (ct >= 2.10f && ct < 2.85f);
                 if (riseOrRoar)
                 {
                     castLift = MathF.Max(castLift, 0.95f + (0.23f * (0.5f + (0.5f * MathF.Sin(ct * 14f)))));

@@ -607,7 +607,7 @@ public partial class CharacterInventoryPanel : Control
         bagScroll.AddChild(_inventoryGrid);
 
         // Side-by-Side Inspection & Equipped Comparison
-        vbox.AddChild(UiThemeHelper.CreateSectionHeader("ITEM INSPECTION & COMPARISON", 15));
+        vbox.AddChild(UiThemeHelper.CreateSectionHeader("ITEM INSPECTION & COMPARISON", 13));
 
         var compareSplit = new HBoxContainer
         {
@@ -786,9 +786,9 @@ public partial class CharacterInventoryPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             ScrollActive = false
         };
-        rtl.AddThemeFontSizeOverride("normal_font_size", 13);
-        rtl.AddThemeFontSizeOverride("bold_font_size", 14);
-        rtl.AddThemeFontSizeOverride("italics_font_size", 13);
+        rtl.AddThemeFontSizeOverride("normal_font_size", 11);
+        rtl.AddThemeFontSizeOverride("bold_font_size", 12);
+        rtl.AddThemeFontSizeOverride("italics_font_size", 11);
         return rtl;
     }
 
@@ -1373,7 +1373,7 @@ public partial class CharacterInventoryPanel : Control
                 UiThemeHelper.CreatePanelStyle(UiThemeHelper.SlotEmptyBg, compareBorder, 1, 4, 8, 6));
 
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"[b][color=#d8b455]COMPARING AGAINST {activeLabel}[/color][/b]");
+            sb.AppendLine($"[font_size=11][b][color=#d8b455]COMPARING AGAINST {activeLabel}[/color][/b][/font_size]");
             if (activeRing is not null)
             {
                 sb.AppendLine(UiThemeHelper.BuildItemRichBbcode(activeRing, character.Level, isEquipped: true, viewerClass: character.ClassType));

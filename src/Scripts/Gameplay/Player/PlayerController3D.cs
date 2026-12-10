@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using BeyondTheWall.Core.Audio;
 using BeyondTheWall.Core.Contracts;
 using BeyondTheWall.Core.Input;
@@ -52,6 +53,7 @@ namespace BeyondTheWall.Gameplay.Player
         private float _invulnerableTimer;
         private float _dodgeTimer;
         private float _dodgePopupCooldown;
+        private float _pendingPrimaryAttackTimer;
         private Vector3 _dodgeDirection = Vector3.Forward;
         private float _resourceWarnCooldown;
         private float _lockedSkillWarnCooldown;
@@ -549,6 +551,12 @@ namespace BeyondTheWall.Gameplay.Player
                 ToggleTargetLock();
                 GetViewport()?.SetInputAsHandled();
             }
+            else if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } &&
+                GetViewport()?.GuiGetHoveredControl() is null &&
+                InputDeviceManager.Instance?.IsActionBoundToMouseButton("skill_primary", MouseButton.Left) == true)
+            {
+                _pendingPrimaryAttackTimer = 0.16f;
+            }
         }
 
         /// <inheritdoc />
@@ -564,6 +572,10 @@ namespace BeyondTheWall.Gameplay.Player
             if (_dodgePopupCooldown > 0f)
             {
                 _dodgePopupCooldown = MathF.Max(0f, _dodgePopupCooldown - dt);
+            }
+            if (_pendingPrimaryAttackTimer > 0f)
+            {
+                _pendingPrimaryAttackTimer = MathF.Max(0f, _pendingPrimaryAttackTimer - dt);
             }
             if (ThirdPersonCameraRig.Instance?.IsBossCinematicActive != true)
             {
@@ -588,6 +600,7 @@ namespace BeyondTheWall.Gameplay.Player
 
             if (!canControl)
             {
+                IsPlayerActivelyMoving = false;
                 velocity.X = Mathf.MoveToward(velocity.X, 0f, 24f * dt);
                 velocity.Z = Mathf.MoveToward(velocity.Z, 0f, 24f * dt);
                 Velocity = velocity;
@@ -598,6 +611,7 @@ namespace BeyondTheWall.Gameplay.Player
             }
 
             Vector2 moveInput = GetMoveInputVector();
+            IsPlayerActivelyMoving = moveInput.LengthSquared() > 0.04f;
             Vector3 desiredMoveDir = ComputeCameraRelativeDirection(moveInput);
 
             if (IsSeatedOnThrone)
@@ -810,9 +824,13 @@ namespace BeyondTheWall.Gameplay.Player
             bool mouseOverUi = GetViewport()?.GuiGetHoveredControl() != null;
             bool quickRmb = _cameraRig.ConsumeQuickRightClick();
 
-            if (IsSkillActionTriggered("skill_primary", allowHold: true, mouseOverUi, quickRmb))
+            if (IsSkillActionTriggered("skill_primary", allowHold: true, mouseOverUi, quickRmb) ||
+                (!mouseOverUi && _pendingPrimaryAttackTimer > 0f))
             {
-                TryExecuteSkill("skill_primary");
+                if (TryExecuteSkill("skill_primary"))
+                {
+                    _pendingPrimaryAttackTimer = 0f;
+                }
             }
 
             if (IsSkillActionTriggered("skill_core", allowHold: false, mouseOverUi, quickRmb))
@@ -866,6 +884,13 @@ namespace BeyondTheWall.Gameplay.Player
                 if (mouseOverUi)
                 {
                     return false;
+                }
+
+                if (allowHold &&
+                    inputMgr.IsActionBoundToMouseButton(actionName, MouseButton.Left) &&
+                    TryReadMacHardwareMouseButton(MouseButton.Left, out bool lmbHeld))
+                {
+                    return IsActionJustPressedSafe(actionName) || lmbHeld;
                 }
 
                 return allowHold
@@ -962,8 +987,8 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 case "skill_primary":
                 {
-                    // Iron Bash: melee cleave cone, scales damage (86% + 14%/rank) and Fury (+18 + 3/rank).
-                    float dmgMult = 0.86f + (extra * 0.14f);
+                    // Iron Bash: melee cleave cone, scales damage (105% + 14%/rank) and Fury (+18 + 3/rank).
+                    float dmgMult = 1.05f + (extra * 0.14f);
                     float furyGain = 18f + (extra * 3f);
                     _visualBuilder.PlayAttackSwing();
                     CombatVfxFactory.SpawnMeleeCleaveArc(
@@ -1130,9 +1155,9 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 case "skill_primary":
                 {
-                    // Spark Bolt: scales bolt damage (78% + 12%/rank) and Mana on hit (+8 + 2/rank).
-                    float dmgMult = 0.78f + (extra * 0.12f);
-                    float manaGain = 8f + (extra * 2f);
+                    // Spark Bolt: scales bolt damage (92% + 14%/rank) and Mana on hit (+10 + 2/rank).
+                    float dmgMult = 1.05f + (extra * 0.14f);
+                    float manaGain = 10f + (extra * 2f);
                     _visualBuilder.PlayAttackSwing();
                     DamageInfo damage = BuildDamageInfo(dmgMult, DamageElement.Lightning, 1.5f, 0f, false, actionName);
                     CombatVfxFactory.SpawnSparkProjectile(
@@ -1148,15 +1173,15 @@ namespace BeyondTheWall.Gameplay.Player
 
                 case "skill_core":
                 {
-                    // Chain Lightning: costs 25 Mana, scales max targets (4..8) and arc damage (138%+20%/rk, 120%+18%/rk).
+                    // Chain Lightning: costs 25 Mana, scales max targets (4..8) and arc damage (155%+22%/rk, 125%+18%/rk).
                     if (!TrySpendResourceOrNotify(25f, "Mana"))
                     {
                         return false;
                     }
 
                     int maxTargets = 4 + extra;
-                    float primaryMult = 1.38f + (extra * 0.20f);
-                    float bounceMult = 1.20f + (extra * 0.18f);
+                    float primaryMult = 1.55f + (extra * 0.22f);
+                    float bounceMult = 1.25f + (extra * 0.18f);
 
                     _visualBuilder.PlaySpellCast();
                     List<IDamageable> chainTargets = CollectChainLightningTargets(16.0f, 10.0f, maxTargets);
@@ -2263,6 +2288,12 @@ namespace BeyondTheWall.Gameplay.Player
             return _snowCrystalTex;
         }
 
+        /// <summary>Grants a brief grace invulnerability window (e.g., right after a boss cinematic ends).</summary>
+        public void GrantBriefInvulnerability(float seconds)
+        {
+            _invulnerableTimer = Mathf.Max(_invulnerableTimer, MathF.Max(0f, seconds));
+        }
+
         /// <summary>Safely shoves the hero out to at least <paramref name="minDistance"/> from an origin during boss cinematics.</summary>
         public void ApplySafeCinematicPushback(Vector3 fromOrigin, float minDistance)
         {
@@ -2375,6 +2406,84 @@ namespace BeyondTheWall.Gameplay.Player
             }
         }
 
+        private bool _metaKeyHeld;
+        private bool _macNativeKeyPollFailed;
+        private bool _macNativeKeyPollLogged;
+
+        /// <summary>True while the player is actively providing directional movement input.</summary>
+        public bool IsPlayerActivelyMoving { get; private set; }
+
+        [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool CGEventSourceKeyState(int stateID, ushort keyCode);
+
+        [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool CGEventSourceButtonState(int stateID, uint button);
+
+        private bool TryReadMacHardwareMouseButton(MouseButton button, out bool pressed)
+        {
+            if (!OS.HasFeature("macos") || _macNativeKeyPollFailed)
+            {
+                pressed = false;
+                return false;
+            }
+
+            uint cgBtn;
+            if (button == MouseButton.Left)
+            {
+                cgBtn = 0u;
+            }
+            else if (button == MouseButton.Right)
+            {
+                cgBtn = 1u;
+            }
+            else if (button == MouseButton.Middle)
+            {
+                cgBtn = 2u;
+            }
+            else
+            {
+                pressed = false;
+                return false;
+            }
+
+            try
+            {
+                const int HidSystemState = 1;
+                pressed = CGEventSourceButtonState(HidSystemState, cgBtn) && Input.IsMouseButtonPressed(button);
+                if (!_macNativeKeyPollLogged)
+                {
+                    _macNativeKeyPollLogged = true;
+                    GD.Print("[MacInput] CoreGraphics HID polling active.");
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _macNativeKeyPollFailed = true;
+                GD.PrintErr($"[MacInput] CoreGraphics HID button poll failed ({ex.GetType().Name}): {ex.Message}");
+                pressed = false;
+                return false;
+            }
+        }
+
+        /// <inheritdoc />
+        public override void _Input(InputEvent @event)
+        {
+            if (@event is InputEventKey keyEvent)
+            {
+                if (keyEvent.Keycode == Key.Meta)
+                {
+                    _metaKeyHeld = keyEvent.Pressed;
+                }
+                else if (keyEvent.Pressed && !keyEvent.MetaPressed)
+                {
+                    _metaKeyHeld = false;
+                }
+            }
+        }
+
         private bool IsWindowFocusedOrHeadless()
         {
             if (string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
@@ -2382,13 +2491,86 @@ namespace BeyondTheWall.Gameplay.Player
                 return true;
             }
 
-            Window? window = GetWindow();
-            return window == null || window.HasFocus();
+            return DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Minimized;
         }
 
-        private static bool IsOsShortcutModifierHeld()
+        /// <inheritdoc />
+        public override void _Notification(int what)
         {
-            return Input.IsKeyPressed(Key.Meta) || Input.IsKeyPressed(Key.Alt);
+            if (what == NotificationApplicationFocusOut ||
+                what == NotificationApplicationFocusIn ||
+                what == NotificationWMWindowFocusOut ||
+                what == NotificationWMWindowFocusIn)
+            {
+                _metaKeyHeld = false;
+                foreach (string action in new[] { "move_left", "move_right", "move_forward", "move_back", "skill_primary", "skill_core" })
+                {
+                    if (InputMap.HasAction(action))
+                    {
+                        Input.ActionRelease(action);
+                    }
+                }
+                Input.FlushBufferedEvents();
+            }
+        }
+
+        private bool IsOsShortcutModifierHeld()
+        {
+            return _metaKeyHeld;
+        }
+
+        private bool TryReadMacHardwareMoveVector(out Vector2 moveVec)
+        {
+            if (!OS.HasFeature("macos") || _macNativeKeyPollFailed)
+            {
+                moveVec = Vector2.Zero;
+                return false;
+            }
+
+            try
+            {
+                const int HidSystemState = 1;
+                bool w = CGEventSourceKeyState(HidSystemState, 13) && Input.IsPhysicalKeyPressed(Key.W);
+                bool s = CGEventSourceKeyState(HidSystemState, 1) && Input.IsPhysicalKeyPressed(Key.S);
+                bool a = CGEventSourceKeyState(HidSystemState, 0) && Input.IsPhysicalKeyPressed(Key.A);
+                bool d = CGEventSourceKeyState(HidSystemState, 2) && Input.IsPhysicalKeyPressed(Key.D);
+                if (!_macNativeKeyPollLogged)
+                {
+                    _macNativeKeyPollLogged = true;
+                    GD.Print("[MacInput] CoreGraphics HID polling active.");
+                }
+
+                float x = (d ? 1f : 0f) - (a ? 1f : 0f);
+                float y = (s ? 1f : 0f) - (w ? 1f : 0f);
+
+                if (x == 0f && y == 0f && Input.GetConnectedJoypads().Count > 0)
+                {
+                    float jx = Input.GetJoyAxis(0, JoyAxis.LeftX);
+                    float jy = Input.GetJoyAxis(0, JoyAxis.LeftY);
+                    if (Mathf.Abs(jx) > 0.25f)
+                    {
+                        x = jx;
+                    }
+                    if (Mathf.Abs(jy) > 0.25f)
+                    {
+                        y = jy;
+                    }
+                }
+
+                moveVec = new Vector2(x, y);
+                if (moveVec.LengthSquared() > 1f)
+                {
+                    moveVec = moveVec.Normalized();
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _macNativeKeyPollFailed = true;
+                GD.PrintErr($"[MacInput] CoreGraphics HID key poll failed ({ex.GetType().Name}): {ex.Message}");
+                moveVec = Vector2.Zero;
+                return false;
+            }
         }
 
         private Vector2 GetMoveInputVector()
@@ -2396,6 +2578,11 @@ namespace BeyondTheWall.Gameplay.Player
             if (!IsWindowFocusedOrHeadless() || IsOsShortcutModifierHeld())
             {
                 return Vector2.Zero;
+            }
+
+            if (TryReadMacHardwareMoveVector(out Vector2 macMove))
+            {
+                return macMove;
             }
 
             if (!InputMap.HasAction("move_left") ||
@@ -2414,6 +2601,21 @@ namespace BeyondTheWall.Gameplay.Player
             if (!IsWindowFocusedOrHeadless() || IsOsShortcutModifierHeld() || moveInput.LengthSquared() < 0.04f)
             {
                 return false;
+            }
+
+            if (OS.HasFeature("macos") && !_macNativeKeyPollFailed)
+            {
+                try
+                {
+                    const int HidSystemState = 1;
+                    bool shiftHeld = (CGEventSourceKeyState(HidSystemState, 56) || CGEventSourceKeyState(HidSystemState, 60)) && Input.IsKeyPressed(Key.Shift);
+                    return shiftHeld || Input.IsJoyButtonPressed(0, JoyButton.LeftStick);
+                }
+                catch (Exception ex)
+                {
+                    _macNativeKeyPollFailed = true;
+                    GD.PrintErr($"[MacInput] CoreGraphics HID shift poll failed ({ex.GetType().Name}): {ex.Message}");
+                }
             }
 
             return Input.IsKeyPressed(Key.Shift) || Input.IsJoyButtonPressed(0, JoyButton.LeftStick);
@@ -2436,6 +2638,13 @@ namespace BeyondTheWall.Gameplay.Player
                 return false;
             }
 
+            if (actionName == "skill_primary" &&
+                InputDeviceManager.Instance?.IsActionBoundToMouseButton(actionName, MouseButton.Left) == true &&
+                TryReadMacHardwareMouseButton(MouseButton.Left, out bool lmbDown))
+            {
+                return lmbDown;
+            }
+
             return InputMap.HasAction(actionName) && Input.IsActionPressed(actionName);
         }
 
@@ -2452,7 +2661,7 @@ namespace BeyondTheWall.Gameplay.Player
             {
                 return actionName switch
                 {
-                    "skill_primary" => 0.45f,
+                    "skill_primary" => 0.34f,
                     "skill_core" => 0.65f,
                     "skill_1" => Mathf.Max(6.0f, 12.0f - (extra * 0.6f)),
                     "skill_2" => Mathf.Max(7.0f, 14.0f - (extra * 0.6f)),
@@ -2464,7 +2673,7 @@ namespace BeyondTheWall.Gameplay.Player
 
             return actionName switch
             {
-                "skill_primary" => 0.38f,
+                "skill_primary" => 0.30f,
                 "skill_core" => 0.55f,
                 "skill_1" => Mathf.Max(4.0f, 7.0f - (extra * 0.5f)),
                 "skill_2" => Mathf.Max(8.0f, 14.0f - (extra * 0.6f)),

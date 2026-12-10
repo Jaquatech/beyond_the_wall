@@ -14,6 +14,9 @@ import imageio_ffmpeg
 STEM_OVERRIDES: dict[str, str] = {
     "prologue_s1_v2": "prologue_s1_b0",
     "prologue_s1": "prologue_s1_b1",
+    "pillagers_s0": "story_pillager_camps_s0",
+    "pillagers_s1": "story_pillager_camps_s1",
+    "pillagers_s2": "story_pillager_camps_s2",
 }
 
 SPEED_OVERRIDES: dict[str, float] = {

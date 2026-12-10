@@ -194,6 +194,30 @@ public static class QuestCatalog
         },
         new()
         {
+            QuestId = "q_pillagers_both_flanks",
+            Title = "Pillagers on Both Flanks",
+            IsMainSaga = false,
+            RecommendedLevel = 3,
+            MinimumAcceptLevel = 1,
+            GiverNpcId = "npc_ilmari",
+            TurnInNpcId = "npc_ilmari",
+            OfferStoryText = "Bandit pillagers have built timber stockades on both sides of Rovakylä—Länsikallio to the southwest and Itäkorpi to the southeast. Scout both camps, break their outlaw gangs, and clear the southern roads before heading north.",
+            InProgressReminderText = "Scout Länsikallio Bandit Stockade (-295, -95) and Itäkorpi Pillager Camp (+295, -85), and defeat 10 Outlaw Highwaymen.",
+            TurnInCompletionText = "Both flanks are breathing easier already! With the southern pillagers scattered, our woodcutters can finally haul timber again.",
+            Objectives = new List<QuestObjectiveDefinition>
+            {
+                new(QuestObjectiveKind.ReachLocation, "Scout Länsikallio Bandit Stockade (SW)", 1, "lansikallio_stockade", new Vector2(-295f, -95f), 34f),
+                new(QuestObjectiveKind.ReachLocation, "Scout Itäkorpi Pillager Camp (SE)", 1, "itakorpi_camp", new Vector2(295f, -85f), 34f),
+                new(QuestObjectiveKind.KillEnemyTarget, "Defeat Outlaw Pillagers", 10, "OutlawHighwayman", new Vector2(-295f, -95f), 45f)
+            },
+            RewardXp = 540,
+            RewardGold = 280,
+            RewardPotions = 3,
+            RewardMaterials = new Dictionary<string, int> { ["iron_scraps"] = 6, ["reindeer_hide"] = 6, ["silver_gold_ore"] = 2 },
+            RewardItemSummary = "280 Gold, 3 Healing Potions & Frontier Smithing Bundle"
+        },
+        new()
+        {
             QuestId = "q_joulupukki_reindeer",
             Title = "The Lost Sleigh-Bells of Korvatunturi",
             IsMainSaga = false,
@@ -413,7 +437,49 @@ public static class QuestCatalog
             "Returned Quartermaster of Pohjanmaa Mine",
             "Not many dare march six hundred meters northeast of Rovakylä, let alone wipe out thirty-eight cultists and their Dread Overseer! My quartermaster stores and mystery crates are open to you.",
             new Vector2(350f - 4.8f, -515f - 2.2f),
-            NpcVisualStyle.GateCommander)
+            NpcVisualStyle.GateCommander),
+        new(
+            "npc_kemitunturi_smith",
+            "Tunturiseppä Jouko",
+            "Returned Warfort Master-Smith of Kemi-Tunturi",
+            "Sixty frost-zealots and a Frost Giant War-Chief held these walls—and you broke every last one! The northernmost anvil in Lapland is yours.",
+            new Vector2(-340f + 5.6f, -565f + 1.8f),
+            NpcVisualStyle.Blacksmith),
+        new(
+            "npc_kemitunturi_merchant",
+            "Huoltomestari Kerttu",
+            "Returned Quartermaster of Kemi-Tunturi Warfort",
+            "Now that Pakkanen-Jarl's host is dust, our war-chests and frontier elixirs are open for your final march on the Routamuuri Gate.",
+            new Vector2(-340f - 4.8f, -565f - 2.2f),
+            NpcVisualStyle.GateCommander),
+        new(
+            "npc_lansikallio_smith",
+            "Kyläseppä Mikko",
+            "Returned Smith of Länsikallio Stockade",
+            "Kettu-Kalle's pillagers drove us off the western crag before first snow. The bellows are roaring again—let me sharpen your steel!",
+            new Vector2(-295f + 5.6f, -95f + 1.8f),
+            NpcVisualStyle.Blacksmith),
+        new(
+            "npc_lansikallio_merchant",
+            "Kauppias Sirkka",
+            "Returned Provisioner of Länsikallio",
+            "Thank the northern stars those highwaymen are gone! Stock up on tonics and trail rations before you head further west.",
+            new Vector2(-295f - 4.8f, -95f - 2.2f),
+            NpcVisualStyle.VillagerFisher),
+        new(
+            "npc_itakorpi_smith",
+            "Seppä Eemeli",
+            "Returned Smith of Itäkorpi Camp",
+            "Rauta-Reijo's raiders stole our axes and burned half the woodpile. With them cleared out, my forge hearth is open to you!",
+            new Vector2(295f + 5.6f, -85f + 1.8f),
+            NpcVisualStyle.Blacksmith),
+        new(
+            "npc_itakorpi_merchant",
+            "Emäntä Lempi",
+            "Returned Trader of Itäkorpi",
+            "The eastern woods are finally safe for travelers again. Browse my remedies and salvaged curios whenever you pass through!",
+            new Vector2(295f - 4.8f, -85f - 2.2f),
+            NpcVisualStyle.VillagerFisher)
     };
 
     public static NpcDefinition? GetNpc(string npcId)

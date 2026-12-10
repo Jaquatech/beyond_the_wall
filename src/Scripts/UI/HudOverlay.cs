@@ -325,11 +325,12 @@ public partial class HudOverlay : Control
     private Label _fpsLabel = null!;
     private FpsSparklineControl _fpsSparkline = null!;
     private Button _fpsToggleButton = null!;
+    private Button? _lootFilterToggleButton;
     private Label _zoneLocationLabel = null!;
     private Label _objectiveLabel = null!;
     private Button _skillsAlertButton = null!;
     private Button _menuShortcutButton = null!;
-    private bool _fpsVisible = true;
+    private bool _fpsVisible = false;
     private float _fpsSampleAccum;
     private int _framesInBucket;
 
@@ -429,6 +430,7 @@ public partial class HudOverlay : Control
         {
             Instance = null;
         }
+        LootFilterService.FilterChanged -= RefreshLootFilterButton;
         UnsubscribeEvents();
     }
 
@@ -1152,7 +1154,36 @@ public partial class HudOverlay : Control
         {
             _fpsToggleButton.Text = _fpsVisible ? "[G] Hide FPS" : "[G] Show FPS";
         }
-        _topLeftPanel?.ResetSize();
+        if (_topLeftPanel is not null)
+        {
+            _topLeftPanel.Size = new Vector2(_topLeftPanel.Size.X, 0f);
+        }
+    }
+
+    /// <summary>
+    /// Toggles the rule-based Loot Filter on or off live during gameplay (<c>[L]</c>).
+    /// </summary>
+    public void ToggleLootFilter()
+    {
+        bool next = !LootFilterService.Config.Enabled;
+        LootFilterService.SetEnabled(next);
+        GameSession.Instance?.PostNotification(
+            next ? "Loot Filter: ON (applying active rules)" : "Loot Filter: OFF (showing all ground drops)");
+        RefreshLootFilterButton();
+    }
+
+    private void RefreshLootFilterButton()
+    {
+        if (_lootFilterToggleButton is null || !IsInstanceValid(_lootFilterToggleButton))
+        {
+            return;
+        }
+
+        bool on = LootFilterService.Config.Enabled;
+        _lootFilterToggleButton.Text = on ? "[L] Loot: ON" : "[L] Loot: OFF";
+        _lootFilterToggleButton.Modulate = on
+            ? new Color(0.68f, 1.0f, 0.78f)
+            : new Color(0.74f, 0.76f, 0.80f);
     }
 
     private void BuildZoneObjectiveBanner()
@@ -1164,7 +1195,7 @@ public partial class HudOverlay : Control
         };
         _topLeftPanel.SetAnchorsPreset(LayoutPreset.TopLeft);
         _topLeftPanel.OffsetLeft = 18f;
-        _topLeftPanel.OffsetRight = 528f;
+        _topLeftPanel.OffsetRight = 568f;
         _topLeftPanel.OffsetTop = 16f;
         _topLeftPanel.OffsetBottom = 16f;
         _topLeftPanel.AddThemeStyleboxOverride(
@@ -1182,6 +1213,7 @@ public partial class HudOverlay : Control
 
         _fpsLabel = UiThemeHelper.CreateStyledLabel("FPS --  •  -- ms", UiThemeHelper.SuccessGreen, 12);
         _fpsLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _fpsLabel.Visible = _fpsVisible;
         topRow.AddChild(_fpsLabel);
 
         var spacerWhenHidden = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -1199,12 +1231,22 @@ public partial class HudOverlay : Control
 
         _fpsToggleButton = new Button
         {
-            Text = "[G] Hide FPS",
+            Text = _fpsVisible ? "[G] Hide FPS" : "[G] Show FPS",
             CustomMinimumSize = new Vector2(88f, 24f)
         };
         UiThemeHelper.ApplyButtonTheme(_fpsToggleButton, fontSize: 11);
         _fpsToggleButton.Pressed += ToggleFpsDisplay;
         topRow.AddChild(_fpsToggleButton);
+
+        _lootFilterToggleButton = new Button
+        {
+            Text = "[L] Loot: ON",
+            CustomMinimumSize = new Vector2(96f, 24f)
+        };
+        UiThemeHelper.ApplyButtonTheme(_lootFilterToggleButton, fontSize: 11);
+        _lootFilterToggleButton.Pressed += ToggleLootFilter;
+        topRow.AddChild(_lootFilterToggleButton);
+        LootFilterService.FilterChanged += RefreshLootFilterButton;
 
         _menuShortcutButton = new Button
         {
@@ -1219,7 +1261,8 @@ public partial class HudOverlay : Control
         {
             CustomMinimumSize = new Vector2(0f, 48f),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            MouseFilter = MouseFilterEnum.Ignore
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = _fpsVisible
         };
         vbox.AddChild(_fpsSparkline);
 
@@ -1227,8 +1270,10 @@ public partial class HudOverlay : Control
             "Rovakylä Frontier Camp  •  Camp 0m  |  Gate 725m",
             UiThemeHelper.PaleGoldText,
             12,
-            wrap: true);
+            wrap: false);
         vbox.AddChild(_zoneLocationLabel);
+
+        RefreshLootFilterButton();
     }
 
     private void BuildBottomActionBar()
@@ -2386,6 +2431,19 @@ public partial class HudOverlay : Control
             _npcPromptButton.Text = string.Equals(npcNode.Definition.NpcId, "npc_elder_otso", StringComparison.Ordinal)
                 ? $"❖ Press [E] — Elder {npcNode.Definition.DisplayName} (Challenge Rifts & Run Stats)"
                 : $"Press [E] — Talk to {npcNode.Definition.DisplayName}{badge}";
+            _npcPromptPanel.Visible = true;
+        }
+        else if (player is not null &&
+                 world is not null &&
+                 world.IsPlayerNearHealingWell(player.GlobalPosition))
+        {
+            _nearbyElderPortal = false;
+            _nearbyNpc = null;
+            _nearbyCache = null;
+            _nearbyShrine = null;
+            _nearbyCairn = null;
+            _nearbySignpost = null;
+            _npcPromptButton.Text = "✦ Press [E] — Drink from Rovakylä Healing Well (Refill 10/10 Potions & Life)";
             _npcPromptPanel.Visible = true;
         }
         else if (player is not null &&

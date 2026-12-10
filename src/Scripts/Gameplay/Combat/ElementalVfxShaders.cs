@@ -29,6 +29,7 @@ public static class ElementalVfxShaders
     private static Shader? _lightningPlasmaShader;
     private static Shader? _volumetricFireShader;
     private static Shader? _crystallineFrostShader;
+    private static Shader? _runicBarrierShader;
 
     /// <summary>
     /// Builds and caches all procedural particle textures, lifetime gradients, and elemental shaders once.
@@ -161,6 +162,50 @@ void fragment() {
 }
 """
         };
+
+        _runicBarrierShader = new Shader
+        {
+            Code = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_back, depth_draw_never;
+
+uniform vec4 u_color : source_color = vec4(0.42, 0.88, 1.0, 1.0);
+uniform float u_energy = 2.6;
+uniform float u_pulse_speed = 2.4;
+
+varying vec3 v_local;
+
+float hex_dist(vec2 p) {
+    p = abs(p);
+    return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x);
+}
+
+void vertex() {
+    v_local = VERTEX;
+}
+
+void fragment() {
+    float fresnel = pow(clamp(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.4);
+
+    vec2 uv_hex = vec2(atan(v_local.x, v_local.z) * 2.2, v_local.y * 3.4 - TIME * 0.35);
+    vec2 r = vec2(1.0, 1.7320508);
+    vec2 h = r * 0.5;
+    vec2 a = mod(uv_hex, r) - h;
+    vec2 b = mod(uv_hex - h, r) - h;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+    float hd = hex_dist(gv);
+    float hex_edge = smoothstep(0.36, 0.48, hd);
+
+    float wave = 0.55 + 0.45 * sin(v_local.y * 8.5 - TIME * u_pulse_speed);
+    float y_fade = smoothstep(-1.05, -0.55, v_local.y) * smoothstep(1.08, 0.65, v_local.y);
+
+    float alpha = clamp((fresnel * 0.82 + hex_edge * (0.14 + fresnel * 0.55) * wave) * y_fade, 0.0, 0.92);
+    vec3 col = mix(u_color.rgb, vec3(0.88, 0.98, 1.0), fresnel * 0.55 + hex_edge * 0.35);
+    ALBEDO = col * u_energy * alpha;
+    ALPHA = alpha;
+}
+"""
+        };
     }
 
     public static ShaderMaterial? CreateLightningPlasmaMaterial(Color primary, float energy = 6.5f, float jitterAmp = 0.045f)
@@ -207,6 +252,21 @@ void fragment() {
         mat.SetShaderParameter("u_rim_color", rimColor);
         mat.SetShaderParameter("u_energy", energy);
         mat.SetShaderParameter("u_fade", 1.0f);
+        return mat;
+    }
+
+    public static ShaderMaterial? CreateRunicBarrierMaterial(Color barrierColor, float energy = 2.6f)
+    {
+        EnsureInitialized();
+        if (_runicBarrierShader is null)
+        {
+            return null;
+        }
+
+        var mat = new ShaderMaterial { Shader = _runicBarrierShader };
+        mat.SetShaderParameter("u_color", barrierColor);
+        mat.SetShaderParameter("u_energy", energy);
+        mat.SetShaderParameter("u_pulse_speed", 2.4f);
         return mat;
     }
 

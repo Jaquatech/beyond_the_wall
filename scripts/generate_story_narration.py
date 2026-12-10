@@ -149,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rate", default="+0%", help="edge-tts speaking rate (e.g. +0%%, +5%%)")
     parser.add_argument("--pitch", default="-3Hz", help="edge-tts pitch adjustment (e.g. -3Hz)")
     parser.add_argument("--filter", default="", help="Optional substring filter on story_id")
+    parser.add_argument("--allow-new", action="store_true", help="Allow newly added story beats not yet in out-dir")
     parser.add_argument("--catalog", default=str(default_catalog), help="Path to NordicStoryCatalog.cs")
     parser.add_argument("--out-dir", default=str(default_out), help="Destination Narration folder")
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
@@ -163,8 +164,9 @@ def main(argv: list[str] | None = None) -> int:
     if existing_names and expected_names != existing_names:
         missing = sorted(existing_names - expected_names)
         extra = sorted(expected_names - existing_names)
-        print(f"ERROR: Parsed beat filenames do not match existing 48 MP3s!\n  missing={missing}\n  extra={extra}", file=sys.stderr)
-        return 2
+        if missing or not args.allow_new:
+            print(f"ERROR: Parsed beat filenames do not match existing MP3s!\n  missing={missing}\n  extra={extra}", file=sys.stderr)
+            return 2
 
     target_entries = (
         [e for e in all_entries if args.filter in e[0]]

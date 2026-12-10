@@ -387,6 +387,10 @@ namespace BeyondTheWall.Gameplay.Player
                     _targetDistance = Mathf.Clamp(_targetDistance + ZoomStep, MinDistance, MaxDistance);
                 }
             }
+            else if (@event is InputEventPanGesture pan && Mathf.Abs(pan.Delta.Y) > 0.01f)
+            {
+                _targetDistance = Mathf.Clamp(_targetDistance + (pan.Delta.Y * ZoomStep * 0.6f), MinDistance, MaxDistance);
+            }
         }
 
         /// <inheritdoc />
@@ -493,7 +497,9 @@ namespace BeyondTheWall.Gameplay.Player
                 (_rmbDownInWorld && Input.IsMouseButtonPressed(MouseButton.Right)) ||
                 (_mmbDownInWorld && Input.IsMouseButtonPressed(MouseButton.Middle)));
 
-            UpdateCombatCameraAssist(dt, isManuallyOrbiting);
+            bool isPlayerMoving = !IsModalOpen() && (PlayerController3D.Instance?.IsPlayerActivelyMoving == true);
+
+            UpdateCombatCameraAssist(dt, isManuallyOrbiting || isPlayerMoving);
             UpdateLockRingVisual(dt);
 
             _currentDistance = Mathf.Lerp(_currentDistance, _targetDistance, Mathf.Min(1f, dt * 12f));

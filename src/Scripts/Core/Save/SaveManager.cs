@@ -19,11 +19,12 @@ public partial class SaveManager : Node
     private const string StashFilePrefix = "stash_";
     private const string LootFilterFileName = "loot_filter";
     private const string KeybindingsFileName = "keybindings";
+    private const string UserSettingsFileName = "user_settings";
     private const string PrimaryExtension = ".json";
     private const string BackupExtension = ".bak";
     private const string TempExtension = ".tmp";
     private const string StartingZoneId = "lapland_frontier";
-    private const int StartingPotionCount = 3;
+    private const int StartingPotionCount = 10;
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -407,6 +408,52 @@ public partial class SaveManager : Node
         }
     }
 
+    /// <summary>
+    /// Loads global user graphics, camera, world, and audio preferences (or returns defaults if none exist yet).
+    /// </summary>
+    public UserSettingsConfig LoadUserSettings()
+    {
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            string jsonPath = BuildUserSettingsFilePath(directory, PrimaryExtension);
+            string backupPath = BuildUserSettingsFilePath(directory, BackupExtension);
+
+            if (TryReadJsonFile(jsonPath, out UserSettingsConfig? primary) && primary is not null)
+            {
+                return primary;
+            }
+
+            if (TryReadJsonFile(backupPath, out UserSettingsConfig? backup) && backup is not null)
+            {
+                return backup;
+            }
+
+            return new UserSettingsConfig();
+        }
+    }
+
+    /// <summary>
+    /// Atomically persists global user graphics, camera, world, and audio preferences.
+    /// </summary>
+    public void SaveUserSettings(UserSettingsConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        string json = JsonSerializer.Serialize(config, SerializerOptions);
+
+        lock (_ioLock)
+        {
+            string directory = GetSaveDirectoryPath();
+            Directory.CreateDirectory(directory);
+
+            string jsonPath = BuildUserSettingsFilePath(directory, PrimaryExtension);
+            string backupPath = BuildUserSettingsFilePath(directory, BackupExtension);
+            string tempPath = BuildUserSettingsFilePath(directory, TempExtension);
+
+            WriteAtomicJsonFile(jsonPath, backupPath, tempPath, json);
+        }
+    }
+
     private static void WriteAtomicJsonFile(string jsonPath, string backupPath, string tempPath, string json)
     {
         try
@@ -577,6 +624,11 @@ public partial class SaveManager : Node
     private static string BuildKeybindingsFilePath(string directory, string extension)
     {
         return Path.Combine(directory, $"{KeybindingsFileName}{extension}");
+    }
+
+    private static string BuildUserSettingsFilePath(string directory, string extension)
+    {
+        return Path.Combine(directory, $"{UserSettingsFileName}{extension}");
     }
 
     private static bool TryReadJsonFile<T>(string path, out T? parsedOut) where T : class

@@ -137,7 +137,7 @@ public partial class OccupiedStronghold3D : Node3D
             AreaLevel = Math.Max(4, areaLevel),
             Position = worldPos,
             GateDirX = gateDirX >= 0f ? 1f : -1f,
-            BaseRaiderCount = Math.Clamp(raiderCount, 30, 42),
+            BaseRaiderCount = Math.Clamp(raiderCount, 14, 65),
             PrimaryMob = primaryMob,
             SecondaryMob = secondaryMob,
             SupportMob = supportMob,
@@ -445,32 +445,51 @@ public partial class OccupiedStronghold3D : Node3D
         Node host = LaplandWorldBuilder.Instance ?? GetParent() ?? (Node)this;
         var rng = new Random(StrongholdId.GetHashCode(StringComparison.Ordinal));
 
-        // Arrange 34–38 raiders across 3 concentric tactical rings (gate vanguard, forge/cabin squads, inner courtyard guard)!
+        int gateCount = Math.Clamp(BaseRaiderCount / 5, 4, 10);
+        int midEnd = gateCount + ((BaseRaiderCount - gateCount) / 2);
+        Vector3 gateDoorPos = GlobalPosition + new Vector3(GateDirX * 19.5f, 0f, 0f);
+
+        // Arrange garrison raiders across 3 concentric tactical rings (gate vanguard, mid-courtyard squads, inner courtyard guard)!
         for (int i = 0; i < BaseRaiderCount; i++)
         {
+            EnemyArchetype arch = (i % 5) switch
+            {
+                0 or 2 => PrimaryMob,
+                1 or 3 => SecondaryMob,
+                _ => SupportMob
+            };
+            bool isCaster = SquadTacticsService.GetRoleForArchetype(arch) == EnemyTacticalRole.ArtillerySupport;
+
             float ringRadius;
             float angle;
-            if (i < 8)
+            if (isCaster)
+            {
+                // Keep wizards/casters inside the fort courtyard so players must breach the gate!
+                angle = (i * (Mathf.Tau / Math.Max(1, BaseRaiderCount))) + 0.45f;
+                ringRadius = 7.5f + ((i % 4) * 2.1f);
+            }
+            else if (i < gateCount)
             {
                 // Gatehouse & outer palisade vanguard guarding the camp entrance
                 float gateAngle = GateDirX < 0f ? MathF.PI : 0f;
-                angle = gateAngle + (((i / 7.0f) - 0.5f) * 0.95f);
+                angle = gateAngle + (((i / MathF.Max(1f, gateCount - 1f)) - 0.5f) * 0.95f);
                 ringRadius = 19.5f + ((i % 2) * 3.2f);
             }
-            else if (i < 22)
+            else if (i < midEnd)
             {
                 // Mid-courtyard squads patrolling cabins, forge & storage chest
-                int midIdx = i - 8;
-                angle = (midIdx * (Mathf.Tau / 14f)) + 0.32f;
-                ringRadius = 12.0f + ((midIdx % 3) * 2.4f);
+                int midIdx = i - gateCount;
+                int midTotal = Math.Max(1, midEnd - gateCount);
+                angle = (midIdx * (Mathf.Tau / midTotal)) + 0.32f;
+                ringRadius = 11.5f + ((midIdx % 3) * 2.3f);
             }
             else
             {
                 // Inner courtyard warband surrounding the Camp Boss
-                int innerIdx = i - 22;
-                int innerTotal = Math.Max(1, BaseRaiderCount - 22);
+                int innerIdx = i - midEnd;
+                int innerTotal = Math.Max(1, BaseRaiderCount - midEnd);
                 angle = (innerIdx * (Mathf.Tau / innerTotal)) + 0.15f;
-                ringRadius = 6.2f + ((innerIdx % 2) * 2.2f);
+                ringRadius = 5.8f + ((innerIdx % 3) * 2.2f);
             }
 
             float jitterX = ((float)rng.NextDouble() - 0.5f) * 1.4f;
@@ -479,13 +498,7 @@ public partial class OccupiedStronghold3D : Node3D
             float wz = GlobalPosition.Z + (MathF.Sin(angle) * ringRadius) + jitterZ;
             float wy = LaplandWorldBuilder.Instance?.SampleLaplandHeight(wx, wz) ?? GlobalPosition.Y;
 
-            EnemyArchetype arch = (i % 5) switch
-            {
-                0 or 2 => PrimaryMob,
-                1 or 3 => SecondaryMob,
-                _ => SupportMob
-            };
-            int mobLvl = AreaLevel + (i >= 24 ? 1 : (i < 8 ? -1 : 0));
+            int mobLvl = AreaLevel + (i >= midEnd ? 1 : (i < gateCount ? -1 : 0));
 
             ChampionAffixKind champ = ChampionAffixKind.None;
             if (i % 7 == 6)
@@ -504,6 +517,10 @@ public partial class OccupiedStronghold3D : Node3D
                 new Vector3(wx, wy, wz),
                 canRespawn: false,
                 championAffix: champ);
+            if (isCaster)
+            {
+                mob.SetStrongholdCasterTether(GlobalPosition, gateDoorPos, fortInnerRadius: 19.5f, maxOutsideGateDist: 10.0f);
+            }
             host.AddChild(mob);
             _garrisonMobs.Add(mob);
         }
@@ -674,7 +691,7 @@ public partial class OccupiedStronghold3D : Node3D
             EmissionEnergyMultiplier = 2.0f
         };
 
-        // 1. Palisade Perimeter Wall (r = 25m) with wide road-facing gate gap!
+        // 1. Sculpted Nordic Spiked Timber Palisade Perimeter Wall (r = 25m) with wide road-facing gate gap!
         const int wallSegments = 28;
         const float wallRadius = 25.0f;
         float gateAngle = GateDirX < 0f ? MathF.PI : 0f;
@@ -689,28 +706,140 @@ public partial class OccupiedStronghold3D : Node3D
             }
 
             Vector3 lp = new(MathF.Cos(a) * wallRadius, 0f, MathF.Sin(a) * wallRadius);
-            AddStaticPart(this, new BoxMesh { Size = new Vector3(0.55f, 3.6f, 4.9f) }, darkTimberMat,
-                lp + new Vector3(0f, 1.6f, 0f), new Vector3(0f, -a, 0f), withCollider: true);
-            AddStaticPart(this, new BoxMesh { Size = new Vector3(0.62f, 0.22f, 4.95f) }, snowMat,
-                lp + new Vector3(0f, 3.45f, 0f), new Vector3(0f, -a, 0f), withCollider: false);
-            // Sharpened palisade stake tips along the wall segment
-            for (int st = -1; st <= 1; st++)
+            if (GeneratedAssetLibrary.InstantiateAsset(
+                GeneratedAssetLibrary.SpikedTimberPalisadeWall,
+                new Vector3(1.16f, 1.28f, 1.05f),
+                $"PalisadeWallGlb_{i}") is { } wallGlb)
             {
-                Vector3 stakeOff = new(MathF.Cos(a) * wallRadius - MathF.Sin(a) * (st * 1.45f), 3.72f, MathF.Sin(a) * wallRadius + MathF.Cos(a) * (st * 1.45f));
-                AddStaticPart(this, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.18f, Height = 0.72f, RadialSegments = 6 }, darkTimberMat, stakeOff, withCollider: false);
+                wallGlb.Position = lp + new Vector3(0f, -0.08f, 0f);
+                wallGlb.Rotation = new Vector3(0f, (MathF.PI * 0.5f) - a, 0f);
+                AddChild(wallGlb);
+
+                var wallCol = new StaticBody3D
+                {
+                    CollisionLayer = 1,
+                    CollisionMask = 1,
+                    Position = lp + new Vector3(0f, 1.85f, 0f),
+                    Rotation = new Vector3(0f, -a, 0f)
+                };
+                wallCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.75f, 4.0f, 5.6f) } });
+                AddChild(wallCol);
+            }
+            else
+            {
+                AddStaticPart(this, new BoxMesh { Size = new Vector3(0.55f, 3.6f, 4.9f) }, darkTimberMat,
+                    lp + new Vector3(0f, 1.6f, 0f), new Vector3(0f, -a, 0f), withCollider: true);
+                AddStaticPart(this, new BoxMesh { Size = new Vector3(0.62f, 0.22f, 4.95f) }, snowMat,
+                    lp + new Vector3(0f, 3.45f, 0f), new Vector3(0f, -a, 0f), withCollider: false);
             }
         }
 
-        // Twin Gatehouse Watch-Posts flanking the entrance
+        // 4 Sculpted Nordic Timber Watchtowers: 2 flanking the main gatehouse + 2 on the side/rear perimeter!
         foreach (float zSign in new[] { -1f, 1f })
         {
-            Vector3 gp = new(GateDirX * (wallRadius - 0.6f), 0f, zSign * 6.4f);
-            AddStaticPart(this, new BoxMesh { Size = new Vector3(2.4f, 5.8f, 2.4f) }, darkTimberMat, gp + new Vector3(0f, 2.7f, 0f), withCollider: true);
-            AddStaticPart(this, new BoxMesh { Size = new Vector3(2.9f, 0.35f, 2.9f) }, snowMat, gp + new Vector3(0f, 5.75f, 0f), withCollider: false);
+            Vector3 gp = new(GateDirX * (wallRadius - 0.6f), 0f, zSign * 7.8f);
+            if (GeneratedAssetLibrary.InstantiateAsset(
+                GeneratedAssetLibrary.WoodenWatchtowerSmall,
+                new Vector3(1.22f, 1.40f, 1.22f),
+                $"GateWatchtower_{(zSign < 0f ? "L" : "R")}") is { } gateTower)
+            {
+                gateTower.Position = gp + new Vector3(0f, -0.10f, 0f);
+                gateTower.Rotation = new Vector3(0f, GateDirX > 0f ? MathF.PI * 0.5f : -MathF.PI * 0.5f, 0f);
+                AddChild(gateTower);
+                var towerCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = gp + new Vector3(0f, 2.25f, 0f) };
+                towerCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.8f, 4.5f, 3.8f) } });
+                AddChild(towerCol);
+            }
+            else
+            {
+                AddStaticPart(this, new BoxMesh { Size = new Vector3(2.4f, 5.8f, 2.4f) }, darkTimberMat, gp + new Vector3(0f, 2.7f, 0f), withCollider: true);
+                AddStaticPart(this, new BoxMesh { Size = new Vector3(2.9f, 0.35f, 2.9f) }, snowMat, gp + new Vector3(0f, 5.75f, 0f), withCollider: false);
+            }
         }
-        // Overhead timber gate arch beam
-        AddStaticPart(this, new BoxMesh { Size = new Vector3(1.1f, 0.75f, 13.8f) }, darkTimberMat,
-            new Vector3(GateDirX * (wallRadius - 0.6f), 5.15f, 0f), withCollider: false);
+
+        foreach (float sideSign in new[] { -1f, 1f })
+        {
+            float ta = gateAngle + (sideSign * 2.05f);
+            Vector3 tp = new(MathF.Cos(ta) * (wallRadius - 0.6f), 0f, MathF.Sin(ta) * (wallRadius - 0.6f));
+            if (GeneratedAssetLibrary.InstantiateAsset(
+                GeneratedAssetLibrary.WoodenWatchtowerSmall,
+                new Vector3(1.18f, 1.35f, 1.18f),
+                $"SideWatchtower_{(sideSign < 0f ? "L" : "R")}") is { } sideTower)
+            {
+                sideTower.Position = tp + new Vector3(0f, -0.10f, 0f);
+                sideTower.Rotation = new Vector3(0f, (MathF.PI * 0.5f) - ta, 0f);
+                AddChild(sideTower);
+                var sideCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = tp + new Vector3(0f, 2.2f, 0f) };
+                sideCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.6f, 4.4f, 3.6f) } });
+                AddChild(sideCol);
+            }
+        }
+
+        // Overhead weathered timber gate arch beam & sharpened spikes spanning between the twin gatehouse watchtowers
+        Vector3 archCenter = new(GateDirX * (wallRadius - 0.6f), 5.40f, 0f);
+        AddStaticPart(this, new BoxMesh { Size = new Vector3(1.0f, 0.70f, 14.2f) }, timberMat, archCenter, withCollider: false);
+        AddStaticPart(this, new BoxMesh { Size = new Vector3(1.08f, 0.18f, 14.3f) }, snowMat, archCenter + new Vector3(0f, 0.40f, 0f), withCollider: false);
+
+        // Outer Cheval-de-Frise spiked timber barricades & warm flickering gate war braziers
+        foreach (float zSign in new[] { -1f, 1f })
+        {
+            Vector3[] barPositions =
+            {
+                new(GateDirX * (wallRadius + 3.6f), 0f, zSign * 10.2f),
+                new(GateDirX * (wallRadius + 2.2f), 0f, zSign * 14.8f)
+            };
+            for (int bi = 0; bi < barPositions.Length; bi++)
+            {
+                Vector3 bp = barPositions[bi];
+                if (GeneratedAssetLibrary.InstantiateAsset(
+                    GeneratedAssetLibrary.BarricadeChevalDeFrise,
+                    Vector3.One * 1.55f,
+                    $"OuterBarricade_{(zSign < 0f ? "L" : "R")}_{bi}") is { } barGlb)
+                {
+                    barGlb.Position = bp;
+                    barGlb.Rotation = new Vector3(0f, (GateDirX > 0f ? MathF.PI * 0.5f : -MathF.PI * 0.5f) + (zSign * 0.35f), 0f);
+                    AddChild(barGlb);
+                    var barCol = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1, Position = bp + new Vector3(0f, 0.95f, 0f) };
+                    barCol.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.8f, 1.9f, 1.6f) } });
+                    AddChild(barCol);
+                }
+            }
+
+            Vector3 brazPos = new(GateDirX * (wallRadius + 1.4f), 0f, zSign * 5.4f);
+            if (GeneratedAssetLibrary.InstantiateAsset(
+                GeneratedAssetLibrary.IronBrazierWarBeacon,
+                Vector3.One * 1.35f,
+                $"GateWarBrazier_{(zSign < 0f ? "L" : "R")}") is { } brazGlb)
+            {
+                brazGlb.Position = brazPos;
+                AddChild(brazGlb);
+
+                ShaderMaterial? fireMat = ElementalVfxShaders.CreateVolumetricFireMaterial(
+                    new Color(1.0f, 0.88f, 0.45f),
+                    new Color(1.0f, 0.32f, 0.06f),
+                    4.4f);
+                var flameMesh = new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.48f, Height = 1.25f, RadialSegments = 10 },
+                    MaterialOverride = (Material?)fireMat ?? warmEmberMat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Position = brazPos + new Vector3(0f, 1.65f, 0f)
+                };
+                AddChild(flameMesh);
+
+                AddChild(new OmniLight3D
+                {
+                    LightColor = new Color(1.0f, 0.62f, 0.24f),
+                    LightEnergy = 2.6f,
+                    OmniRange = 13.0f,
+                    ShadowEnabled = false,
+                    DistanceFadeEnabled = true,
+                    DistanceFadeBegin = 48.0f,
+                    DistanceFadeLength = 18.0f,
+                    Position = brazPos + new Vector3(0f, 2.25f, 0f)
+                });
+            }
+        }
 
         _campHeaderLabel = new Label3D
         {
@@ -721,7 +850,7 @@ public partial class OccupiedStronghold3D : Node3D
             PixelSize = 0.0085f,
             Modulate = new Color(1.0f, 0.38f, 0.28f),
             OutlineModulate = new Color(0.03f, 0.03f, 0.05f),
-            Position = new Vector3(GateDirX * (wallRadius - 0.6f), 6.95f, 0f),
+            Position = new Vector3(GateDirX * (wallRadius - 0.6f), 7.45f, 0f),
             VisibilityRangeEnd = 26.0f,
             VisibilityRangeEndMargin = 5.0f,
             VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self

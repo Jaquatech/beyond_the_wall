@@ -724,7 +724,7 @@ public static class UiThemeHelper
             ? "  [color=#61dbf5][b][lb]★ TEMPERED 1/1[rb][/b][/color]"
             : "  [color=#848a94][lb]Untempered 0/1[rb][/color]";
 
-        sb.AppendLine($"[font_size=20][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]{upgradeTitleSuffix}");
+        sb.AppendLine($"[font_size=15][b][color=#{rarityHex}]{EscapeBbcode(item.DisplayName)}[/color][/b][/font_size]{upgradeTitleSuffix}");
         sb.AppendLine($"[color=#{rarityHex}]{GetRarityDisplayName(item.Rarity)} {typeHeader}[/color]  {statusTag}{classTag}{temperHeaderBadge}");
 
         int effectiveItemPower = item.EffectiveItemPower;

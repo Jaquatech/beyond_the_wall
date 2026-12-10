@@ -1025,6 +1025,9 @@ public partial class WorldMapPanel : Control
             "sign_camp_kemijoki" => "stronghold_kemijoki_mill",
             "sign_camp_tornio" => "stronghold_tornio_wharf",
             "sign_camp_pohjanmaa" => "stronghold_pohjanmaa_mine",
+            "sign_camp_kemitunturi" => "stronghold_kemitunturi_warfort",
+            "sign_camp_lansikallio" => "stronghold_lansikallio_bandits",
+            "sign_camp_itakorpi" => "stronghold_itakorpi_pillagers",
             "sign_gate_crucible" => "gate_crucible",
             _ => null
         };
@@ -1063,6 +1066,9 @@ public partial class WorldMapPanel : Control
             "stronghold_kemijoki_mill" => "sign_camp_kemijoki",
             "stronghold_tornio_wharf" => "sign_camp_tornio",
             "stronghold_pohjanmaa_mine" => "sign_camp_pohjanmaa",
+            "stronghold_kemitunturi_warfort" => "sign_camp_kemitunturi",
+            "stronghold_lansikallio_bandits" => "sign_camp_lansikallio",
+            "stronghold_itakorpi_pillagers" => "sign_camp_itakorpi",
             "gate_crucible" => "sign_gate_crucible",
             _ => null
         };
@@ -1121,6 +1127,9 @@ public partial class WorldMapPanel : Control
             "stronghold_kemijoki_mill" => "Kemijoki Camp",
             "stronghold_tornio_wharf" => "Tornio Wharf Camp",
             "stronghold_pohjanmaa_mine" => "Pohjanmaa Stronghold",
+            "stronghold_kemitunturi_warfort" => "Kemi-Tunturi Warfort",
+            "stronghold_lansikallio_bandits" => "Länsikallio Stockade",
+            "stronghold_itakorpi_pillagers" => "Itäkorpi Camp",
             "gate_crucible" => "Routamuuri Gate",
             _ => poi.Name
         };
@@ -1140,6 +1149,9 @@ public partial class WorldMapPanel : Control
             "sign_camp_kemijoki" => "Kemijoki Sign",
             "sign_camp_tornio" => "Tornio Sign",
             "sign_camp_pohjanmaa" => "Pohjanmaa Sign",
+            "sign_camp_kemitunturi" => "Kemi-Tunturi Sign",
+            "sign_camp_lansikallio" => "Länsikallio Sign",
+            "sign_camp_itakorpi" => "Itäkorpi Sign",
             "sign_gate_crucible" => "Gate Sign",
             _ => "Road Sign"
         };

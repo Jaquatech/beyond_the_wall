@@ -16,7 +16,7 @@ Developer & Playtester CLI helper for Beyond the Wall (Godot 4.7.2 .NET, Windows
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("setup", "update", "build", "test", "smoke-gpu", "bench-gpu", "play", "editor", "material-maker", "export-win", "installer-win")]
+    [ValidateSet("setup", "update", "build", "test", "smoke-gpu", "bench-gpu", "play", "editor", "material-maker", "export-win", "export-mac", "installer-win")]
     [string]$Command = "play"
 )
 
@@ -258,6 +258,103 @@ function Resolve-InnoSetupCompiler {
     exit 1
 }
 
+function Get-ReleaseVersion {
+    $verPath = Join-Path $RepoRoot "VERSION"
+    if (Test-Path $verPath) {
+        $v = (Get-Content -Path $verPath -Raw -ErrorAction SilentlyContinue).Trim()
+        if (-not [string]::IsNullOrWhiteSpace($v)) { return $v }
+    }
+    return "1.0"
+}
+
+function Invoke-MacReleaseExport([string]$GodotConsoleExe) {
+    Ensure-GodotExportTemplates
+    $macTemplate = Join-Path $GodotTemplatesDir "macos.zip"
+    if (-not (Test-Path $macTemplate)) {
+        Write-Error "macOS export template not found at $macTemplate."
+        exit 1
+    }
+
+    $releaseDir = Join-Path $RepoRoot "releases\macos"
+    if (Test-Path $releaseDir) {
+        Get-ChildItem -Path $releaseDir -Force | Remove-Item -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+
+    $ver = Get-ReleaseVersion
+    $zipOut = Join-Path $releaseDir "BeyondTheWall_macOS_v$ver.zip"
+    $logDir = Join-Path $RepoRoot "research\toolchain\downloads"
+    New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+    $exportOutLog = Join-Path $logDir "godot_export_mac_stdout.log"
+    $exportErrLog = Join-Path $logDir "godot_export_mac_stderr.log"
+    Remove-Item -Force -ErrorAction SilentlyContinue $exportOutLog, $exportErrLog
+
+    Push-Location $SrcDir
+    try {
+        dotnet build BeyondTheWall.sln -c Release | Out-Host
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Write-Host "[export] Exporting macOS Universal (.app) Release build to $zipOut ..." -ForegroundColor Cyan
+
+        $argStr = "--headless --quit --path `"$SrcDir`" --export-release `"macOS`" `"$zipOut`""
+        $proc = Start-Process -FilePath $GodotConsoleExe -ArgumentList $argStr -WorkingDirectory $SrcDir `
+            -RedirectStandardOutput $exportOutLog -RedirectStandardError $exportErrLog -NoNewWindow -PassThru
+
+        $deadline = (Get-Date).AddSeconds(600)
+        $stableSince = $null
+        $lastLen = -1L
+        $hungAfterDone = $false
+
+        while (-not $proc.HasExited) {
+            if ((Get-Date) -gt $deadline) {
+                $proc.Kill()
+                Write-Error "Timed out waiting for Godot macOS export."
+                exit 1
+            }
+
+            if ((Test-Path $exportOutLog) -and (Test-Path $zipOut)) {
+                $combinedText = (Get-Content -Path $exportOutLog -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content -Path $exportErrLog -Raw -ErrorAction SilentlyContinue)
+                $zipLen = (Get-Item $zipOut -ErrorAction SilentlyContinue).Length
+                if (($combinedText -match "DONE.*savepack|Exporting for macOS") -and $zipLen -gt 100MB) {
+                    if ($zipLen -eq $lastLen) {
+                        if ($null -eq $stableSince) {
+                            $stableSince = Get-Date
+                        } elseif (((Get-Date) - $stableSince).TotalSeconds -ge 6) {
+                            Write-Host "[export] macOS archive stabilized; stopping lingering Godot headless process..." -ForegroundColor Yellow
+                            $proc.Kill()
+                            $proc.WaitForExit(5000) | Out-Null
+                            $hungAfterDone = $true
+                            break
+                        }
+                    } else {
+                        $lastLen = $zipLen
+                        $stableSince = $null
+                    }
+                }
+            }
+            Start-Sleep -Milliseconds 1000
+        }
+
+        if (-not $hungAfterDone) {
+            $proc.WaitForExit()
+            if ($null -ne $proc.ExitCode -and $proc.ExitCode -ne 0) {
+                if (Test-Path $exportOutLog) { Get-Content $exportOutLog | Out-Host }
+                if (Test-Path $exportErrLog) { Get-Content $exportErrLog | Out-Host }
+                Write-Error "Godot macOS export failed with exit code $($proc.ExitCode)."
+                exit $proc.ExitCode
+            }
+        }
+    } finally {
+        Pop-Location
+    }
+
+    if (-not (Test-Path $zipOut)) {
+        Write-Error "Expected macOS export archive not found at $zipOut"
+        exit 1
+    }
+    $mb = [Math]::Round((Get-Item $zipOut).Length / 1MB, 1)
+    Write-Host "[EXPORT MAC PASS] macOS Universal .app archive: $mb MB -> $zipOut" -ForegroundColor Green
+}
+
 function Invoke-WindowsReleaseExport([string]$GodotConsoleExe) {
     Ensure-GodotExportTemplates
     Ensure-WindowsExportPreset
@@ -473,18 +570,24 @@ switch ($Command) {
         Ensure-GodotImported $godot.Console
         Invoke-WindowsReleaseExport $godot.Console
     }
+    "export-mac" {
+        $godot = Resolve-GodotExecutables
+        Ensure-GodotImported $godot.Console
+        Invoke-MacReleaseExport $godot.Console
+    }
     "installer-win" {
         $godot = Resolve-GodotExecutables
         Ensure-GodotImported $godot.Console
         Invoke-WindowsReleaseExport $godot.Console
         $releaseDir = Join-Path $RepoRoot "releases\win64"
+        $ver = Get-ReleaseVersion
         $iscc = Resolve-InnoSetupCompiler
         $issPath = Join-Path $RepoRoot "installer\BeyondTheWall.iss"
-        Write-Host "[installer] Compiling Setup.exe via Inno Setup ($iscc)..." -ForegroundColor Cyan
-        & $iscc $issPath
+        Write-Host "[installer] Compiling Setup v$ver via Inno Setup ($iscc)..." -ForegroundColor Cyan
+        & $iscc "/DMyAppVersion=$ver" $issPath
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-        $setupExe = Join-Path $RepoRoot "installer\out\BeyondTheWall_Setup.exe"
+        $setupExe = Join-Path $RepoRoot "installer\out\BeyondTheWall_Setup_v$ver.exe"
         if (-not (Test-Path $setupExe)) {
             Write-Error "Expected installer not found at $setupExe"
             exit 1
